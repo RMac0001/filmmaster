@@ -62,14 +62,13 @@ internal fun CaptureSubModeUiState.Companion.from(
     val currentLensConstraints = systemConstraints.forCurrentLens(cameraAppSettings)
         ?: return CaptureSubModeUiState.Unavailable
 
-    val parentCaptureMode = cameraAppSettings.captureMode
-    val defaultOverrideId = currentLensConstraints.defaultCaptureSubModes[parentCaptureMode]
-
-    val matchingSubModeDescriptors = currentLensConstraints.supportedCaptureSubModes
+    // FilmMaster: one Pixel-style mode strip covering every capture mode, instead of only the
+    // sub-modes of the current mode. Night sits left of Photo, Dual right of Video.
+    val defaultOverrideIds = currentLensConstraints.defaultCaptureSubModes.values.toSet()
+    val extraDescriptors = currentLensConstraints.supportedCaptureSubModes
         .asSequence()
-        .filter { it != CaptureSubModeId.DEFAULT && it != defaultOverrideId }
+        .filter { it != CaptureSubModeId.DEFAULT && it !in defaultOverrideIds }
         .mapNotNull { id -> systemConstraints.captureSubModeDescriptors[id] }
-        .filter { descriptor -> descriptor.parentCaptureMode == parentCaptureMode }
         .filter { descriptor ->
             val subModePolicy = systemConstraints.captureSubModePolicies[descriptor.id]
             if (cameraFeaturePolicy != null && subModePolicy != null) {
@@ -80,43 +79,56 @@ internal fun CaptureSubModeUiState.Companion.from(
         }
         .toList()
 
-    if (matchingSubModeDescriptors.isEmpty()) {
-        return CaptureSubModeUiState.Unavailable
-    }
+    val order = compareBy<CaptureSubModeDescriptor> { it.sortOrder }.thenBy { it.id.value }
+    val photoSide = extraDescriptors
+        .filter { it.parentCaptureMode != CaptureMode.VIDEO_ONLY }
+        .sortedWith(order)
+    val videoSide = extraDescriptors
+        .filter { it.parentCaptureMode == CaptureMode.VIDEO_ONLY }
+        .sortedWith(order)
 
-    val defaultLabelResId = when (parentCaptureMode) {
-        CaptureMode.STANDARD -> R.string.capture_mode_standard_default
-        CaptureMode.IMAGE_ONLY -> R.string.capture_mode_photo_default
-        CaptureMode.VIDEO_ONLY -> R.string.capture_mode_video_default
-    }
-
-    val defaultDescriptor = CaptureSubModeDescriptor(
-        id = CaptureSubModeId.DEFAULT,
-        parentCaptureMode = parentCaptureMode,
-        labelResId = defaultLabelResId,
-        sortOrder = 0
+    fun optionFor(descriptor: CaptureSubModeDescriptor) = SingleSelectableUiState.SelectableUi(
+        CaptureSubModeOption(
+            id = descriptor.id,
+            labelResId = descriptor.labelResId,
+            parentCaptureMode = descriptor.parentCaptureMode,
+            targetSubModeId = descriptor.id
+        )
     )
 
-    val allDescriptors = (matchingSubModeDescriptors + defaultDescriptor)
-        .sortedWith(compareBy<CaptureSubModeDescriptor> { it.sortOrder }.thenBy { it.id.value })
-
-    val selectableOptions = allDescriptors.map { descriptor ->
+    val options = photoSide.map(::optionFor) +
         SingleSelectableUiState.SelectableUi(
             CaptureSubModeOption(
-                id = descriptor.id,
-                labelResId = descriptor.labelResId
+                id = FILMMASTER_PHOTO_ID,
+                labelResId = R.string.capture_mode_photo_default,
+                parentCaptureMode = CaptureMode.STANDARD,
+                targetSubModeId = CaptureSubModeId.DEFAULT
             )
-        )
-    }
+        ) +
+        SingleSelectableUiState.SelectableUi(
+            CaptureSubModeOption(
+                id = FILMMASTER_VIDEO_ID,
+                labelResId = R.string.capture_mode_video_default,
+                parentCaptureMode = CaptureMode.VIDEO_ONLY,
+                targetSubModeId = CaptureSubModeId.DEFAULT
+            )
+        ) +
+        videoSide.map(::optionFor)
 
-    val selectedId = if (allDescriptors.any { it.id == cameraAppSettings.captureSubModeId }) {
-        cameraAppSettings.captureSubModeId
-    } else {
-        CaptureSubModeId.DEFAULT
+    val currentSubMode = cameraAppSettings.captureSubModeId
+    val selectedId = when {
+        currentSubMode != CaptureSubModeId.DEFAULT &&
+            extraDescriptors.any { it.id == currentSubMode } -> currentSubMode
+        cameraAppSettings.captureMode == CaptureMode.VIDEO_ONLY -> FILMMASTER_VIDEO_ID
+        else -> FILMMASTER_PHOTO_ID
     }
 
     return CaptureSubModeUiState.Available(
         selectedSubMode = selectedId,
-        availableSubModes = selectableOptions
+        availableSubModes = options
     )
 }
+
+/** Carousel-only ids for the plain Photo and Video entries. */
+private val FILMMASTER_PHOTO_ID = CaptureSubModeId("filmmaster_photo")
+private val FILMMASTER_VIDEO_ID = CaptureSubModeId("filmmaster_video")

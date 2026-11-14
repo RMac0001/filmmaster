@@ -61,7 +61,7 @@ fun MediaViewer(
         }
 
         is MediaViewerUiState.Content.Video.Ready -> {
-            VideoPlayer(modifier = modifier, player = uiState.player)
+            VideoPlayerWithControls(modifier = modifier, player = uiState.player)
             LaunchedEffect(Unit) {
                 onLoadVideo()
             }

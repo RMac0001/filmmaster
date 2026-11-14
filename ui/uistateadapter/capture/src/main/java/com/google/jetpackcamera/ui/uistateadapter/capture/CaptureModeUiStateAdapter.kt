@@ -65,6 +65,8 @@ fun CaptureModeToggleUiState.Companion.from(
     externalCaptureMode: ExternalCaptureMode,
     optionVisibility: OptionVisibility<CaptureMode>? = null
 ): CaptureModeToggleUiState {
+    // FilmMaster: the Photo / Video mode strip replaces this toggle.
+    if (FILMMASTER_HIDE_CAPTURE_MODE_TOGGLE) return CaptureModeToggleUiState.Unavailable
     val config = optionVisibility ?: OptionVisibility.Visible
     return if (cameraState.videoRecordingState !is VideoRecordingState.Inactive ||
         cameraAppSettings.captureMode == CaptureMode.STANDARD ||
@@ -304,3 +306,5 @@ private fun getCaptureModeDisabledReason(
         }
     }
 }
+
+private const val FILMMASTER_HIDE_CAPTURE_MODE_TOGGLE = true

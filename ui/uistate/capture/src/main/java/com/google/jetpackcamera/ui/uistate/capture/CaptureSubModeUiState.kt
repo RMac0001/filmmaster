@@ -16,6 +16,7 @@
 package com.google.jetpackcamera.ui.uistate.capture
 
 import androidx.annotation.StringRes
+import com.google.jetpackcamera.model.CaptureMode
 import com.google.jetpackcamera.model.CaptureSubModeId
 import com.google.jetpackcamera.ui.uistate.SingleSelectableUiState
 
@@ -24,7 +25,11 @@ import com.google.jetpackcamera.ui.uistate.SingleSelectableUiState
  */
 data class CaptureSubModeOption(
     val id: CaptureSubModeId,
-    @param:StringRes val labelResId: Int
+    @param:StringRes val labelResId: Int,
+    /** FilmMaster: capture mode to switch to when this item is picked, if any. */
+    val parentCaptureMode: CaptureMode? = null,
+    /** FilmMaster: sub-mode to activate in [parentCaptureMode], if different from [id]. */
+    val targetSubModeId: CaptureSubModeId? = null
 )
 
 /**

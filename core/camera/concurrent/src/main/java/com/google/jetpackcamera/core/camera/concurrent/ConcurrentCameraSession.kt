@@ -64,6 +64,9 @@ import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.google.jetpackcamera.core.camera.DualCameraPlacement
+import com.google.jetpackcamera.core.camera.VideoRecordingState
+import kotlinx.coroutines.flow.map
 
 private const val TAG = "ConcurrentCameraSession"
 
@@ -87,11 +90,16 @@ internal suspend fun CameraSessionContext.runConcurrentCameraSession(
         }
     }
 ) = coroutineScope {
-    // Rebind when the primary lens changes, e.g. when the user flips the camera.
-    transientSettings
-        .filterNotNull()
-        .distinctUntilChanged { old, new -> old.primaryLensFacing == new.primaryLensFacing }
-        .collectLatest { initialTransientSettings ->
+    // Rebind when the primary lens changes, e.g. when the user flips the camera, or when the
+    // user moves the picture-in-picture inset (FilmMaster).
+    DualCameraPlacement.load(context)
+    combine(
+        transientSettings
+            .filterNotNull()
+            .distinctUntilChanged { old, new -> old.primaryLensFacing == new.primaryLensFacing },
+        DualCameraPlacement.offset
+    ) { settings, insetOffset -> settings to insetOffset }
+        .collectLatest { (initialTransientSettings, insetOffset) ->
             cameraProvider.unbindAll()
             val primaryFacing = initialTransientSettings.primaryLensFacing
             val secondaryFacing = primaryFacing.flip()
@@ -170,7 +178,7 @@ internal suspend fun CameraSessionContext.runConcurrentCameraSession(
                         secondaryCameraInfo.cameraSelector,
                         CompositionSettings.Builder()
                             .setAlpha(1.0f)
-                            .setOffset(SECONDARY_CAMERA_OFFSET_X, SECONDARY_CAMERA_OFFSET_Y)
+                            .setOffset(insetOffset.x, insetOffset.y)
                             .setScale(
                                 sessionSettings.mirrorMode.concurrentCompositionScaleX(
                                     scale = SECONDARY_CAMERA_SCALE,
@@ -184,6 +192,18 @@ internal suspend fun CameraSessionContext.runConcurrentCameraSession(
 
                 bindConcurrentCameras(cameraConfigs, useCaseGroup) { cameras ->
                     Log.d(TAG, "Concurrent camera session started")
+
+                    // FilmMaster: allow moving the inset only while not recording.
+                    launch {
+                        try {
+                            currentCameraState
+                                .map { it.videoRecordingState is VideoRecordingState.Inactive }
+                                .distinctUntilChanged()
+                                .collect { DualCameraPlacement.setEditable(it) }
+                        } finally {
+                            DualCameraPlacement.setEditable(false)
+                        }
+                    }
                     // todo: concurrent camera only ever lists one camera
                     val primaryCamera = cameras.first {
                         it.cameraInfo.appLensFacing == primaryCameraInfo.appLensFacing

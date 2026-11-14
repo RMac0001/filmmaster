@@ -974,6 +974,7 @@ fun PreviewDisplay(
                     focusMeteringUiState = focusMeteringUiState,
                     coordinateTransformer = coordinateTransformer
                 )
+                DualInsetPlacementOverlay()
             } else {
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center).size(LOADING_SPINNER_SIZE),

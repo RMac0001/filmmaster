@@ -48,6 +48,9 @@ class CameraControllerImpl(
     coroutineContext: CoroutineContext
 ) : CameraController {
     private var runningCameraJob: Job? = null
+
+    override val isCameraRunning: Boolean
+        get() = runningCameraJob?.isActive == true
     private val job = Job(parent = coroutineContext[Job])
     private val scope = CoroutineScope(coroutineContext + job)
 

@@ -50,4 +50,11 @@ interface CameraController {
      * Acknowledges and dismisses the currently active camera error dialog.
      */
     fun dismissCameraError() {}
+
+    /**
+     * Whether the camera session is currently running, for example because a recording was kept
+     * going while the app was in the background.
+     */
+    val isCameraRunning: Boolean
+        get() = false
 }

@@ -82,6 +82,7 @@ android {
 dependencies {
     // Accompanist - Permissions
     implementation(libs.accompanist.permissions)
+    implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.material3.window.size.klass)
 
     // Compose

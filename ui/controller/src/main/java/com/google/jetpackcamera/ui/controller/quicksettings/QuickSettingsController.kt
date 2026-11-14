@@ -75,4 +75,12 @@ interface QuickSettingsController {
      * @param captureSubModeId The capture sub-mode identifier to activate.
      */
     fun setCaptureSubMode(captureSubModeId: CaptureSubModeId)
+
+    /**
+     * Switches to [captureMode] and then activates [captureSubModeId] within it.
+     */
+    fun setCaptureModeAndSubMode(captureMode: CaptureMode, captureSubModeId: CaptureSubModeId) {
+        setCaptureMode(captureMode)
+        setCaptureSubMode(captureSubModeId)
+    }
 }

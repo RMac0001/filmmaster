@@ -86,6 +86,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.google.jetpackcamera.feature.preview.recording.RecordingSessionBus
 
 private const val TAG = "PreviewViewModel"
 
@@ -245,6 +246,52 @@ class PreviewViewModel @Inject constructor(
     )
 
     private val isPreviewActive = MutableStateFlow(false)
+
+    private val isRecordingFlow: StateFlow<Boolean> = cameraSystemRepository.currentCameraState
+        .map {
+            it.videoRecordingState is VideoRecordingState.Active ||
+                it.videoRecordingState is VideoRecordingState.Starting
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Whether a video recording is in progress right now. */
+    val isRecordingNow: Boolean
+        get() = isRecordingFlow.value
+
+    init {
+        // FilmMaster background recording: share the recording state with the foreground service.
+        viewModelScope.launch {
+            try {
+                isRecordingFlow.collect { RecordingSessionBus.setRecording(it) }
+            } finally {
+                RecordingSessionBus.setRecording(false)
+            }
+        }
+        // Stop button in the recording notification.
+        viewModelScope.launch {
+            RecordingSessionBus.stopRequests.collect {
+                if (isRecordingFlow.value) {
+                    try {
+                        cameraSystemRepository.getCameraSystem().stopVideoRecording()
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to stop background recording", e)
+                    }
+                }
+            }
+        }
+        // If a recording ends while the app is in the background, release the camera.
+        viewModelScope.launch {
+            combine(isPreviewActive, isRecordingFlow) { active, recording -> !active && !recording }
+                .distinctUntilChanged()
+                .collect { shouldRelease ->
+                    if (shouldRelease && cameraController.isCameraRunning) {
+                        Log.d(TAG, "Recording ended in background, stopping camera")
+                        cameraController.stopCamera()
+                    }
+                }
+        }
+    }
 
     /**
      * Starts location updates so a recent fix is available at capture time.

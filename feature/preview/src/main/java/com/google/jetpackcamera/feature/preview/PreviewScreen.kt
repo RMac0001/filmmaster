@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.feature.preview.recording.BackgroundRecordingEffect
+
 import android.util.Log
 import androidx.camera.core.SurfaceRequest
 import androidx.compose.runtime.Composable
@@ -80,8 +82,11 @@ fun PreviewScreen(
         cameraController = viewModel.cameraController,
         enabled = true,
         onSessionStarted = viewModel::startLocationUpdates,
-        onSessionStopped = viewModel::stopLocationUpdates
+        onSessionStopped = viewModel::stopLocationUpdates,
+        keepRunningWhenStopped = { viewModel.isRecordingNow }
     )
+
+    BackgroundRecordingEffect()
 
     val currentOnCaptureEvent by rememberUpdatedState(onCaptureEvent)
     LaunchedEffect(Unit) {

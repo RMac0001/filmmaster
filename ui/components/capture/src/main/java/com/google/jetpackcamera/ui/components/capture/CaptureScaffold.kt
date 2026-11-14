@@ -520,7 +520,19 @@ object CaptureScaffoldDefaults {
         com.google.jetpackcamera.ui.components.capture.CaptureModeCarousel(
             uiState = uiState,
             onSelectSubMode = { subModeId ->
-                quickSettingsController?.setCaptureSubMode(subModeId)
+                val option = (uiState as? CaptureSubModeUiState.Available)
+                    ?.availableSubModes
+                    ?.map { it.value }
+                    ?.firstOrNull { it.id == subModeId }
+                val parentCaptureMode = option?.parentCaptureMode
+                if (parentCaptureMode != null) {
+                    quickSettingsController?.setCaptureModeAndSubMode(
+                        parentCaptureMode,
+                        option.targetSubModeId ?: subModeId
+                    )
+                } else {
+                    quickSettingsController?.setCaptureSubMode(subModeId)
+                }
             },
             modifier = modifier
         )

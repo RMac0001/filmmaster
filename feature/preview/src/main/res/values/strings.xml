@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="background_recording_channel">Recording</string>
+    <string name="background_recording_title">FilmMaster is recording</string>
+    <string name="background_recording_text">Tap to return to the camera</string>
+    <string name="background_recording_stop">Stop</string>
+</resources>

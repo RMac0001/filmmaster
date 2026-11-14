@@ -15,8 +15,8 @@
   ~ limitations under the License.
   -->
 <resources>
-    <string name="app_name_full" translatable="false">Jetpack Camera</string>
-    <string name="app_name_short" translatable="false">JCA</string>
+    <string name="app_name_full" translatable="false">FilmMaster</string>
+    <string name="app_name_short" translatable="false">FilmMaster</string>
     <!-- Text shown on the splash/loading screen while the camera application is initializing. [CHAR LIMIT=NONE] -->
     <string name="jca_loading">Loading App…</string>
 </resources>

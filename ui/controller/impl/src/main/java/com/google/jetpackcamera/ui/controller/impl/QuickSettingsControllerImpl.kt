@@ -88,6 +88,17 @@ class QuickSettingsControllerImpl(
         }
     }
 
+    override fun setCaptureModeAndSubMode(
+        captureMode: CaptureMode,
+        captureSubModeId: CaptureSubModeId
+    ) {
+        scope.launch {
+            val cameraSystem = cameraSystemProvider()
+            cameraSystem.setCaptureMode(captureMode)
+            cameraSystem.setCaptureSubMode(captureSubModeId)
+        }
+    }
+
     /**
      * Initiates the cancellation of this controller's scope and returns its Job.
      * To wait for cancellation to complete, call .join() on the returned Job.

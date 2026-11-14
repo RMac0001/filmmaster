@@ -51,20 +51,30 @@ fun CameraSessionEffect(
     cameraController: CameraController,
     enabled: Boolean,
     onSessionStarted: () -> Unit = {},
-    onSessionStopped: () -> Unit = {}
+    onSessionStopped: () -> Unit = {},
+    keepRunningWhenStopped: () -> Boolean = { false }
 ) {
     val currentOnSessionStarted by rememberUpdatedState(onSessionStarted)
     val currentOnSessionStopped by rememberUpdatedState(onSessionStopped)
+    val currentKeepRunningWhenStopped by rememberUpdatedState(keepRunningWhenStopped)
 
     LifecycleStartEffect(enabled, cameraController) {
         if (enabled) {
-            cameraController.startCamera()
+            // The camera may still be running if a recording continued in the background.
+            if (!cameraController.isCameraRunning) {
+                cameraController.startCamera()
+            }
             currentOnSessionStarted()
         }
         onStopOrDispose {
             if (enabled) {
                 currentOnSessionStopped()
-                cameraController.stopCamera()
+                // When the app is sent to the background mid-recording, keep the camera running so
+                // the recording continues. Leaving the screen inside the app still stops it.
+                val isAppStopped = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                if (!(isAppStopped && currentKeepRunningWhenStopped())) {
+                    cameraController.stopCamera()
+                }
             }
         }
     }
