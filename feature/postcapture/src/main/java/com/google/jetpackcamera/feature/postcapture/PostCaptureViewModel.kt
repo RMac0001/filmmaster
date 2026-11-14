@@ -147,6 +147,52 @@ class PostCaptureViewModel @Inject constructor(
             initialValue = PostCaptureUiState.Loading
         )
 
+    // FilmMaster: browse every photo and video the app has captured, newest first.
+    private val capturedMediaList = MutableStateFlow<List<MediaDescriptor.Content>>(emptyList())
+    private var hasBrowsed = false
+    private var pendingBrowseUri: android.net.Uri? = null
+
+    /** (zero-based position, total count) of the shown item, or null if there is only one. */
+    val browsePosition: StateFlow<Pair<Int, Int>?> =
+        combine(capturedMediaList, mediaRepository.currentMedia) { list, current ->
+            val index = list.indexOfFirst { it.uri == (current as? MediaDescriptor.Content)?.uri }
+            if (index < 0 || list.size < 2) null else index to list.size
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    init {
+        viewModelScope.launch {
+            capturedMediaList.value = mediaRepository.getCapturedMediaList()
+        }
+        // Start playback once a video reached by swiping has loaded.
+        viewModelScope.launch {
+            loadedMediaFlow.collect { (descriptor, media) ->
+                val target = pendingBrowseUri
+                if (target != null && (descriptor as? MediaDescriptor.Content)?.uri == target) {
+                    pendingBrowseUri = null
+                    if (media is Media.Video) loadCurrentVideo()
+                }
+            }
+        }
+    }
+
+    /** Shows the next older item. */
+    fun showNextMedia() = browseBy(1)
+
+    /** Shows the next newer item. */
+    fun showPreviousMedia() = browseBy(-1)
+
+    private fun browseBy(step: Int) {
+        val list = capturedMediaList.value
+        val currentUri = (mediaRepository.currentMedia.value as? MediaDescriptor.Content)?.uri
+        val index = list.indexOfFirst { it.uri == currentUri }
+        val target = list.getOrNull(index + step) ?: return
+        if (index < 0) return
+        player?.pause()
+        hasBrowsed = true
+        pendingBrowseUri = target.uri
+        mediaRepository.setCurrentMedia(target)
+    }
+
     private val currentMediaDescriptor: MediaDescriptor.Content?
         get() = (loadedMediaFlow.value.first as? MediaDescriptor.Content)
             ?: (mediaRepository.currentMedia.value as? MediaDescriptor.Content)
@@ -163,6 +209,10 @@ class PostCaptureViewModel @Inject constructor(
     // todo(kc): improve cache cleanup strategy
     override fun onCleared() {
         releasePlayer()
+        if (hasBrowsed) {
+            // Next time the viewer opens, start from the newest item again.
+            mediaRepository.setCurrentMedia(mediaRepository.lastCapturedMedia.value)
+        }
         mediaRepository.clearCurrentCachedMedia()
     }
 

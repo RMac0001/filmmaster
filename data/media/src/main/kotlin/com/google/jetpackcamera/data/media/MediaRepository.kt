@@ -62,4 +62,10 @@ interface MediaRepository {
         outputFilename: String?
     ): Uri?
     suspend fun load(mediaDescriptor: MediaDescriptor): Media
+
+    /**
+     * FilmMaster: every photo and video this app has saved, newest first. Thumbnails are not
+     * loaded.
+     */
+    suspend fun getCapturedMediaList(): List<MediaDescriptor.Content> = emptyList()
 }

@@ -890,6 +890,8 @@ fun CameraSessionContext.createVideoUseCase(
 ): VideoCapture<Recorder> {
     val sensorLandscapeRatio = cameraInfo.sensorLandscapeRatio
     val recorder = Recorder.Builder()
+        // FilmMaster: label standard video BT.709 as it is written (see ColorLabelFixingMuxer).
+        .setMuxerFactory(ColorLabelFixingMuxer.FACTORY)
         .setAspectRatio(
             getAspectRatioForUseCase(sensorLandscapeRatio, aspectRatio)
         )

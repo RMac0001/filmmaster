@@ -32,6 +32,7 @@ import com.google.jetpackcamera.feature.postcapture.ui.MediaViewer
 import com.google.jetpackcamera.feature.postcapture.ui.PostCaptureLayout
 import com.google.jetpackcamera.feature.postcapture.ui.SaveCurrentMediaButton
 import com.google.jetpackcamera.feature.postcapture.ui.ShareCurrentMediaButton
+import com.google.jetpackcamera.feature.postcapture.ui.SwipeBrowseContainer
 import com.google.jetpackcamera.feature.postcapture.utils.MediaSharing
 import com.google.jetpackcamera.ui.components.capture.TestableSnackbar
 import com.google.jetpackcamera.ui.controller.SnackBarController
@@ -65,9 +66,13 @@ fun PostCaptureScreen(
 
     val uiState: PostCaptureUiState by viewModel.postCaptureUiState.collectAsState()
     val snackBarUiState: SnackBarUiState by viewModel.snackBarUiState.collectAsState()
+    val browsePosition by viewModel.browsePosition.collectAsState()
 
     PostCaptureComponent(
         uiState = uiState,
+        browsePosition = browsePosition,
+        onShowNext = viewModel::showNextMedia,
+        onShowPrevious = viewModel::showPreviousMedia,
         onNavigateBack = onNavigateBack,
         onDeleteMedia = viewModel::deleteCurrentMedia,
         onSaveMedia = viewModel::saveCurrentMedia,
@@ -88,7 +93,10 @@ fun PostCaptureComponent(
     onDeleteMedia: (onSuccessCallback: () -> Unit) -> Unit,
     onLoadVideo: () -> Unit,
     snackBarUiState: SnackBarUiState = SnackBarUiState.Disabled,
-    snackBarController: SnackBarController? = null
+    snackBarController: SnackBarController? = null,
+    browsePosition: Pair<Int, Int>? = null,
+    onShowNext: () -> Unit = {},
+    onShowPrevious: () -> Unit = {}
 ) {
     when (uiState) {
         PostCaptureUiState.Loading -> {
@@ -102,11 +110,18 @@ fun PostCaptureComponent(
         is PostCaptureUiState.Ready -> {
             PostCaptureLayout(
                 mediaSurface = {
-                    MediaViewer(
+                    SwipeBrowseContainer(
                         modifier = it,
-                        onLoadVideo = onLoadVideo,
-                        uiState = uiState.viewerUiState
-                    )
+                        position = browsePosition,
+                        onShowNext = onShowNext,
+                        onShowPrevious = onShowPrevious
+                    ) { viewerModifier ->
+                        MediaViewer(
+                            modifier = viewerModifier,
+                            onLoadVideo = onLoadVideo,
+                            uiState = uiState.viewerUiState
+                        )
+                    }
                 },
                 exitButton = {
                     ExitPostCaptureButton(

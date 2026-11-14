@@ -277,6 +277,52 @@ class LocalMediaRepository(
         return descriptor
     }
 
+    override suspend fun getCapturedMediaList(): List<MediaDescriptor.Content> =
+        withContext(iODispatcher) {
+            try {
+                val images = queryAppMedia(MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+                    .map { (uri, date) -> date to MediaDescriptor.Content.Image(uri, null) }
+                val videos = queryAppMedia(MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+                    .map { (uri, date) -> date to MediaDescriptor.Content.Video(uri, null) }
+                (images + videos).sortedByDescending { it.first }.map { it.second }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to list captured media", e)
+                emptyList()
+            }
+        }
+
+    /** All of this app's items in [collectionUri] as (uri, date added) pairs. */
+    private fun queryAppMedia(collectionUri: Uri): List<Pair<Uri, Long>> {
+        val selection: String
+        val selectionArgs: Array<String>
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND " +
+                "${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ?"
+            selectionArgs = arrayOf("${filePathGenerator.baseRelativePath}%", context.packageName)
+        } else {
+            selection = "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?"
+            selectionArgs = arrayOf("${filePathGenerator.prefix}%")
+        }
+        val results = mutableListOf<Pair<Uri, Long>>()
+        context.contentResolver.query(
+            collectionUri,
+            arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED),
+            selection,
+            selectionArgs,
+            "${MediaStore.MediaColumns.DATE_ADDED} DESC"
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val dateColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
+            while (cursor.moveToNext()) {
+                results.add(
+                    ContentUris.withAppendedId(collectionUri, cursor.getLong(idColumn)) to
+                        cursor.getLong(dateColumn)
+                )
+            }
+        }
+        return results
+    }
+
     /**
      * Returns the most recent app-specific media URI from the MediaStore.
      */
