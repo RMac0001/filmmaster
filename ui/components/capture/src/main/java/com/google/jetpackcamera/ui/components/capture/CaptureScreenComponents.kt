@@ -975,6 +975,11 @@ fun PreviewDisplay(
                     coordinateTransformer = coordinateTransformer
                 )
                 DualInsetPlacementOverlay()
+                MicStatusBadge(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 12.dp)
+                )
             } else {
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center).size(LOADING_SPINNER_SIZE),

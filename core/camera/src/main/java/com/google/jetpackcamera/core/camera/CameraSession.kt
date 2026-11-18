@@ -62,6 +62,7 @@ import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.MediaStoreOutputOptions
 import androidx.camera.video.PendingRecording
 import androidx.camera.video.QualitySelector
+import androidx.camera.video.FilmMasterAudio
 import androidx.camera.video.Recorder
 import androidx.camera.video.Recording
 import androidx.camera.video.VideoCapture
@@ -889,7 +890,8 @@ fun CameraSessionContext.createVideoUseCase(
     backgroundDispatcher: CoroutineDispatcher
 ): VideoCapture<Recorder> {
     val sensorLandscapeRatio = cameraInfo.sensorLandscapeRatio
-    val recorder = Recorder.Builder()
+    // FilmMaster: record from the mic MicRouter picks (plugged in > Bluetooth > phone).
+    val recorder = FilmMasterAudio.routeMicrophone(Recorder.Builder())
         // FilmMaster: label standard video BT.709 as it is written (see ColorLabelFixingMuxer).
         .setMuxerFactory(ColorLabelFixingMuxer.FACTORY)
         .setAspectRatio(
