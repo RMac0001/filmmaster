@@ -18,4 +18,7 @@ package com.google.jetpackcamera.ui
 object Routes {
     const val SETTINGS_ROUTE = "settings"
     const val POST_CAPTURE_ROUTE = "postCapture"
+
+    // FilmMaster: Phase 0 capability check.
+    const val CAMERA_CAPABILITIES_ROUTE = "cameraCapabilities"
 }

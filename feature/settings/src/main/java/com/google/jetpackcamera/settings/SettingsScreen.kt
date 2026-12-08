@@ -20,6 +20,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,6 +81,7 @@ import com.google.jetpackcamera.settings.ui.MirrorFrontCameraSetting
 import com.google.jetpackcamera.settings.ui.RecordingAudioSetting
 import com.google.jetpackcamera.settings.ui.SETTINGS_TITLE
 import com.google.jetpackcamera.settings.ui.SectionHeader
+import com.google.jetpackcamera.settings.ui.SettingUI
 import com.google.jetpackcamera.settings.ui.SettingsPageHeader
 import com.google.jetpackcamera.settings.ui.StabilizationSetting
 import com.google.jetpackcamera.settings.ui.TargetFpsSetting
@@ -98,6 +100,7 @@ private val LOADING_INDICATOR_SIZE = 50.dp
  * @param cameraSettingsSlot Slot for the camera settings section.
  * @param recordingSettingsSlot Slot for the recording settings section.
  * @param appSettingsSlot Slot for the general application settings section.
+ * @param onOpenCameraCapabilities Opens the capability check screen; the row is hidden when null.
  */
 @OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -116,7 +119,9 @@ fun SettingsScreen(
             viewModel = viewModel,
             onOpenAppSettings = onOpenAppSettings
         )
-    }
+    },
+    // FilmMaster: link to Phase 0's capability check.
+    onOpenCameraCapabilities: (() -> Unit)? = null
 ) {
     val permissionStates = rememberMultiplePermissionsState(
         permissions =
@@ -168,6 +173,18 @@ fun SettingsScreen(
                 cameraSettingsSlot()
                 recordingSettingsSlot()
                 appSettingsSlot()
+                // FilmMaster: capability check.
+                if (onOpenCameraCapabilities != null) {
+                    SectionHeader(title = stringResource(R.string.section_title_phone_check))
+                    SettingUI(
+                        modifier = Modifier.clickable(onClick = onOpenCameraCapabilities),
+                        title = stringResource(R.string.capability_title),
+                        description = stringResource(R.string.capability_description),
+                        leadingIcon = null,
+                        enabled = true,
+                        trailingContent = null
+                    )
+                }
             }
         }
     }
