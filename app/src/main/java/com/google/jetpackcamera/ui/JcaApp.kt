@@ -53,8 +53,10 @@ import com.google.jetpackcamera.permissions.navigation.permissionsScreen
 import com.google.jetpackcamera.permissions.navigation.popUpToPermissions
 import com.google.jetpackcamera.settings.DefaultCameraSettings
 import com.google.jetpackcamera.settings.SettingsScreen
+import com.google.jetpackcamera.settings.capability.CameraCapabilitiesScreen
 import com.google.jetpackcamera.settings.VersionInfoHolder
 import com.google.jetpackcamera.ui.Routes.POST_CAPTURE_ROUTE
+import com.google.jetpackcamera.ui.Routes.CAMERA_CAPABILITIES_ROUTE
 import com.google.jetpackcamera.ui.Routes.SETTINGS_ROUTE
 
 @Composable
@@ -186,6 +188,8 @@ private fun JetpackCameraNavHost(
                 ),
                 onNavigateBack = { navController.popBackStack() },
                 onOpenAppSettings = onOpenAppSettings,
+                // FilmMaster: capability check.
+                onOpenCameraCapabilities = { navController.navigate(CAMERA_CAPABILITIES_ROUTE) },
                 cameraSettingsSlot = {
                     DefaultCameraSettings(
                         customEffectSlot = {
@@ -194,6 +198,11 @@ private fun JetpackCameraNavHost(
                     )
                 }
             )
+        }
+
+        // FilmMaster: Phase 0 capability check.
+        composable(CAMERA_CAPABILITIES_ROUTE) {
+            CameraCapabilitiesScreen(onNavigateBack = { navController.popBackStack() })
         }
 
         composable(

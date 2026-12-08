@@ -284,4 +284,17 @@
 
     <!-- Label for the app version row in the Software Information section of settings. [CHAR LIMIT=NONE] -->
     <string name="version_info_title">Version</string>
+    <!-- FilmMaster: capability check screen. -->
+    <!-- Section header on the settings screen above the link to the capability check. -->
+    <string name="section_title_phone_check">Phone Check</string>
+    <!-- Title of the settings row and screen that show what this phone's cameras offer. -->
+    <string name="capability_title">This Phone\'s Cameras</string>
+    <!-- Description under the capability check row on the settings screen. -->
+    <string name="capability_description">What the cameras open to FilmMaster: manual controls, RAW, lenses, 50 MP, slow motion, HDR and more</string>
+    <!-- Button that shares the full capability report. -->
+    <string name="capability_share">Share Report</string>
+    <!-- Button that runs the capability check again. -->
+    <string name="capability_check_again">Check Again</string>
+    <!-- Shown when the capability check fails. %1$s is the error message. -->
+    <string name="capability_failed">The check failed: %1$s</string>
 </resources>
