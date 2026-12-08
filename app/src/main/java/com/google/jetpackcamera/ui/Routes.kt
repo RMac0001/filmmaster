@@ -21,4 +21,7 @@ object Routes {
 
     // FilmMaster: Phase 0 capability check.
     const val CAMERA_CAPABILITIES_ROUTE = "cameraCapabilities"
+
+    // FilmMaster: Phase 0b high-resolution Lab, debug builds only.
+    const val HIRES_LAB_ROUTE = "hiResLab"
 }
