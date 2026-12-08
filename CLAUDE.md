@@ -34,6 +34,20 @@ Phase 0's capability check decides what later phases can use. If the phone doesn
 - `main` is FilmMaster. Local `jca-main` tracks `upstream/main`, for pulling in JCA changes later.
 - Work on `claude/<feature>` branches and open a PR to `main`. CI (`.github/workflows/ci.yml`) builds the stable debug APK and keeps it as an artifact. Claude merges the PR (merge commit) once CI is green; Roger doesn't merge.
 
+## Reference projects
+
+Check these before starting a phase. CameraX 1.5+ already does slow motion / high-frame-rate video and RAW (DNG) capture, so use those APIs before writing Camera2 code.
+
+- GrapheneOS Camera (MIT, copy freely): https://github.com/GrapheneOS/Camera. CameraX app closest to FilmMaster: QR, extension modes, gyroscope framing hints, volume-key shutter, photo while recording.
+- LineageOS Aperture (check license): https://github.com/LineageOS/android_packages_apps_Aperture. CameraX app, modes and settings patterns.
+- raw-camera (Apache-2.0): https://github.com/jvziyaoyao/raw-camera. Camera2 + Compose: RAW, HEIF, manual mode, filters, focus/brightness peaking, histogram.
+- Google camera-samples (Apache-2.0): https://github.com/android/camera-samples. High-speed video, RAW, extensions.
+- ML Kit samples (Apache-2.0): https://github.com/googlesamples/mlkit. Pose, selfie and subject segmentation with CameraX.
+- c2pa-android (check license): https://github.com/contentauth/c2pa-android. Content Credentials signing.
+- opencv-playground (check license): https://github.com/YarikSOffice/OpenCV-Playground. Panorama stitching with JavaCV.
+- Photon Camera App by flaghinnka (Apache-2.0): LUTs and Motion Photos.
+- Read for ideas only, never copy (GPL): Open Camera (https://opencamera.org.uk/; manual controls, zebras, peaking, log video, focus bracketing), FreeDcam (https://github.com/KillerInk/FreeDcam), PhotonCamera (https://github.com/eszdman/PhotonCamera; multi-frame HDR from RAW).
+
 ## Build, install, run (Windows)
 
 Android Studio sets these itself; from a terminal set them first:
