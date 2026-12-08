@@ -26,7 +26,7 @@ Full feature lists and plan: https://claude.ai/artifact/1finNT3Kb6L9gDpxCdzTPW
 
 Phase 0's capability check decides what later phases can use. If the phone doesn't expose something, that feature becomes a FilmMaster-made version or is dropped.
 
-**Status (Dec 8, 2026):** Phase 0 not started. Pinch-to-zoom in the viewer, Bluetooth removed from the mic list and the QR code reader are committed and on GitHub.
+**Status (Dec 8, 2026):** Phase 0 step 1 done: the capability check screen (Settings → Phone Check → This Phone's Cameras; `core/camera/.../capability/`, `feature/settings/.../capability/`). Results are in the roadmap doc. Key limits: no 50 MP mode (12.5 MP max); 6 physical back lenses that open only inside logical camera 0; HLG10 is the only HDR capture profile; Night is the only extension. Next: step 2, a scrolling mode strip with room for more modes.
 
 ## GitHub
 
