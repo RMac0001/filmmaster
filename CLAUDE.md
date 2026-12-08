@@ -28,7 +28,7 @@ Full feature lists and plan: https://claude.ai/artifact/1finNT3Kb6L9gDpxCdzTPW
 
 Phase 0's capability check decides what later phases can use. If the phone doesn't expose something, that feature becomes a FilmMaster-made version or is dropped.
 
-**Status (Dec 8, 2026):** Phase 0 steps 1 (capability check), 2 (mode strip edge fade) and 3 (per-mode settings and Settings to keep, `data/settings/.../keep/`) are merged. Phase 0b ran: no unbinned 50 MP; results in `docs/filmmaster/hires-experiment.md` and the roadmap doc. Key limits: 12.5 MP max; 6 physical back lenses that open only inside logical camera 0; HLG10 is the only HDR capture profile; Night is the only extension. Next: Phase 0 step 4, the Camera2 manual-control layer.
+**Status (Dec 8, 2026):** Phase 0 steps 1 (capability check), 2 (mode strip edge fade), 3 (per-mode settings and Settings to keep, `data/settings/.../keep/`) and 4 (Camera2 manual-control layer, `core/camera/.../manual/`, debug M panel) are merged; Phase 0 is done. Phase 0b ran: no unbinned 50 MP; results in `docs/filmmaster/hires-experiment.md` and the roadmap doc. Key limits: 12.5 MP max; 6 physical back lenses that open only inside logical camera 0; HLG10 is the only HDR capture profile; Night is the only extension. Next: Phase 1, everyday controls.
 
 ## High-resolution experiment (Phase 0b)
 
