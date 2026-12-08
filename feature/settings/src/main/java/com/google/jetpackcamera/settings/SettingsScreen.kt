@@ -101,6 +101,7 @@ private val LOADING_INDICATOR_SIZE = 50.dp
  * @param recordingSettingsSlot Slot for the recording settings section.
  * @param appSettingsSlot Slot for the general application settings section.
  * @param onOpenCameraCapabilities Opens the capability check screen; the row is hidden when null.
+ * @param onOpenHiResLab Opens the debug-only high-resolution Lab; the row is hidden when null.
  */
 @OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -121,7 +122,9 @@ fun SettingsScreen(
         )
     },
     // FilmMaster: link to Phase 0's capability check.
-    onOpenCameraCapabilities: (() -> Unit)? = null
+    onOpenCameraCapabilities: (() -> Unit)? = null,
+    // FilmMaster: Phase 0b high-resolution Lab, debug builds only.
+    onOpenHiResLab: (() -> Unit)? = null
 ) {
     val permissionStates = rememberMultiplePermissionsState(
         permissions =
@@ -180,6 +183,15 @@ fun SettingsScreen(
                         modifier = Modifier.clickable(onClick = onOpenCameraCapabilities),
                         title = stringResource(R.string.capability_title),
                         description = stringResource(R.string.capability_description),
+                        leadingIcon = null,
+                        enabled = true,
+                        trailingContent = null
+                    )
+                }
+                if (onOpenHiResLab != null) {
+                    SettingUI(
+                        modifier = Modifier.clickable(onClick = onOpenHiResLab),
+                        title = stringResource(R.string.hires_lab_title),
                         leadingIcon = null,
                         enabled = true,
                         trailingContent = null

@@ -54,9 +54,11 @@ import com.google.jetpackcamera.permissions.navigation.popUpToPermissions
 import com.google.jetpackcamera.settings.DefaultCameraSettings
 import com.google.jetpackcamera.settings.SettingsScreen
 import com.google.jetpackcamera.settings.capability.CameraCapabilitiesScreen
+import com.google.jetpackcamera.settings.capability.HiResLabScreen
 import com.google.jetpackcamera.settings.VersionInfoHolder
 import com.google.jetpackcamera.ui.Routes.POST_CAPTURE_ROUTE
 import com.google.jetpackcamera.ui.Routes.CAMERA_CAPABILITIES_ROUTE
+import com.google.jetpackcamera.ui.Routes.HIRES_LAB_ROUTE
 import com.google.jetpackcamera.ui.Routes.SETTINGS_ROUTE
 
 @Composable
@@ -190,6 +192,11 @@ private fun JetpackCameraNavHost(
                 onOpenAppSettings = onOpenAppSettings,
                 // FilmMaster: capability check.
                 onOpenCameraCapabilities = { navController.navigate(CAMERA_CAPABILITIES_ROUTE) },
+                onOpenHiResLab = if (BuildConfig.DEBUG) {
+                    { navController.navigate(HIRES_LAB_ROUTE) }
+                } else {
+                    null
+                },
                 cameraSettingsSlot = {
                     DefaultCameraSettings(
                         customEffectSlot = {
@@ -203,6 +210,13 @@ private fun JetpackCameraNavHost(
         // FilmMaster: Phase 0 capability check.
         composable(CAMERA_CAPABILITIES_ROUTE) {
             CameraCapabilitiesScreen(onNavigateBack = { navController.popBackStack() })
+        }
+
+        // FilmMaster: Phase 0b high-resolution Lab, debug builds only.
+        if (BuildConfig.DEBUG) {
+            composable(HIRES_LAB_ROUTE) {
+                HiResLabScreen(onNavigateBack = { navController.popBackStack() })
+            }
         }
 
         composable(

@@ -17,6 +17,7 @@ Full feature lists and plan: https://claude.ai/artifact/1finNT3Kb6L9gDpxCdzTPW
 | Phase | Features |
 | --- | --- |
 | 0 Foundations | Capability check screen (dump Camera2 characteristics: manual sensor, RAW, physical lenses, 50 MP max-res mode, high-speed video, extensions, HDR10+); per-mode settings; settings to keep; room for more modes in the strip; Camera2 interop layer for manual control |
+| 0b High-resolution experiment | Lab test screen that tries Google's vendor request keys to get unbinned 50 MP from the main sensor (see "High-resolution experiment" below) |
 | 1 Everyday controls | Timer 3/10 s; grid; level; volume-key and floating shutter; swipe to switch cameras; burst; 24 fps; photo while recording; HEVC and bitrate; HEIF; watermark; shutter sound and haptics; exposure slider with focus lock |
 | 2 Pro photo and video | Pro mode (focus with peaking, shutter, ISO, white balance, exposure, histogram); RAW (DNG); 50 MP; lens picker; quick access dials; Pro Video with Log-style profile and LUT preview; presets; voice cleanup and wind filter |
 | 3 Motion modes | Slow motion 120/240 fps; time lapse; night time lapse; hyperlapse with star trails; Long Exposure; Action Pan; Cinematic Pan |
@@ -26,7 +27,31 @@ Full feature lists and plan: https://claude.ai/artifact/1finNT3Kb6L9gDpxCdzTPW
 
 Phase 0's capability check decides what later phases can use. If the phone doesn't expose something, that feature becomes a FilmMaster-made version or is dropped.
 
-**Status (Dec 8, 2026):** Phase 0 step 1 done: the capability check screen (Settings → Phone Check → This Phone's Cameras; `core/camera/.../capability/`, `feature/settings/.../capability/`). Results are in the roadmap doc. Key limits: no 50 MP mode (12.5 MP max); 6 physical back lenses that open only inside logical camera 0; HLG10 is the only HDR capture profile; Night is the only extension. Next: step 2, a scrolling mode strip with room for more modes.
+**Status (Dec 8, 2026):** Phase 0 steps 1 (capability check) and 2 (mode strip edge fade) are merged. Phase 0b ran: no unbinned 50 MP; results in `docs/filmmaster/hires-experiment.md` and the roadmap doc. Key limits: 12.5 MP max; 6 physical back lenses that open only inside logical camera 0; HLG10 is the only HDR capture profile; Night is the only extension. Next: Phase 0 step 3, per-mode settings and settings to keep.
+
+## High-resolution experiment (Phase 0b)
+
+**Result (Dec 8, 2026): no route to unbinned 50 MP.** `SensorBinningMode` 1/2 only switches the driver from sensor mode 15 to mode 0, both 4080×3072 full view; the max-resolution RAW stream is rejected by cameraserver because 8160×6144 isn't in logical camera 0's stream map. Details: `docs/filmmaster/hires-experiment.md`. Lab code: `core/camera/.../lab/HiResExperiment.kt` (debug builds only).
+
+Source: `adb shell dumpsys media.camera`, saved at `docs/filmmaster/camera_dump_2026-12-08.txt`.
+
+What the hardware report shows:
+- Only 2 camera devices (0 back, 1 front), both "normal": nothing is hidden as system-only.
+- Logical 0 groups physical back cameras 2, 3, 4, 5, 6, 9; logical 1 groups front 7, 8.
+- Physical 2 (main, 6.9 mm, 9.79 x 7.37 mm sensor) and 5 (6.9 mm, half the sensor size, so it appears to be a 2x center crop of the main sensor) list `availableStreamConfigurationsMaximumResolution` RAW_SENSOR 8160x6144, `pixelArraySizeMaximumResolution` 8160x6144, `binningFactor` 2x2. Physical 6 (17.9 mm telephoto focal length) and 9 (2.02 mm focal length) list 8064x6048 the same way; 4 (telephoto) and 3 (ultrawide) list no maximum-resolution mode. Which physical ID matches which lens in the app should be confirmed on the phone.
+- No camera lists the `ULTRA_HIGH_RESOLUTION_SENSOR` capability, so the official `SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION` route is probably rejected by the framework.
+- These Google vendor tags are in `availableRequestKeys` AND `availableSessionKeys` (open to any app):
+  - `com.google.internal.SensorBinningMode` (byte)
+  - `com.google.internal.IsCameraApp1P` (byte)
+  - Result key `com.google.pixel.experimental2025.sensorBinningFactor` (byte) reports the binning actually used.
+
+The experiment (debug-only "Lab" screen under Settings → Phone Check; never in normal modes until proven):
+1. Logical camera 0, physical 2. Set `SensorBinningMode` (try 0, 1, 2) as a session parameter and request key. Capture RAW_SENSOR + YUV at 4080x3072. Log session success, the `sensorBinningFactor` result, image size, and whether the field of view is full or a center crop (compare against a normal frame).
+2. Repeat with `IsCameraApp1P` = 1 added.
+3. With raw Camera2: try an 8160x6144 RAW_SENSOR output with `OutputConfiguration.setSensorPixelModeUsed(SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)` and the request key `SENSOR_PIXEL_MODE` = MAXIMUM_RESOLUTION, with and without the vendor tags. Expect a framework error; log the exact message.
+4. Write results to `docs/filmmaster/hires-experiment.md` and the roadmap doc.
+
+Rules: vendor tags are undocumented and may change with any Pixel update, so any feature built on them must detect failure and fall back to the normal 12.5 MP path. If the camera service errors, close and reopen the camera; nothing here can harm the phone. Don't change normal capture paths during the experiment.
 
 ## GitHub
 

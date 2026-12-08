@@ -297,4 +297,9 @@
     <string name="capability_check_again">Check Again</string>
     <!-- Shown when the capability check fails. %1$s is the error message. -->
     <string name="capability_failed">The check failed: %1$s</string>
+    <!-- FilmMaster Phase 0b: debug-only high-resolution Lab screen. -->
+    <string name="hires_lab_title">Lab: High-Resolution Test</string>
+    <string name="hires_lab_description">Tries Google\'s vendor camera keys to get unbinned 50 MP from the main sensor. Each trial opens the back camera, takes one frame and records what happened. Point the phone at something detailed and hold still; the run takes about a minute.</string>
+    <string name="hires_lab_run">Run All Trials</string>
+    <string name="hires_lab_running">Running: %1$s</string>
 </resources>
