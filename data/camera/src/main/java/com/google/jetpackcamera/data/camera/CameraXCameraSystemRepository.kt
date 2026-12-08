@@ -21,12 +21,18 @@ import com.google.jetpackcamera.core.camera.CameraState
 import com.google.jetpackcamera.core.camera.CameraSystem
 import com.google.jetpackcamera.core.camera.CameraXCameraSystem
 import com.google.jetpackcamera.model.CaptureSubModeId
+import com.google.jetpackcamera.model.ExternalCaptureMode
 import com.google.jetpackcamera.settings.ConstraintsRepository
 import com.google.jetpackcamera.settings.SettingsRepository
 import com.google.jetpackcamera.settings.model.CameraAppSettings
 import com.google.jetpackcamera.settings.model.CameraSystemConstraints
 import com.google.jetpackcamera.settings.model.applyExternalCaptureMode
 import com.google.jetpackcamera.settings.model.getSupportedMimeTypes
+import com.google.jetpackcamera.settings.keep.ModeValues
+import com.google.jetpackcamera.settings.keep.SettingsToKeepStore
+import com.google.jetpackcamera.settings.keep.modeKey
+import com.google.jetpackcamera.settings.keep.modeValues
+import com.google.jetpackcamera.settings.keep.withModeValues
 import javax.inject.Provider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +40,12 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +57,9 @@ import kotlinx.coroutines.flow.map
 
 private const val TAG = "CameraXCameraSystemRepo"
 
+// FilmMaster: how long camera-screen changes settle before Settings to keep writes them.
+private const val KEEP_SAVE_DELAY_MILLIS = 300L
+
 /**
  * Implementation of [CameraSystemRepository] and [ConstraintsRepository] that manages
  * [CameraXCameraSystem] initialization and exposes camera streams.
@@ -54,7 +68,9 @@ class CameraXCameraSystemRepository(
     private val cameraXCameraSystemProvider: Provider<out CameraSystem>,
     private val settingsRepository: SettingsRepository,
     private val launchConfigProvider: CameraLaunchConfigProvider,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    // FilmMaster: remembers modes and camera-screen settings; null turns that off.
+    private val settingsToKeep: SettingsToKeepStore? = null
 ) : CameraSystemRepository, ConstraintsRepository {
 
     constructor(
@@ -80,7 +96,12 @@ class CameraXCameraSystemRepository(
         scope.async(start = CoroutineStart.LAZY) {
             val launchConfig = launchConfigProvider.config.value
             val defaultSettings = settingsRepository.getCurrentDefaultCameraAppSettings()
-            val initialSettings = defaultSettings
+            // FilmMaster: Settings to keep applies only to a normal launch, not to another app's
+            // capture request.
+            val keepStore = settingsToKeep.takeIf {
+                launchConfig.externalCaptureMode == ExternalCaptureMode.Standard
+            }
+            val initialSettings = (keepStore?.let { defaultSettings.applyKept(it) } ?: defaultSettings)
                 .applyExternalCaptureMode(launchConfig.externalCaptureMode)
                 .copy(debugSettings = launchConfig.debugSettings)
             cameraSystem.initialize(
@@ -89,6 +110,7 @@ class CameraXCameraSystemRepository(
             ) { properties ->
                 _cameraPropertiesJSON.value = properties
             }
+            keepStore?.let { store -> scope.launch { rememberSettings(store) } }
             defaultSettings
         }.also { deferred ->
             // Log failures that nothing observes through await()
@@ -134,6 +156,79 @@ class CameraXCameraSystemRepository(
         initializationDeferred.await()
         val constraints = systemConstraints.filterNotNull().first()
         return constraints.getSupportedMimeTypes().values.flatten().distinct()
+    }
+    // FilmMaster: Settings to keep.
+
+    /** Applies the kept mode, lens, zoom and that mode's own values to the launch settings. */
+    private suspend fun CameraAppSettings.applyKept(store: SettingsToKeepStore): CameraAppSettings {
+        val choices = store.choices.first()
+        val kept = store.readState()
+        var settings = this
+        val keptMode = kept.captureMode
+        val keptSubMode = kept.captureSubModeId
+        if (choices.cameraMode && keptMode != null && keptSubMode != null) {
+            settings = settings.copy(captureMode = keptMode, captureSubModeId = keptSubMode)
+        }
+        if (choices.lens) {
+            kept.lensFacing?.let { settings = settings.copy(cameraLensFacing = it) }
+        }
+        if (choices.zoom) {
+            settings = settings.copy(defaultZoomRatios = kept.zoomRatios)
+        }
+        if (choices.perModeSettings) {
+            kept.modeValues[settings.modeKey()]?.let { settings = settings.withModeValues(it) }
+        }
+        return settings
+    }
+
+    /**
+     * Follows the camera's settings: saves the current mode, lens, zoom and the current mode's
+     * values, and when the mode changes, brings back the new mode's own values.
+     */
+    @OptIn(FlowPreview::class)
+    private suspend fun rememberSettings(store: SettingsToKeepStore) = coroutineScope {
+        var state = store.readState()
+        val toSave = MutableStateFlow(state)
+        launch {
+            toSave.drop(1).debounce(KEEP_SAVE_DELAY_MILLIS).collect { store.writeState(it) }
+        }
+        var lastModeKey: String? = null
+        cameraSystem.getCurrentSettings().filterNotNull().collect { settings ->
+            val modeKey = settings.modeKey()
+            val modeChanged = lastModeKey != null && modeKey != lastModeKey
+            lastModeKey = modeKey
+            state = state.copy(
+                captureMode = settings.captureMode,
+                captureSubModeId = settings.captureSubModeId,
+                lensFacing = settings.cameraLensFacing,
+                zoomRatios = settings.defaultZoomRatios
+            )
+            if (modeChanged) {
+                // These are still the previous mode's values, so they are not saved here.
+                val saved = state.modeValues[modeKey]
+                if (saved != null && store.choices.first().perModeSettings) {
+                    restoreModeValues(settings, saved)
+                }
+            } else {
+                state = state.copy(modeValues = state.modeValues + (modeKey to settings.modeValues()))
+            }
+            toSave.value = state
+        }
+    }
+
+    private suspend fun restoreModeValues(current: CameraAppSettings, saved: ModeValues) {
+        // Dynamic range first, since it limits which frame rates and stabilization apply.
+        if (current.dynamicRange != saved.dynamicRange) {
+            cameraSystem.setDynamicRange(saved.dynamicRange)
+        }
+        if (current.aspectRatio != saved.aspectRatio) cameraSystem.setAspectRatio(saved.aspectRatio)
+        if (current.targetFrameRate != saved.targetFrameRate) {
+            cameraSystem.setTargetFrameRate(saved.targetFrameRate)
+        }
+        if (current.stabilizationMode != saved.stabilizationMode) {
+            cameraSystem.setStabilizationMode(saved.stabilizationMode)
+        }
+        if (current.flashMode != saved.flashMode) cameraSystem.setFlashMode(saved.flashMode)
     }
 }
 

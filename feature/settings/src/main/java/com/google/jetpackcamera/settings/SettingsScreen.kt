@@ -102,6 +102,7 @@ private val LOADING_INDICATOR_SIZE = 50.dp
  * @param appSettingsSlot Slot for the general application settings section.
  * @param onOpenCameraCapabilities Opens the capability check screen; the row is hidden when null.
  * @param onOpenHiResLab Opens the debug-only high-resolution Lab; the row is hidden when null.
+ * @param onOpenSettingsToKeep Opens the Settings to keep page; the row is hidden when null.
  */
 @OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -124,7 +125,9 @@ fun SettingsScreen(
     // FilmMaster: link to Phase 0's capability check.
     onOpenCameraCapabilities: (() -> Unit)? = null,
     // FilmMaster: Phase 0b high-resolution Lab, debug builds only.
-    onOpenHiResLab: (() -> Unit)? = null
+    onOpenHiResLab: (() -> Unit)? = null,
+    // FilmMaster: Settings to keep.
+    onOpenSettingsToKeep: (() -> Unit)? = null
 ) {
     val permissionStates = rememberMultiplePermissionsState(
         permissions =
@@ -173,6 +176,17 @@ fun SettingsScreen(
                     .verticalScroll(rememberScrollState())
                     .background(color = MaterialTheme.colorScheme.background)
             ) {
+                // FilmMaster: Settings to keep, first like Samsung Camera's.
+                if (onOpenSettingsToKeep != null) {
+                    SettingUI(
+                        modifier = Modifier.clickable(onClick = onOpenSettingsToKeep),
+                        title = stringResource(R.string.keep_title),
+                        description = stringResource(R.string.keep_row_description),
+                        leadingIcon = null,
+                        enabled = true,
+                        trailingContent = null
+                    )
+                }
                 cameraSettingsSlot()
                 recordingSettingsSlot()
                 appSettingsSlot()
