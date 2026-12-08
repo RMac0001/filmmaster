@@ -25,7 +25,9 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -77,6 +79,7 @@ import com.google.jetpackcamera.ui.uistate.capture.CameraErrorUiState
 import com.google.jetpackcamera.ui.uistate.capture.CaptureButtonUiState
 import com.google.jetpackcamera.ui.uistate.capture.CaptureModeToggleUiState
 import com.google.jetpackcamera.ui.uistate.capture.CaptureSubModeUiState
+import com.google.jetpackcamera.ui.uistate.capture.FILMMASTER_PHOTO_SUBMODE_ID
 import com.google.jetpackcamera.ui.uistate.capture.ElapsedTimeUiState
 import com.google.jetpackcamera.ui.uistate.capture.FlipLensUiState
 import com.google.jetpackcamera.ui.uistate.capture.ImageWellUiState
@@ -1043,6 +1046,21 @@ fun CaptureScaffold(
             currentCaptureUiStateProvider().focusMeteringUiState
         }
     }
+    // FilmMaster: the QR code reader runs only in plain Photo mode, and not while recording.
+    // The viewfinder kind follows Photo mode alone, so it doesn't change mid-recording.
+    val qrViewfinderState = remember {
+        derivedStateOf {
+            val subMode = currentCaptureUiStateProvider().captureSubModeUiState
+                as? CaptureSubModeUiState.Available
+            subMode?.selectedSubMode == FILMMASTER_PHOTO_SUBMODE_ID
+        }
+    }
+    val qrScanState = remember {
+        derivedStateOf {
+            qrViewfinderState.value &&
+                currentCaptureUiStateProvider().videoRecordingState is VideoRecordingState.Inactive
+        }
+    }
     val viewfinderLambda = remember(
         onFlipCamera,
         onTapToFocusLambda,
@@ -1060,7 +1078,8 @@ fun CaptureScaffold(
                     onScaleZoom = { zoomRatio -> onScaleZoomLambda(zoomRatio) },
                     surfaceRequest = surfaceRequest,
                     onRequestWindowColorMode = onRequestWindowColorMode,
-                    focusMeteringUiState = focusMeteringState.value
+                    focusMeteringUiState = focusMeteringState.value,
+                    qrViewfinder = qrViewfinderState.value
                 )
             }
         }
@@ -1256,6 +1275,14 @@ fun CaptureScaffold(
             sheetSlotScope.quickSettings(slotModifier)
         },
         overlay = { slotModifier ->
+            // FilmMaster: the QR code result is drawn in the overlay layer, above the camera
+            // controls, so the capture button can't cover it.
+            Box(modifier = Modifier.fillMaxSize()) {
+                QrCodeScanner(
+                    enabled = qrScanState.value && !blocksPreview,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            }
             if (overlay != null) {
                 val slotScope = rememberCaptureSlotScope(
                     overlayScope = this,

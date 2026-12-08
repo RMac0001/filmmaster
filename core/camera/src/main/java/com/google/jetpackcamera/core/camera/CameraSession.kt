@@ -890,7 +890,7 @@ fun CameraSessionContext.createVideoUseCase(
     backgroundDispatcher: CoroutineDispatcher
 ): VideoCapture<Recorder> {
     val sensorLandscapeRatio = cameraInfo.sensorLandscapeRatio
-    // FilmMaster: record from the mic MicRouter picks (plugged in > Bluetooth > phone).
+    // FilmMaster: record from the mic MicRouter picks (plugged in > phone).
     val recorder = FilmMasterAudio.routeMicrophone(Recorder.Builder())
         // FilmMaster: label standard video BT.709 as it is written (see ColorLabelFixingMuxer).
         .setMuxerFactory(ColorLabelFixingMuxer.FACTORY)

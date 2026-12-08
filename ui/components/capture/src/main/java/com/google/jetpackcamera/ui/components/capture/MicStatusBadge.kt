@@ -51,7 +51,7 @@ private val PhoneMicColor = Color(0xFFBDBDBD)
 
 /**
  * FilmMaster: shows which microphone video will record from, and lets the user pick one.
- * Green: a plugged-in or Bluetooth mic. Amber: recording fell back to the phone's mic.
+ * Green: a plugged-in mic. Amber: recording fell back to the phone's mic.
  * Grey: the phone's mic.
  */
 @Composable
@@ -96,7 +96,7 @@ fun MicStatusBadge(modifier: Modifier = Modifier) {
                     Column {
                         Text(checkLabel("Automatic", manualKey == null))
                         Text(
-                            "Plugged in, then Bluetooth, then phone",
+                            "Plugged-in mic, then phone mic",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }

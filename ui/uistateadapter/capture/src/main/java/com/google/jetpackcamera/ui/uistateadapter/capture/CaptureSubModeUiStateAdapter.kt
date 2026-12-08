@@ -27,6 +27,7 @@ import com.google.jetpackcamera.settings.model.forCurrentLens
 import com.google.jetpackcamera.ui.uistate.SingleSelectableUiState
 import com.google.jetpackcamera.ui.uistate.capture.CaptureSubModeOption
 import com.google.jetpackcamera.ui.uistate.capture.CaptureSubModeUiState
+import com.google.jetpackcamera.ui.uistate.capture.FILMMASTER_PHOTO_SUBMODE_ID
 
 /**
  * Derives [CaptureSubModeUiState] from the active parent [CaptureMode], lens constraints,
@@ -130,5 +131,5 @@ internal fun CaptureSubModeUiState.Companion.from(
 }
 
 /** Carousel-only ids for the plain Photo and Video entries. */
-private val FILMMASTER_PHOTO_ID = CaptureSubModeId("filmmaster_photo")
+private val FILMMASTER_PHOTO_ID = FILMMASTER_PHOTO_SUBMODE_ID
 private val FILMMASTER_VIDEO_ID = CaptureSubModeId("filmmaster_video")

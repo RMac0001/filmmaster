@@ -828,6 +828,7 @@ private fun DetectWindowColorModeChanges(
  * @param surfaceRequest the [SurfaceRequest] for the preview.
  * @param focusMeteringUiState the [FocusMeteringUiState] for this component.
  * @param modifier the modifier for this component.
+ * @param qrViewfinder FilmMaster: in Photo mode; draw the viewfinder so the QR reader can read it.
  */
 @Composable
 fun PreviewDisplay(
@@ -838,7 +839,8 @@ fun PreviewDisplay(
     onRequestWindowColorMode: (Int) -> Unit,
     surfaceRequest: SurfaceRequest?,
     focusMeteringUiState: FocusMeteringUiState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    qrViewfinder: Boolean = false
 ) {
     val aspectRatio =
         (previewDisplayUiState.aspectRatioUiState as? AspectRatioUiState.Available)
@@ -929,8 +931,14 @@ fun PreviewDisplay(
         ) {
             if (surfaceRequest != null) {
                 val implementationMode = when {
-                    Build.VERSION.SDK_INT > 24 -> ImplementationMode.EXTERNAL
-                    else -> ImplementationMode.EMBEDDED
+                    Build.VERSION.SDK_INT <= 24 -> ImplementationMode.EMBEDDED
+                    // FilmMaster: the QR reader needs to read viewfinder frames, which an app can
+                    // only do from the embedded (TextureView) viewfinder; camera frames sent to a
+                    // SurfaceView can't be copied back. Only for SDR preview, which it shows well.
+                    qrViewfinder &&
+                        surfaceRequest.dynamicRange.encoding == CXDynamicRange.ENCODING_SDR ->
+                        ImplementationMode.EMBEDDED
+                    else -> ImplementationMode.EXTERNAL
                 }
 
                 DetectWindowColorModeChanges(

@@ -18,6 +18,9 @@ package com.google.jetpackcamera.feature.postcapture.ui
 import android.graphics.Bitmap
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -29,9 +32,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -77,13 +83,27 @@ fun MediaViewer(
     }
 }
 
+/** FilmMaster: the photo viewer, with pinch-to-zoom, pan and double-tap zoom. */
 @Composable
 fun ImageFromBitmap(modifier: Modifier, bitmap: Bitmap) {
-    Image(
-        bitmap = bitmap.asImageBitmap(),
-        contentDescription = stringResource(R.string.post_capture_image_description),
-        modifier = modifier.testTag(VIEWER_POST_CAPTURE_IMAGE)
-    )
+    val zoomState = remember(bitmap) { MediaZoomState() }
+    Box(
+        modifier = modifier
+            .clipToBounds()
+            .pinchToZoom(zoomState)
+            .pointerInput(zoomState) {
+                detectTapGestures(onDoubleTap = { zoomState.toggleAt(it, size) })
+            }
+    ) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = stringResource(R.string.post_capture_image_description),
+            modifier = Modifier
+                .fillMaxSize()
+                .zoomedBy(zoomState)
+                .testTag(VIEWER_POST_CAPTURE_IMAGE)
+        )
+    }
 }
 
 @OptIn(UnstableApi::class)

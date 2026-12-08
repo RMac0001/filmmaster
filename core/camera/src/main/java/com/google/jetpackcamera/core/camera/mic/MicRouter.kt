@@ -34,7 +34,7 @@ private const val PREFS_NAME = "filmmaster_mic"
 private const val KEY_MANUAL = "manual_mic"
 
 /** Kinds of microphone, in FilmMaster's automatic priority order. */
-enum class MicKind { WIRED, BLUETOOTH, PHONE }
+enum class MicKind { WIRED, PHONE }
 
 /** A microphone the user can record from. [key] stays the same across reconnects. */
 data class MicOption(
@@ -57,9 +57,9 @@ data class MicStatus(
 /**
  * FilmMaster: chooses which microphone video recordings use.
  *
- * Automatic order: plugged-in mic (USB-C or wired), then Bluetooth mic, then the phone's own
- * mic. The user can also pick one manually; if that mic is unplugged, automatic order applies
- * until it comes back.
+ * Automatic order: plugged-in mic (USB-C or wired), then the phone's own mic. Bluetooth mics
+ * are deliberately not offered. The user can also pick one manually; if that mic is unplugged,
+ * automatic order applies until it comes back.
  *
  * Lives for the whole app process (registered on the application context), so it keeps working
  * while a recording continues in the background. The recording's AudioRecord is attached only
@@ -87,7 +87,6 @@ object MicRouter {
     val status: StateFlow<MicStatus> = _status.asStateFlow()
 
     private var record: AudioRecord? = null
-    private var communicationDeviceSet = false
 
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refreshDevices()
@@ -138,7 +137,6 @@ object MicRouter {
             if (record !== audioRecord) return
             audioRecord.removeOnRoutingChangedListener(routingListener)
             record = null
-            clearCommunicationDevice()
         }
         updateStatus()
     }
@@ -149,7 +147,6 @@ object MicRouter {
         val manual = _manualKey.value?.let { key -> all.firstOrNull { it.key == key } }
         return manual
             ?: all.firstOrNull { it.kind == MicKind.WIRED }
-            ?: all.firstOrNull { it.kind == MicKind.BLUETOOTH }
             ?: PHONE_MIC
     }
 
@@ -170,12 +167,6 @@ object MicRouter {
         synchronized(lock) {
             val activeRecord = record
             if (activeRecord != null) {
-                if (target.kind == MicKind.BLUETOOTH) {
-                    // A Bluetooth headset mic only works once its call-audio link is open.
-                    setCommunicationDevice(target.device)
-                } else {
-                    clearCommunicationDevice()
-                }
                 val ok = activeRecord.setPreferredDevice(target.device)
                 Log.d(TAG, "Routing recording to ${target.label} (accepted=$ok)")
             }
@@ -201,30 +192,6 @@ object MicRouter {
         )
     }
 
-    private fun setCommunicationDevice(input: AudioDeviceInfo?) {
-        val manager = audioManager ?: return
-        if (input == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        // The communication device is the headset's output side with the same address.
-        val output = manager.availableCommunicationDevices.firstOrNull {
-            it.address == input.address &&
-                (
-                    it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                        it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
-                    )
-        } ?: return
-        try {
-            communicationDeviceSet = manager.setCommunicationDevice(output)
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "Could not open the Bluetooth mic link", e)
-        }
-    }
-
-    private fun clearCommunicationDevice() {
-        if (!communicationDeviceSet || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        audioManager?.clearCommunicationDevice()
-        communicationDeviceSet = false
-    }
-
     private fun optionFor(device: AudioDeviceInfo): MicOption? {
         val kind = when (device.type) {
             AudioDeviceInfo.TYPE_USB_DEVICE,
@@ -235,17 +202,14 @@ object MicRouter {
             AudioDeviceInfo.TYPE_LINE_DIGITAL,
             AudioDeviceInfo.TYPE_DOCK -> MicKind.WIRED
 
-            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-            AudioDeviceInfo.TYPE_BLE_HEADSET -> MicKind.BLUETOOTH
-
             AudioDeviceInfo.TYPE_BUILTIN_MIC -> return PHONE_MIC
+            // Bluetooth mics (and anything else) are not offered.
             else -> return null
         }
         val name = device.productName?.toString()?.trim().orEmpty()
         val label = when {
             name.isNotEmpty() && name != Build.MODEL -> name
-            kind == MicKind.WIRED -> "Wired mic"
-            else -> "Bluetooth mic"
+            else -> "Wired mic"
         }
         return MicOption("${kind.name}:$label", kind, label, device)
     }

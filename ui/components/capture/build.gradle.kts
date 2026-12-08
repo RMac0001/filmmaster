@@ -100,6 +100,9 @@ dependencies {
     implementation(libs.camera.core)
     implementation(libs.camera.compose)
 
+    // FilmMaster: on-device QR code reader (bundled model, works offline)
+    implementation(libs.mlkit.barcode.scanning)
+
     // Compose - Testing
     androidTestImplementation(libs.compose.junit)
     debugImplementation(libs.compose.test.manifest)

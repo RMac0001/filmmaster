@@ -20,6 +20,9 @@ import com.google.jetpackcamera.model.CaptureMode
 import com.google.jetpackcamera.model.CaptureSubModeId
 import com.google.jetpackcamera.ui.uistate.SingleSelectableUiState
 
+/** FilmMaster: id of the plain Photo item in the mode strip (no Night, Dual, etc.). */
+val FILMMASTER_PHOTO_SUBMODE_ID = CaptureSubModeId("filmmaster_photo")
+
 /**
  * UI model for a single item in the capture sub-mode selector carousel.
  */

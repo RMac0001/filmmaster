@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -67,23 +68,32 @@ private const val POSITION_POLL_MS = 200L
  * (play/pause, a seek bar with elapsed and total time, and mute).
  *
  * Tap the video to show or hide the controls. They hide on their own after a few seconds
- * while the video is playing.
+ * while the video is playing. Pinch to zoom, drag to pan while zoomed, double-tap to zoom in
+ * or back out. Zoom only affects the picture; the controls stay put.
  */
 @OptIn(UnstableApi::class)
 @Composable
 fun VideoPlayerWithControls(modifier: Modifier, player: Player?) {
     val presentationState = rememberPresentationState(player)
     var controlsVisible by remember { mutableStateOf(true) }
+    val zoomState = remember(player) { MediaZoomState() }
 
     Box(
-        modifier = modifier.pointerInput(Unit) {
-            detectTapGestures { controlsVisible = !controlsVisible }
-        }
+        modifier = modifier
+            .clipToBounds()
+            .pinchToZoom(zoomState)
+            .pointerInput(zoomState) {
+                detectTapGestures(
+                    onTap = { controlsVisible = !controlsVisible },
+                    onDoubleTap = { zoomState.toggleAt(it, size) }
+                )
+            }
     ) {
         ContentFrame(
             modifier = Modifier
                 .fillMaxSize()
                 .align(Alignment.Center)
+                .zoomedBy(zoomState)
                 .testTag(VIEWER_POST_CAPTURE_VIDEO)
                 .resizeWithContentScale(ContentScale.Fit, presentationState.videoSizeDp),
             player = player
