@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.feature.preview.lab.ManualControlsLab
 import com.google.jetpackcamera.feature.preview.recording.BackgroundRecordingEffect
 
 import android.util.Log
@@ -202,6 +203,10 @@ fun PreviewScreen(
                     },
                     debugController = debugController
                 )
+            }
+            // FilmMaster: Phase 0 step 4 manual-control test panel, debug builds only.
+            if (BuildConfig.DEBUG) {
+                ManualControlsLab(modifier = slotModifier)
             }
         }
     )

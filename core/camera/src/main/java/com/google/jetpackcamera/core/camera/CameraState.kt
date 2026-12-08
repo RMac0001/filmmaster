@@ -21,6 +21,7 @@ import com.google.jetpackcamera.model.CaptureSubModeId
 import com.google.jetpackcamera.model.LensFacing
 import com.google.jetpackcamera.model.LowLightBoostState
 import com.google.jetpackcamera.model.StabilizationMode
+import com.google.jetpackcamera.model.CaptureReadout
 import com.google.jetpackcamera.model.VideoQuality
 
 /**
@@ -55,7 +56,9 @@ data class CameraState(
     val debugInfo: DebugInfo = DebugInfo(null, null),
     val videoQualityInfo: VideoQualityInfo = VideoQualityInfo(VideoQuality.UNSPECIFIED, 0, 0),
     val focusState: FocusState = FocusState.Unspecified,
-    val cameraError: CameraError? = null
+    val cameraError: CameraError? = null,
+    // FilmMaster: the ISO, shutter, focus and white balance the camera is using right now.
+    val captureReadout: CaptureReadout? = null
 )
 
 /**

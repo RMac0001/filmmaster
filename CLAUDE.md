@@ -19,15 +19,16 @@ Full feature lists and plan: https://claude.ai/artifact/1finNT3Kb6L9gDpxCdzTPW
 | 0 Foundations | Capability check screen (dump Camera2 characteristics: manual sensor, RAW, physical lenses, 50 MP max-res mode, high-speed video, extensions, HDR10+); per-mode settings; settings to keep; room for more modes in the strip; Camera2 interop layer for manual control |
 | 0b High-resolution experiment | Lab test screen that tries Google's vendor request keys to get unbinned 50 MP from the main sensor (see "High-resolution experiment" below) |
 | 1 Everyday controls | Timer 3/10 s; grid; level; volume-key and floating shutter; swipe to switch cameras; burst; 24 fps; photo while recording; HEVC and bitrate; HEIF; watermark; shutter sound and haptics; exposure slider with focus lock |
-| 2 Pro photo and video | Pro mode (focus with peaking, shutter, ISO, white balance, exposure, histogram); RAW (DNG); 50 MP; lens picker; quick access dials; Pro Video with Log-style profile and LUT preview; presets; voice cleanup and wind filter |
+| 2 Pro photo and video | Pro mode (focus with peaking, shutter, ISO, white balance, exposure, histogram); RAW (DNG); APV codec; lens picker; quick access dials; Pro Video with Log-style profile and LUT preview; presets; voice cleanup and wind filter |
 | 3 Motion modes | Slow motion 120/240 fps; time lapse; night time lapse; hyperlapse with star trails; Long Exposure; Action Pan; Cinematic Pan |
 | 4 Smart scanning | Document scanner; text, translate and identify; scene optimizer; food mode; shot suggestions; palm timer; voice commands; tracking autofocus; performer tracking; Guided Frame |
-| 5 Computational | Portrait photo and video with lighting effects; Cinematic Blur; Panorama; Top Shot and Motion Photos; Single Take; Best Take; Add Me; Astro and Sky Guide; multi-frame RAW; virtual aperture and ND; macro switch; zoom stabilization; horizon lock; underwater; Director's View; Night auto-switch |
+| 5 Computational | Portrait photo and video with lighting effects; Cinematic Blur; Panorama; Top Shot and Motion Photos; Single Take; Best Take; Add Me; Astro and Sky Guide; multi-frame RAW and 24/50 MP from several 12.5 MP frames; virtual aperture and ND; macro switch; zoom stabilization; horizon lock; underwater; Director's View; Night auto-switch |
 | 6 AI and polish | AI zoom upscaler; video and audio cleanup; filters and My Filters; AR doodle and stickers; teleprompter; Instant View strip; Content Credentials (self-signed) |
+| 7 Photo editor (tabled, after Phase 6) | Magic Eraser-style object removal (on-device LaMa inpainting); background removal and sticker cutouts (ML Kit subject segmentation); filters on saved photos; crop, rotate, adjust. Free and offline only: no cloud generative edits |
 
 Phase 0's capability check decides what later phases can use. If the phone doesn't expose something, that feature becomes a FilmMaster-made version or is dropped.
 
-**Status (Dec 8, 2026):** Phase 0 steps 1 (capability check) and 2 (mode strip edge fade) are merged. Phase 0b ran: no unbinned 50 MP; results in `docs/filmmaster/hires-experiment.md` and the roadmap doc. Key limits: 12.5 MP max; 6 physical back lenses that open only inside logical camera 0; HLG10 is the only HDR capture profile; Night is the only extension. Next: Phase 0 step 3, per-mode settings and settings to keep.
+**Status (Dec 8, 2026):** Phase 0 steps 1 (capability check), 2 (mode strip edge fade) and 3 (per-mode settings and Settings to keep, `data/settings/.../keep/`) are merged. Phase 0b ran: no unbinned 50 MP; results in `docs/filmmaster/hires-experiment.md` and the roadmap doc. Key limits: 12.5 MP max; 6 physical back lenses that open only inside logical camera 0; HLG10 is the only HDR capture profile; Night is the only extension. Next: Phase 0 step 4, the Camera2 manual-control layer.
 
 ## High-resolution experiment (Phase 0b)
 

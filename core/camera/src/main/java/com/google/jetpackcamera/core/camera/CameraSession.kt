@@ -17,6 +17,8 @@
 
 package com.google.jetpackcamera.core.camera
 
+import com.google.jetpackcamera.core.camera.manual.applyManualControls
+import com.google.jetpackcamera.core.camera.manual.toCaptureReadout
 import android.Manifest
 import android.app.admin.DevicePolicyManager
 import android.content.ContentValues
@@ -90,6 +92,7 @@ import com.google.jetpackcamera.model.MirrorMode
 import com.google.jetpackcamera.model.SaveLocation
 import com.google.jetpackcamera.model.StabilizationMode
 import com.google.jetpackcamera.model.TARGET_FPS_AUTO
+import com.google.jetpackcamera.model.ManualControls
 import com.google.jetpackcamera.model.TestPattern
 import com.google.jetpackcamera.model.VideoQuality
 import com.google.jetpackcamera.model.VideoQuality.FHD
@@ -126,6 +129,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+
+// FilmMaster: how often the manual-control readout is published.
+private const val READOUT_INTERVAL_MILLIS = 200L
 private const val TAG = "CameraSession"
 
 // Ranges are matched against the short edge of the video resolution (orientation-invariant).
@@ -723,6 +729,16 @@ private suspend fun updateCamera2RequestOptions(
         } else {
             optionsBuilder.clearCaptureRequestOption(CaptureRequest.SENSOR_TEST_PATTERN_DATA)
         }
+        needsUpdate = true
+    }
+
+    // FilmMaster: manual controls. Applied again when anything else changes while a manual value
+    // is set, since the flash code above clears the AE mode.
+    val newManualControls = newTransientSettings.manualControls
+    if ((prevTransientSettings?.manualControls ?: ManualControls()) != newManualControls ||
+        (needsUpdate && !newManualControls.isAllAuto)
+    ) {
+        applyManualControls(camera.cameraInfo, newManualControls, optionsBuilder)
         needsUpdate = true
     }
 
@@ -1527,6 +1543,8 @@ private fun Preview.Builder.updateCameraStateWithCaptureResults(
     captureResults: MutableStateFlow<TotalCaptureResult?>? = null
 ): Preview.Builder {
     val isFirstFrameTimestampUpdated = atomic(false)
+    // FilmMaster: when the live manual-control readout was last published.
+    val lastReadoutMillis = atomic(0L)
     val targetCameraLogicalId = Camera2CameraInfo.from(targetCameraInfo).cameraId
     // Read once per bound camera, since reading zoomState can be expensive for camera extensions.
     var zoomRange: ClosedFloatingPointRange<Float>? = null
@@ -1635,6 +1653,20 @@ private fun Preview.Builder.updateCameraStateWithCaptureResults(
                     }
                     // Publish stabilization state
                     publishStabilizationMode(result)
+
+                    // FilmMaster: live readout for manual controls, a few times a second.
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastReadoutMillis.value >= READOUT_INTERVAL_MILLIS) {
+                        lastReadoutMillis.value = now
+                        val readout = result.toCaptureReadout()
+                        currentCameraState.update { old ->
+                            if (old.captureReadout != readout) {
+                                old.copy(captureReadout = readout)
+                            } else {
+                                old
+                            }
+                        }
+                    }
                 } catch (_: Exception) {
                 }
             }

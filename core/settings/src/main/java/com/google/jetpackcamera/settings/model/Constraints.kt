@@ -30,6 +30,7 @@ import com.google.jetpackcamera.model.StabilizationMode
 import com.google.jetpackcamera.model.TARGET_FPS_15
 import com.google.jetpackcamera.model.TARGET_FPS_30
 import com.google.jetpackcamera.model.TestPattern
+import com.google.jetpackcamera.model.ManualControlRanges
 import com.google.jetpackcamera.model.VideoQuality
 
 /**
@@ -139,7 +140,9 @@ data class CameraConstraints(
     val supportedTestPatterns: Set<TestPattern>,
     val supportedCaptureSubModes: Set<CaptureSubModeId> = emptySet(),
     val defaultCaptureSubModes: Map<CaptureMode, CaptureSubModeId> = emptyMap(),
-    val supportedImageFormatsBySubMode: Map<CaptureSubModeId, Set<ImageOutputFormat>> = emptyMap()
+    val supportedImageFormatsBySubMode: Map<CaptureSubModeId, Set<ImageOutputFormat>> = emptyMap(),
+    // FilmMaster: what this lens allows for manual control.
+    val manualControlRanges: ManualControlRanges? = null
 ) {
     init {
         for ((mode, subModeId) in defaultCaptureSubModes) {
