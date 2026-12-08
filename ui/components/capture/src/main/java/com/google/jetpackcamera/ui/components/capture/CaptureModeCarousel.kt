@@ -55,10 +55,14 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -72,6 +76,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.google.jetpackcamera.model.CaptureSubModeId
 import com.google.jetpackcamera.ui.uistate.SingleSelectableUiState
@@ -96,6 +101,9 @@ private val PillHeight = 32.dp
 private val ItemHorizontalPadding = 12.dp
 private val ItemMinWidth = 72.dp
 private val ItemSpacing = 4.dp
+
+/** FilmMaster: width of the fade at each end of the strip, hinting at modes off screen. */
+private val EdgeFadeWidth = 32.dp
 
 /** Shadow behind unselected labels while the carousel is drawn over the viewfinder. */
 private val OverViewfinderTextShadowBlur = 4.dp
@@ -352,6 +360,9 @@ fun CaptureModeCarousel(
             .fillMaxWidth()
             .height(CaptureModeCarouselHeight)
             .testTag(CAPTURE_MODE_CAROUSEL)
+            // FilmMaster: fade the labels out at both ends so modes past the edge show they
+            // are there, as in Pixel Camera.
+            .edgeFade(EdgeFadeWidth)
             .selectableGroup()
             // In right-to-left layouts, the drag direction is reversed to match the mirrored row.
             .anchoredDraggable(
@@ -526,3 +537,24 @@ private class CarouselGeometry(val widths: List<Float>, spacing: Float) {
         return widths[left] + (widths[right] - widths[left]) * fraction
     }
 }
+
+/**
+ * FilmMaster: fades this element's content to transparent over [width] at its left and right
+ * edges.
+ */
+private fun Modifier.edgeFade(width: Dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (size.width <= 0f) return@drawWithContent
+        val fraction = (width.toPx() / size.width).coerceAtMost(0.5f)
+        drawRect(
+            brush = Brush.horizontalGradient(
+                0f to Color.Transparent,
+                fraction to Color.Black,
+                1f - fraction to Color.Black,
+                1f to Color.Transparent
+            ),
+            blendMode = BlendMode.DstIn
+        )
+    }
