@@ -26,7 +26,13 @@ Full feature lists and plan: https://claude.ai/artifact/1finNT3Kb6L9gDpxCdzTPW
 
 Phase 0's capability check decides what later phases can use. If the phone doesn't expose something, that feature becomes a FilmMaster-made version or is dropped.
 
-**Status (Dec 8, 2026):** Phase 0 not started. Today's work is in the working tree but not yet committed: pinch-to-zoom in the viewer, Bluetooth removed from the mic list, QR code reader. Commit it first.
+**Status (Dec 8, 2026):** Phase 0 not started. Pinch-to-zoom in the viewer, Bluetooth removed from the mic list and the QR code reader are committed and on GitHub.
+
+## GitHub
+
+- Repo: https://github.com/RMac0001/filmmaster (public). `origin` is that repo; `upstream` is google/jetpack-camera-app.
+- `main` is FilmMaster. Local `jca-main` tracks `upstream/main`, for pulling in JCA changes later.
+- Work on `claude/<feature>` branches and open a PR to `main`. CI (`.github/workflows/ci.yml`) builds the stable debug APK and keeps it as an artifact. Claude merges the PR (merge commit) once CI is green; Roger doesn't merge.
 
 ## Build, install, run (Windows)
 
