@@ -302,4 +302,16 @@
     <string name="hires_lab_description">Tries Google\'s vendor camera keys to get unbinned 50 MP from the main sensor. Each trial opens the back camera, takes one frame and records what happened. Point the phone at something detailed and hold still; the run takes about a minute.</string>
     <string name="hires_lab_run">Run All Trials</string>
     <string name="hires_lab_running">Running: %1$s</string>
+    <!-- FilmMaster: Settings to keep -->
+    <string name="keep_title">Settings to keep</string>
+    <string name="keep_row_description">Choose what the camera remembers when you close it</string>
+    <string name="keep_intro">Choices turned off go back to their defaults the next time you open the camera.</string>
+    <string name="keep_mode_title">Camera mode</string>
+    <string name="keep_mode_description">Open in the last mode you used. When off, opens in Photo.</string>
+    <string name="keep_lens_title">Front or back camera</string>
+    <string name="keep_lens_description">Open on the camera you used last. When off, uses the default camera setting.</string>
+    <string name="keep_zoom_title">Zoom</string>
+    <string name="keep_zoom_description">Keep the last zoom level. When off, opens at 1×.</string>
+    <string name="keep_per_mode_title">Settings for each mode</string>
+    <string name="keep_per_mode_description">Each mode keeps its own flash, aspect ratio, frame rate, stabilization and HDR. When off, modes share one set.</string>
 </resources>

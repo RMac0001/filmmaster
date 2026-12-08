@@ -34,6 +34,7 @@ import com.google.jetpackcamera.data.camera.CameraXCameraSystemRepository
 import com.google.jetpackcamera.model.CaptureMode
 import com.google.jetpackcamera.settings.ConstraintsRepository
 import com.google.jetpackcamera.settings.SettingsRepository
+import com.google.jetpackcamera.settings.keep.SettingsToKeepStore
 import com.google.jetpackcamera.settings.model.CameraFeaturePolicy
 import dagger.Module
 import dagger.Provides
@@ -58,12 +59,15 @@ internal object CameraModule {
         cameraXCameraSystemProvider: Provider<CameraXCameraSystem>,
         settingsRepository: SettingsRepository,
         launchConfigProvider: CameraLaunchConfigProvider,
-        @DefaultCoroutineScope scope: CoroutineScope
+        @DefaultCoroutineScope scope: CoroutineScope,
+        settingsToKeep: SettingsToKeepStore
     ): CameraXCameraSystemRepository = CameraXCameraSystemRepository(
         cameraXCameraSystemProvider = cameraXCameraSystemProvider,
         settingsRepository = settingsRepository,
         launchConfigProvider = launchConfigProvider,
-        scope = scope
+        scope = scope,
+        // FilmMaster: Settings to keep.
+        settingsToKeep = settingsToKeep
     )
 
     @Provides

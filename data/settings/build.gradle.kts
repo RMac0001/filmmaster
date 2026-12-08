@@ -73,6 +73,8 @@ android {
 
 dependencies {
     implementation(libs.kotlinx.coroutines.core)
+    // FilmMaster: Settings to keep store.
+    implementation(libs.androidx.datastore.preferences)
 
     // Hilt
     implementation(libs.dagger.hilt.android)
