@@ -34,6 +34,7 @@ import com.google.jetpackcamera.model.NONE_EFFECT_ID
 import com.google.jetpackcamera.model.StabilizationMode
 import com.google.jetpackcamera.model.TARGET_FPS_AUTO
 import com.google.jetpackcamera.model.UNLIMITED_VIDEO_DURATION
+import com.google.jetpackcamera.model.ManualControls
 import com.google.jetpackcamera.model.VideoQuality
 
 /**
@@ -84,7 +85,9 @@ data class CameraAppSettings(
     val maxVideoDurationMillis: Long = UNLIMITED_VIDEO_DURATION,
     val lowLightBoostPriority: LowLightBoostPriority = LowLightBoostPriority.PRIORITIZE_AE_MODE,
     val debugSettings: DebugSettings = DebugSettings(),
-    val locationEnabled: Boolean = false
+    val locationEnabled: Boolean = false,
+    // FilmMaster: manual controls, kept in memory only.
+    val manualControls: ManualControls = ManualControls()
 )
 
 fun CameraSystemConstraints.forCurrentLens(

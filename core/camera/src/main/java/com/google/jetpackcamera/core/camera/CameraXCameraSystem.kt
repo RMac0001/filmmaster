@@ -45,6 +45,7 @@ import androidx.core.net.toFile
 import com.google.jetpackcamera.core.camera.CameraCoreUtil.getAllCamerasPropertiesJSONArray
 import com.google.jetpackcamera.core.camera.CameraCoreUtil.writeFileExternalStorage
 import com.google.jetpackcamera.core.camera.effects.CameraEffectFeatureKey
+import com.google.jetpackcamera.core.camera.manual.manualControlRanges
 import com.google.jetpackcamera.core.camera.lowlight.LowLightBoostAvailabilityChecker
 import com.google.jetpackcamera.core.camera.lowlight.LowLightBoostEffectProvider
 import com.google.jetpackcamera.core.camera.lowlight.LowLightBoostFeatureKey
@@ -68,6 +69,7 @@ import com.google.jetpackcamera.model.FlashMode
 import com.google.jetpackcamera.model.Illuminant
 import com.google.jetpackcamera.model.ImageOutputFormat
 import com.google.jetpackcamera.model.LensFacing
+import com.google.jetpackcamera.model.ManualControls
 import com.google.jetpackcamera.model.LensToZoom
 import com.google.jetpackcamera.model.LowLightBoostAvailability
 import com.google.jetpackcamera.model.LowLightBoostPriority
@@ -455,7 +457,9 @@ class CameraXCameraSystem(
                                 supportedTestPatterns = supportedTestPatterns,
                                 supportedCaptureSubModes = supportedCaptureSubModes,
                                 defaultCaptureSubModes = lensDefaultCaptureSubModes,
-                                supportedImageFormatsBySubMode = supportedImageFormatsBySubMode
+                                supportedImageFormatsBySubMode = supportedImageFormatsBySubMode,
+                                // FilmMaster: manual-control limits.
+                                manualControlRanges = camInfo.manualControlRanges()
                             )
                         )
                     }
@@ -607,7 +611,9 @@ class CameraXCameraSystem(
                     flashMode = currentCameraSettings.flashMode,
                     primaryLensFacing = currentCameraSettings.cameraLensFacing,
                     zoomRatios = currentCameraSettings.defaultZoomRatios,
-                    testPattern = currentCameraSettings.debugSettings.testPattern
+                    testPattern = currentCameraSettings.debugSettings.testPattern,
+                    // FilmMaster: manual controls.
+                    manualControls = currentCameraSettings.manualControls
                 )
 
                 val activeSubMode =
@@ -887,6 +893,11 @@ class CameraXCameraSystem(
         currentSettings.update { old ->
             old?.tryApplyNewZoomRatio(newZoomState) ?: old
         }
+    }
+
+    // FilmMaster: manual controls.
+    override fun setManualControls(controls: ManualControls) {
+        currentSettings.update { old -> old?.copy(manualControls = controls) }
     }
 
     override fun setTestPattern(newTestPattern: TestPattern) {

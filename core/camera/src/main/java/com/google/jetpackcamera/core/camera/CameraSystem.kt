@@ -22,6 +22,7 @@ import androidx.camera.core.SurfaceRequest
 import com.google.jetpackcamera.model.AspectRatio
 import com.google.jetpackcamera.model.CameraEffectId
 import com.google.jetpackcamera.model.CameraZoomRatio
+import com.google.jetpackcamera.model.ManualControls
 import com.google.jetpackcamera.model.CaptureMode
 import com.google.jetpackcamera.model.CaptureSubModeId
 import com.google.jetpackcamera.model.DeviceRotation
@@ -272,6 +273,9 @@ interface CameraSystem {
      *
      * @param captureMode The [CaptureMode] to set.
      */
+    /** FilmMaster: sets manual exposure, focus and white balance. */
+    fun setManualControls(controls: ManualControls) {}
+
     suspend fun setCaptureMode(captureMode: CaptureMode)
 
     /**
