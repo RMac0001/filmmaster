@@ -114,6 +114,13 @@ class SettingsToKeepStore @Inject constructor(
         }
     }
 
+    /** Whether the rule-of-thirds grid is shown; remembered across launches. */
+    val showGrid: Flow<Boolean> = dataStore.data.map { it[SHOW_GRID] ?: false }
+
+    suspend fun setShowGrid(show: Boolean) {
+        dataStore.edit { it[SHOW_GRID] = show }
+    }
+
     suspend fun readState(): KeptState = decodeState(dataStore.data.first()[STATE].orEmpty())
 
     suspend fun writeState(state: KeptState) {
@@ -126,6 +133,7 @@ class SettingsToKeepStore @Inject constructor(
         val KEEP_ZOOM = booleanPreferencesKey("keep_zoom")
         val KEEP_PER_MODE = booleanPreferencesKey("keep_per_mode")
         val STATE = stringPreferencesKey("state")
+        val SHOW_GRID = booleanPreferencesKey("show_grid")
     }
 }
 
