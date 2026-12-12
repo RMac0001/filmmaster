@@ -15,6 +15,12 @@
  */
 package com.google.jetpackcamera.ui.components.capture
 
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import kotlinx.coroutines.flow.MutableSharedFlow
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -297,4 +303,196 @@ internal fun LevelIndicator(modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+/** Burst: when on, holding the shutter in Photo takes photos until release instead of video. */
+@Stable
+class BurstState {
+    var enabled by mutableStateOf(false)
+        private set
+
+    /** Photos taken in the current or last burst. */
+    var count by mutableIntStateOf(0)
+        private set
+
+    var running by mutableStateOf(false)
+        private set
+
+    private var job: Job? = null
+
+    fun toggle() {
+        enabled = !enabled
+    }
+
+    fun start(scope: CoroutineScope, shoot: () -> Unit) {
+        if (job?.isActive == true) return
+        count = 0
+        running = true
+        job = scope.launch {
+            try {
+                while (count < BURST_MAX_PHOTOS) {
+                    shoot()
+                    count++
+                    delay(BURST_INTERVAL_MILLIS)
+                }
+            } finally {
+                running = false
+            }
+        }
+    }
+
+    fun stop() {
+        job?.cancel()
+        job = null
+        running = false
+    }
+
+    private companion object {
+        const val BURST_INTERVAL_MILLIS = 250L
+        const val BURST_MAX_PHOTOS = 60
+    }
+}
+
+val LocalBurst = staticCompositionLocalOf { BurstState() }
+
+/**
+ * Presses (true) and releases (false) from the floating shutter, handled by the shutter button
+ * like a volume key. Null when the floating shutter is off.
+ */
+val LocalFloatingShutter = staticCompositionLocalOf<MutableSharedFlow<Boolean>?> { null }
+
+/** Top-bar button that turns burst on and off. */
+@Composable
+fun BurstButton(state: BurstState, modifier: Modifier = Modifier) {
+    val on = state.enabled
+    IconButton(
+        onClick = state::toggle,
+        modifier = modifier
+            .size(CaptureExtrasTokens.ButtonSize)
+            .clip(CircleShape)
+            .then(
+                if (on) {
+                    Modifier.background(CaptureExtrasTokens.OnBackground, CircleShape)
+                } else {
+                    Modifier
+                }
+            )
+            .semantics { contentDescription = if (on) "Burst on" else "Burst off" }
+    ) {
+        val color = if (on) Color.White else CaptureExtrasTokens.IconOff
+        Canvas(Modifier.size(CaptureExtrasTokens.IconSize)) {
+            val stroke = 1.5.dp.toPx()
+            val w = size.width * 0.62f
+            val h = size.height * 0.62f
+            // Three stacked frames.
+            for (i in 0..2) {
+                val d = i * size.width * 0.17f
+                drawRect(
+                    color,
+                    topLeft = Offset(d, size.height - h - d),
+                    size = androidx.compose.ui.geometry.Size(w, h),
+                    style = Stroke(stroke)
+                )
+            }
+        }
+    }
+}
+
+/** Photo count while a burst runs. */
+@Composable
+internal fun BurstCounter(modifier: Modifier = Modifier) {
+    val burst = LocalBurst.current
+    if (!burst.running || burst.count == 0) return
+    Text(
+        text = "${burst.count}",
+        color = Color.White,
+        fontSize = 56.sp,
+        fontWeight = FontWeight.Light,
+        modifier = modifier
+    )
+}
+
+/**
+ * A second shutter button that can be dragged anywhere on the screen. A tap takes a photo (or
+ * whatever a tap on the main shutter does), holding acts like holding the main shutter, and
+ * dragging moves it.
+ */
+@Composable
+fun FloatingShutter(modifier: Modifier = Modifier) {
+    val events = LocalFloatingShutter.current ?: return
+    val config = androidx.compose.ui.platform.LocalViewConfiguration.current
+    var offset by remember { mutableStateOf(Offset.Unspecified) }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val sizePx = with(androidx.compose.ui.platform.LocalDensity.current) {
+            FloatingShutterSize.toPx()
+        }
+        val maxX = constraints.maxWidth - sizePx
+        val maxY = constraints.maxHeight - sizePx
+        if (offset == Offset.Unspecified) offset = Offset(maxX - sizePx * 0.4f, maxY * 0.45f)
+        Box(
+            Modifier
+                .offset { androidx.compose.ui.unit.IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
+                .size(FloatingShutterSize)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        var moved = 0f
+                        // Wait for a release, a drag, or a long hold.
+                        val outcome = withTimeoutOrNull(config.longPressTimeoutMillis) {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.first { it.id == down.id }
+                                if (!change.pressed) return@withTimeoutOrNull "tap"
+                                moved += (change.position - change.previousPosition).getDistance()
+                                if (moved > config.touchSlop) return@withTimeoutOrNull "drag"
+                            }
+                            @Suppress("UNREACHABLE_CODE")
+                            "tap"
+                        } ?: "hold"
+                        when (outcome) {
+                            "tap" -> {
+                                events.tryEmit(true)
+                                events.tryEmit(false)
+                            }
+                            "hold" -> {
+                                events.tryEmit(true)
+                                while (awaitPointerEvent().changes.any { it.pressed }) Unit
+                                events.tryEmit(false)
+                            }
+                            else -> while (true) {
+                                val change = awaitPointerEvent().changes
+                                    .firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                change.consume()
+                                offset = Offset(
+                                    (offset.x + change.position.x - change.previousPosition.x)
+                                        .coerceIn(0f, maxX),
+                                    (offset.y + change.position.y - change.previousPosition.y)
+                                        .coerceIn(0f, maxY)
+                                )
+                            }
+                        }
+                    }
+                }
+        ) {
+            Canvas(Modifier.size(FloatingShutterSize)) {
+                drawCircle(Color.Black.copy(alpha = 0.25f))
+                drawCircle(Color.White, radius = size.minDimension / 2 - 2.dp.toPx(),
+                    style = Stroke(3.dp.toPx()))
+                drawCircle(Color.White.copy(alpha = 0.85f), radius = size.minDimension / 2 - 8.dp.toPx())
+            }
+        }
+    }
+}
+
+private val FloatingShutterSize: Dp = 64.dp
+
+/**
+ * Whether the shutter (or a volume key or the floating shutter) is held. The viewfinder lies
+ * under the shutter, so it checks this to keep a held shutter from also locking AE/AF.
+ */
+internal object ShutterTouch {
+    @Volatile
+    var held: Boolean = false
 }

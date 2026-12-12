@@ -134,7 +134,10 @@ private const val LOCK_SWITCH_ALPHA = .37f
 private enum class CaptureSource {
     CAPTURE_BUTTON,
     VOLUME_UP,
-    VOLUME_DOWN
+    VOLUME_DOWN,
+
+    // FilmMaster: the floating shutter.
+    FLOATING_SHUTTER
 }
 
 /**
@@ -234,6 +237,9 @@ internal fun CaptureButton(
     val scope = rememberCoroutineScope()
     val longPressTimeout = LocalViewConfiguration.current.longPressTimeoutMillis
     val disableAnimations = LocalDisableAnimations.current
+    // FilmMaster: burst on hold, and the floating shutter.
+    val burst = LocalBurst.current
+    val floatingShutter = LocalFloatingShutter.current
 
     // To handle press interactions from key events
     var currentPressInteraction by remember { mutableStateOf<PressInteraction.Press?>(null) }
@@ -251,6 +257,13 @@ internal fun CaptureButton(
     }
     fun onLongPress() {
         if (!isLongPressing.value) {
+            val idle = currentUiState.value as? CaptureButtonUiState.Enabled.Idle
+            if (idle != null && burst.enabled && idle.captureMode != CaptureMode.VIDEO_ONLY) {
+                // FilmMaster: burst instead of video while held.
+                isLongPressing.value = true
+                burst.start(scope, onImageCapture)
+                return
+            }
             when (val current = currentUiState.value) {
                 is CaptureButtonUiState.Enabled.Idle -> when (current.captureMode) {
                     CaptureMode.STANDARD,
@@ -273,6 +286,7 @@ internal fun CaptureButton(
         if (!captureButtonUiState.isEnabled) return
         if (firstKeyPressed.value == null) {
             firstKeyPressed.value = captureSource
+            ShutterTouch.held = true
 
             // Emit press interaction for key events to trigger UI feedback
             if (captureSource != CaptureSource.CAPTURE_BUTTON) {
@@ -293,6 +307,7 @@ internal fun CaptureButton(
     fun onKeyUp(captureSource: CaptureSource, isLocked: Boolean = false) {
         // releasing while pressed recording
         if (firstKeyPressed.value == captureSource) {
+            ShutterTouch.held = false
             // Emit release interaction for key events
             if (captureSource != CaptureSource.CAPTURE_BUTTON) {
                 val interactionToRelease = currentPressInteraction
@@ -309,6 +324,7 @@ internal fun CaptureButton(
             }
 
             if (isLongPressing.value) {
+                burst.stop()
                 if (!isLocked &&
                     (
                         currentUiState.value is
@@ -351,6 +367,19 @@ internal fun CaptureButton(
         onPress = { captureSource -> onPress(captureSource) },
         onRelease = { captureSource -> onKeyUp(captureSource) }
     )
+    // FilmMaster: the floating shutter presses this button like a volume key.
+    // Uses the latest press handlers, which see the current button state.
+    val currentOnFloatingPress by rememberUpdatedState({ onPress(CaptureSource.FLOATING_SHUTTER) })
+    val currentOnFloatingRelease by rememberUpdatedState({
+        onKeyUp(CaptureSource.FLOATING_SHUTTER)
+    })
+    if (floatingShutter != null) {
+        LaunchedEffect(floatingShutter) {
+            floatingShutter.collect { pressed ->
+                if (pressed) currentOnFloatingPress() else currentOnFloatingRelease()
+            }
+        }
+    }
     CaptureButton(
         modifier = modifier,
         onPress = { onPress(CaptureSource.CAPTURE_BUTTON) },

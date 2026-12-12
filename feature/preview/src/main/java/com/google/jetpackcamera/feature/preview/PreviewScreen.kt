@@ -15,6 +15,14 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import androidx.compose.foundation.layout.fillMaxSize
+import kotlinx.coroutines.flow.MutableSharedFlow
+import com.google.jetpackcamera.ui.components.capture.ShutterFeedbackPrefs
+import com.google.jetpackcamera.ui.components.capture.FloatingShutter
+import com.google.jetpackcamera.ui.components.capture.LocalFloatingShutter
+import com.google.jetpackcamera.ui.components.capture.LocalBurst
+import com.google.jetpackcamera.ui.components.capture.BurstState
+import com.google.jetpackcamera.ui.components.capture.BurstButton
 import com.google.jetpackcamera.ui.components.capture.LocalExposureAdjust
 import com.google.jetpackcamera.ui.components.capture.ExposureAdjust
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +79,10 @@ private const val TAG = "PreviewScreen"
  * @param onRequiresImmersiveChange invoked when the capture layout starts or stops requiring the
  * navigation bar to be hidden. See [CaptureScaffoldLayout].
  */
+
+// FilmMaster: room for a few floating-shutter presses and releases.
+private const val FLOATING_SHUTTER_BUFFER = 8
+
 @Composable
 fun PreviewScreen(
     onNavigateToSettings: () -> Unit,
@@ -160,7 +172,11 @@ fun PreviewScreen(
     val showThirdsGrid by viewModel.showThirdsGrid.collectAsState()
 
     val captureTimer = remember { CaptureTimerState() }
+    val burst = remember { BurstState() }
     val extras by viewModel.cameraExtras.collectAsState()
+    val floatingShutterEvents = remember {
+        MutableSharedFlow<Boolean>(extraBufferCapacity = FLOATING_SHUTTER_BUFFER)
+    }
 
     val exposureState by viewModel.exposureAdjust.collectAsState()
     val exposureAdjust = exposureState?.let { (steps, range, locked) ->
@@ -178,7 +194,9 @@ fun PreviewScreen(
         LocalExposureAdjust provides exposureAdjust,
         LocalShowThirdsGrid provides showThirdsGrid,
         LocalCaptureTimer provides captureTimer,
-        LocalShutterFeedbackPrefs provides extras
+        LocalBurst provides burst,
+        LocalFloatingShutter provides floatingShutterEvents.takeIf { extras.floatingShutter },
+        LocalShutterFeedbackPrefs provides ShutterFeedbackPrefs(extras.shutterSound, extras.haptics)
     ) {
     CaptureScaffold(
         captureUiState = readyStateProvider,
@@ -210,6 +228,7 @@ fun PreviewScreen(
                 slotModifier.padding(end = if (BuildConfig.DEBUG) 56.dp else 0.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                BurstButton(state = burst)
                 CaptureTimerButton(state = captureTimer)
                 ThirdsGridButton(isOn = showThirdsGrid, onToggle = viewModel::toggleThirdsGrid)
             }
@@ -250,6 +269,10 @@ fun PreviewScreen(
                     },
                     debugController = debugController
                 )
+            }
+            // FilmMaster: floating shutter, when on in Camera Extras.
+            if (extras.floatingShutter) {
+                FloatingShutter(slotModifier.fillMaxSize())
             }
             // FilmMaster: Phase 0 step 4 manual-control test panel, debug builds only.
             if (BuildConfig.DEBUG) {
