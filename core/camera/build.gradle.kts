@@ -132,6 +132,11 @@ dependencies {
     implementation(libs.camera.video)
     // FilmMaster: the capability check asks CameraX which extensions this phone offers.
     implementation(libs.camera.extensions)
+    // FilmMaster: date/time stamp drawn into video frames.
+    implementation(libs.camera.effects)
+    // FilmMaster: date/time stamp on photos and HEIF photos.
+    implementation(libs.androidx.exifinterface)
+    implementation(libs.androidx.heifwriter)
 
     // Tracing
     implementation(libs.androidx.tracing)

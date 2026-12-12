@@ -54,6 +54,9 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
 
+    <!-- FilmMaster: HEIF saving only runs on Android 9+ (checked in code). -->
+    <uses-sdk tools:overrideLibrary="androidx.heifwriter" />
+
     <application
         android:name=".JetpackCameraApplication"
         android:allowBackup="true"

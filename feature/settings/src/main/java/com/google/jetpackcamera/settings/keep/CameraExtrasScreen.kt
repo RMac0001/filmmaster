@@ -98,6 +98,22 @@ fun CameraExtrasScreen(onNavigateBack: () -> Unit) {
                 enabled = true
             )
             SwitchSettingUI(
+                title = stringResource(R.string.extras_timestamp_title),
+                description = stringResource(R.string.extras_timestamp_description),
+                leadingIcon = null,
+                onSwitchChanged = { on -> viewModel.update { it.copy(timestamp = on) } },
+                settingValue = current.timestamp,
+                enabled = true
+            )
+            SwitchSettingUI(
+                title = stringResource(R.string.extras_heif_title),
+                description = stringResource(R.string.extras_heif_description),
+                leadingIcon = null,
+                onSwitchChanged = { on -> viewModel.update { it.copy(heif = on) } },
+                settingValue = current.heif,
+                enabled = true
+            )
+            SwitchSettingUI(
                 title = stringResource(R.string.extras_hevc_title),
                 description = stringResource(R.string.extras_hevc_description),
                 leadingIcon = null,

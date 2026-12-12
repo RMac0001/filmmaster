@@ -832,6 +832,12 @@ fun createUseCaseGroup(
         videoCaptureUseCase?.let { addUseCase(videoCaptureUseCase) }
 
         effect?.let { addEffect(it) }
+        // FilmMaster: date/time stamp in standard video, when no other effect is in use.
+        if (effect == null && FilmMasterVideo.timestamp &&
+            videoCaptureUseCase?.dynamicRange?.let { it.bitDepth == 8 } == true
+        ) {
+            addEffect(TimestampOverlay.create())
+        }
     }.build()
 }
 

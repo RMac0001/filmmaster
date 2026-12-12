@@ -1,4 +1,5 @@
 [versions]
+androidxHeifwriter = "1.0.0"
 # Used directly in build.gradle.kts files
 compileSdk = "37"
 compileSdkMinor = "1"
@@ -95,6 +96,8 @@ camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = 
 camera-video = { module = "androidx.camera:camera-video", version.ref = "androidxCamera" }
 camera-compose = { module = "androidx.camera:camera-compose", version.ref = "androidxCamera" }
 camera-extensions = { module = "androidx.camera:camera-extensions", version.ref = "androidxCamera" }
+camera-effects = { module = "androidx.camera:camera-effects", version.ref = "androidxCamera" }
+androidx-heifwriter = { module = "androidx.heifwriter:heifwriter", version.ref = "androidxHeifwriter" }
 
 camera-testing = { module = "androidx.camera:camera-testing", version.ref = "androidxCamera" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
