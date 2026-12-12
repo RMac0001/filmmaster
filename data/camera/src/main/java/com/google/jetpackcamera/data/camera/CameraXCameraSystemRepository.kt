@@ -114,6 +114,8 @@ class CameraXCameraSystemRepository(
                     FilmMasterVideo.timestamp = it.timestamp
                     FilmMasterPhoto.timestamp = it.timestamp
                     FilmMasterPhoto.heif = it.heif
+                    FilmMasterVideo.voiceCleanup = it.voiceCleanup
+                    FilmMasterVideo.windFilter = it.windFilter
                 }
                 scope.launch {
                     store.extras.collect {
@@ -122,6 +124,8 @@ class CameraXCameraSystemRepository(
                         FilmMasterVideo.timestamp = it.timestamp
                         FilmMasterPhoto.timestamp = it.timestamp
                         FilmMasterPhoto.heif = it.heif
+                        FilmMasterVideo.voiceCleanup = it.voiceCleanup
+                        FilmMasterVideo.windFilter = it.windFilter
                     }
                 }
             }

@@ -15,6 +15,12 @@
  */
 package com.google.jetpackcamera.settings.keep
 
+import com.google.jetpackcamera.model.ProPreset
+import com.google.jetpackcamera.model.WhiteBalancePreset
+import com.google.jetpackcamera.model.ManualWhiteBalance
+import com.google.jetpackcamera.model.ManualFocus
+import com.google.jetpackcamera.model.ManualExposure
+import com.google.jetpackcamera.model.ManualControls
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -93,7 +99,9 @@ data class CameraExtras(
     val highBitrate: Boolean = false,
     val floatingShutter: Boolean = false,
     val timestamp: Boolean = false,
-    val heif: Boolean = false
+    val heif: Boolean = false,
+    val voiceCleanup: Boolean = false,
+    val windFilter: Boolean = false
 )
 
 /**
@@ -142,7 +150,9 @@ class SettingsToKeepStore @Inject constructor(
             highBitrate = prefs[HIGH_BITRATE] ?: defaults.highBitrate,
             floatingShutter = prefs[FLOATING_SHUTTER] ?: defaults.floatingShutter,
             timestamp = prefs[TIMESTAMP] ?: defaults.timestamp,
-            heif = prefs[HEIF] ?: defaults.heif
+            heif = prefs[HEIF] ?: defaults.heif,
+            voiceCleanup = prefs[VOICE_CLEANUP] ?: defaults.voiceCleanup,
+            windFilter = prefs[WIND_FILTER] ?: defaults.windFilter
         )
     }
 
@@ -155,7 +165,26 @@ class SettingsToKeepStore @Inject constructor(
             prefs[FLOATING_SHUTTER] = extras.floatingShutter
             prefs[TIMESTAMP] = extras.timestamp
             prefs[HEIF] = extras.heif
+            prefs[VOICE_CLEANUP] = extras.voiceCleanup
+            prefs[WIND_FILTER] = extras.windFilter
         }
+    }
+
+    /** Saved Pro presets, in the order they were saved. */
+    val presets: Flow<List<ProPreset>> =
+        dataStore.data.map { decodePresets(it[PRESETS].orEmpty()) }
+
+    suspend fun setPresets(presets: List<ProPreset>) {
+        dataStore.edit { it[PRESETS] = encodePresets(presets) }
+    }
+
+    /** The Pro dials shown in the camera tools panel, in order (dial keys). Null: the default. */
+    val proDials: Flow<List<String>?> = dataStore.data.map { prefs ->
+        prefs[PRO_DIALS]?.split(',')?.filter { it.isNotBlank() }
+    }
+
+    suspend fun setProDials(keys: List<String>) {
+        dataStore.edit { it[PRO_DIALS] = keys.joinToString(",") }
     }
 
     suspend fun readState(): KeptState = decodeState(dataStore.data.first()[STATE].orEmpty())
@@ -178,6 +207,10 @@ class SettingsToKeepStore @Inject constructor(
         val FLOATING_SHUTTER = booleanPreferencesKey("floating_shutter")
         val TIMESTAMP = booleanPreferencesKey("timestamp")
         val HEIF = booleanPreferencesKey("heif")
+        val VOICE_CLEANUP = booleanPreferencesKey("voice_cleanup")
+        val WIND_FILTER = booleanPreferencesKey("wind_filter")
+        val PRESETS = stringPreferencesKey("pro_presets")
+        val PRO_DIALS = stringPreferencesKey("pro_dials")
     }
 }
 
@@ -236,4 +269,51 @@ private fun decodeState(text: String): KeptState {
         }
     }
     return state
+}
+
+// FilmMaster: Pro presets are stored one per line, fields split by tabs:
+//   name, exposure (A:<steps> | M:<iso>:<nanos>), focus (A | M:<diopters>),
+//   white balance (A | P:<preset> | K:<kelvin>), flat profile (1 | 0)
+private fun encodePresets(presets: List<ProPreset>): String = presets.joinToString("\n") { p ->
+    val c = p.controls
+    val exposure = when (val e = c.exposure) {
+        is ManualExposure.Auto -> "A:${e.compensationSteps}"
+        is ManualExposure.Manual -> "M:${e.iso}:${e.exposureTimeNanos}"
+    }
+    val focus = when (val f = c.focus) {
+        ManualFocus.Auto -> "A"
+        is ManualFocus.Manual -> "M:${f.diopters}"
+    }
+    val wb = when (val w = c.whiteBalance) {
+        is ManualWhiteBalance.Auto -> "A"
+        is ManualWhiteBalance.Preset -> "P:${w.preset.name}"
+        is ManualWhiteBalance.Kelvin -> "K:${w.kelvin}"
+    }
+    listOf(p.name, exposure, focus, wb, if (c.flatProfile) "1" else "0").joinToString("\t")
+}
+
+private fun decodePresets(text: String): List<ProPreset> = text.lines().mapNotNull { line ->
+    val f = line.split('\t')
+    if (f.size < 5 || f[0].isBlank()) return@mapNotNull null
+    runCatching {
+        val e = f[1].split(':')
+        val exposure = if (e[0] == "M") {
+            ManualExposure.Manual(e[1].toInt(), e[2].toLong())
+        } else {
+            ManualExposure.Auto(e.getOrNull(1)?.toInt() ?: 0)
+        }
+        val focus = if (f[2].startsWith("M:")) {
+            ManualFocus.Manual(f[2].substring(2).toFloat())
+        } else {
+            ManualFocus.Auto
+        }
+        val wb = when {
+            f[3].startsWith("P:") -> ManualWhiteBalance.Preset(
+                WhiteBalancePreset.valueOf(f[3].substring(2))
+            )
+            f[3].startsWith("K:") -> ManualWhiteBalance.Kelvin(f[3].substring(2).toInt())
+            else -> ManualWhiteBalance.Auto()
+        }
+        ProPreset(f[0], ManualControls(exposure, focus, wb, flatProfile = f[4] == "1"))
+    }.getOrNull()
 }

@@ -520,7 +520,10 @@ private fun CaptureButton(
                 LOCK_SWITCH_POSITION_ON
         }
     }
-    val gestureModifier = if (captureButtonUiState.isEnabled) {
+    // FilmMaster: keep handling the touch while the finger is down, even if the button turns
+    // disabled for a moment (starting a video with RAW on restarts the camera). Otherwise the
+    // release is lost and the video keeps recording after the finger lifts.
+    val gestureModifier = if (captureButtonUiState.isEnabled || isCaptureButtonPressed) {
         Modifier
             .pointerInput(Unit) {
                 detectTapGestures(

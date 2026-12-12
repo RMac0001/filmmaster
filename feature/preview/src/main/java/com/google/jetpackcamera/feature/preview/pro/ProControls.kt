@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.feature.preview.pro
 
+import com.google.jetpackcamera.model.ProPreset
 import androidx.compose.foundation.layout.width
 import com.google.jetpackcamera.model.ProCaptureOptions
 import com.google.jetpackcamera.model.PhysicalLens
@@ -69,15 +70,24 @@ internal data class ProUiState(
     val capture: ProCaptureOptions = ProCaptureOptions()
 )
 
-private enum class ProDial(val title: String) {
+/** The Pro section's dials and switches, in their default order. Keys are stored by name. */
+internal enum class ProDial(val title: String) {
     SHUTTER("Shutter"),
     ISO("ISO"),
     WHITE_BALANCE("White Balance"),
     FOCUS("Focus"),
-    EXPOSURE("Exposure")
+    EXPOSURE("Exposure"),
+    PEAKING("Peaking"),
+    HISTOGRAM("Histogram");
+
+    companion object {
+        /** The dials to show, in order, from stored keys; null or unknown keys use the default. */
+        fun fromKeys(keys: List<String>?): List<ProDial> =
+            keys?.mapNotNull { key -> entries.firstOrNull { it.name == key } } ?: entries
+    }
 }
 
-private object ProTokens {
+internal object ProTokens {
     val PanelShape = RoundedCornerShape(16.dp)
     val ChipShape = RoundedCornerShape(12.dp)
     val PanelBackground = Color.White.copy(alpha = 0.08f)
@@ -147,9 +157,17 @@ internal fun ProDialsSection(
     onCaptureChange: (ProCaptureOptions) -> Unit,
     modifier: Modifier = Modifier,
     video: Boolean = false,
-    hdrVideo: Boolean = false
+    hdrVideo: Boolean = false,
+    presets: List<ProPreset> = emptyList(),
+    onSavePreset: (String) -> Unit = {},
+    onLoadPreset: (ProPreset) -> Unit = {},
+    onDeletePreset: (ProPreset) -> Unit = {},
+    dialKeys: List<String>? = null,
+    onDialKeysChange: (List<String>) -> Unit = {}
 ) {
     var open by rememberSaveable { mutableStateOf<ProDial?>(null) }
+    var editingDials by rememberSaveable { mutableStateOf(false) }
+    val shownDials = ProDial.fromKeys(dialKeys)
     val controls = state.controls
     val ranges = state.ranges
     val capture = state.capture
@@ -192,33 +210,54 @@ internal fun ProDialsSection(
                 PanelChip("On", capture.raw) { onCaptureChange(capture.copy(raw = true)) }
             }
         }
+        PresetsRow(
+            presets = presets,
+            onSave = onSavePreset,
+            onLoad = onLoadPreset,
+            onDelete = onDeletePreset
+        )
         Row(
             Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(ProTokens.Spacing)
         ) {
-            ProDial.entries.forEach { dial ->
-                if (dial == ProDial.EXPOSURE && controls.exposure is ManualExposure.Manual) {
-                    return@forEach
+            shownDials.forEach { dial ->
+                when (dial) {
+                    ProDial.PEAKING ->
+                        DialChip(dial.title, if (peaking) "On" else "Off", peaking, false) {
+                            onPeakingChange(!peaking)
+                        }
+                    ProDial.HISTOGRAM ->
+                        DialChip(dial.title, if (histogram) "On" else "Off", histogram, false) {
+                            onHistogramChange(!histogram)
+                        }
+                    else -> {
+                        if (dial == ProDial.EXPOSURE &&
+                            controls.exposure is ManualExposure.Manual
+                        ) {
+                            return@forEach
+                        }
+                        if (dial == ProDial.FOCUS && ranges?.supportsManualFocus == false) {
+                            return@forEach
+                        }
+                        DialChip(
+                            title = dial.title,
+                            value = dialValue(dial, state),
+                            manual = isManual(dial, controls),
+                            selected = open == dial,
+                            onClick = { open = if (open == dial) null else dial }
+                        )
+                    }
                 }
-                if (dial == ProDial.FOCUS && ranges?.supportsManualFocus == false) {
-                    return@forEach
-                }
-                DialChip(
-                    title = dial.title,
-                    value = dialValue(dial, state),
-                    manual = isManual(dial, controls),
-                    selected = open == dial,
-                    onClick = { open = if (open == dial) null else dial }
-                )
             }
-            DialChip("Peaking", if (peaking) "On" else "Off", peaking, false) {
-                onPeakingChange(!peaking)
-            }
-            DialChip("Histogram", if (histogram) "On" else "Off", histogram, false) {
-                onHistogramChange(!histogram)
-            }
+            DialChip("Dials", "Edit", false, editingDials) { editingDials = !editingDials }
         }
-        if (open != null && ranges != null) {
+        if (editingDials) {
+            DialEditor(
+                shown = shownDials,
+                onChange = { dials -> onDialKeysChange(dials.map { it.name }) },
+                onDone = { editingDials = false }
+            )
+        } else if (open != null && open in shownDials && ranges != null) {
             DialPanel(open!!, state, onChange)
         }
     }
@@ -267,6 +306,7 @@ private fun DialPanel(dial: ProDial, state: ProUiState, onChange: (ManualControl
             ProDial.WHITE_BALANCE -> WhiteBalancePanel(controls, ranges, onChange)
             ProDial.FOCUS -> FocusPanel(controls, ranges, state.readout, onChange)
             ProDial.EXPOSURE -> CompensationPanel(controls, ranges, onChange)
+            ProDial.PEAKING, ProDial.HISTOGRAM -> {}
         }
     }
 }
@@ -280,7 +320,7 @@ private fun AutoManualChips(isAuto: Boolean, onAuto: () -> Unit, onManual: () ->
 }
 
 @Composable
-private fun PanelChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun PanelChip(label: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(
         selected = selected,
         onClick = onClick,
@@ -468,7 +508,7 @@ private fun CompensationPanel(
 }
 
 @Composable
-private fun LabeledChips(label: String, chips: @Composable () -> Unit) {
+internal fun LabeledChips(label: String, chips: @Composable () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = Color.White, modifier = Modifier.width(ProTokens.LabelWidth))
         Row(
@@ -497,6 +537,7 @@ private fun isManual(dial: ProDial, controls: ManualControls): Boolean = when (d
     ProDial.WHITE_BALANCE -> controls.whiteBalance !is ManualWhiteBalance.Auto
     ProDial.FOCUS -> controls.focus is ManualFocus.Manual
     ProDial.EXPOSURE -> (controls.exposure as? ManualExposure.Auto)?.compensationSteps != 0
+    ProDial.PEAKING, ProDial.HISTOGRAM -> false
 }
 
 private fun dialValue(dial: ProDial, state: ProUiState): String {
@@ -526,6 +567,7 @@ private fun dialValue(dial: ProDial, state: ProUiState): String {
             val step = state.ranges?.compensationStep ?: 0f
             formatEv(((exposure as? ManualExposure.Auto)?.compensationSteps ?: 0) * step)
         }
+        ProDial.PEAKING, ProDial.HISTOGRAM -> ""
     }
 }
 

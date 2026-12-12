@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.core.camera.mic
 
+import com.google.jetpackcamera.core.camera.FilmMasterVideo
+import android.media.audiofx.NoiseSuppressor
 import android.content.Context
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -88,6 +90,9 @@ object MicRouter {
 
     private var record: AudioRecord? = null
 
+    // FilmMaster: Voice Cleanup, Android's noise suppressor on the recording's mic.
+    private var suppressor: NoiseSuppressor? = null
+
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refreshDevices()
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) =
@@ -127,6 +132,14 @@ object MicRouter {
             record?.removeOnRoutingChangedListener(routingListener)
             record = audioRecord
             audioRecord.addOnRoutingChangedListener(routingListener, mainHandler)
+            suppressor?.release()
+            suppressor = if (FilmMasterVideo.voiceCleanup && NoiseSuppressor.isAvailable()) {
+                runCatching {
+                    NoiseSuppressor.create(audioRecord.audioSessionId)?.apply { enabled = true }
+                }.getOrNull()
+            } else {
+                null
+            }
         }
         applyRouting()
     }
@@ -137,6 +150,8 @@ object MicRouter {
             if (record !== audioRecord) return
             audioRecord.removeOnRoutingChangedListener(routingListener)
             record = null
+            suppressor?.release()
+            suppressor = null
         }
         updateStatus()
     }
