@@ -17,6 +17,8 @@
 
 package com.google.jetpackcamera.core.camera
 
+import com.google.jetpackcamera.model.ProCaptureOptions
+import com.google.jetpackcamera.model.FILMMASTER_PRO_SUBMODE_ID
 import com.google.jetpackcamera.model.TARGET_FPS_24
 import android.app.Application
 import android.content.ContentResolver
@@ -668,7 +670,14 @@ class CameraXCameraSystem(
                         mirrorMode = currentCameraSettings.mirrorMode,
                         imageFormat = currentCameraSettings.imageFormat,
                         lowLightBoostPriority = currentCameraSettings.lowLightBoostPriority,
-                        activeCaptureSubMode = activeSubMode?.key
+                        activeCaptureSubMode = activeSubMode?.key,
+                        proCapture = if (currentCameraSettings.activeCaptureSubModeId ==
+                            FILMMASTER_PRO_SUBMODE_ID
+                        ) {
+                            currentCameraSettings.proCapture
+                        } else {
+                            ProCaptureOptions()
+                        }
                     )
                 }
             }
@@ -784,9 +793,12 @@ class CameraXCameraSystem(
             this.location = location?.takeIfInBounds()
             isReversedHorizontal = bound.isMirrored
         }
+        // FilmMaster: the JPEG's name, reused for a RAW photo's DNG.
+        var jpegFileName: String? = null
         val (outputFileOptions, closeable) = when (saveLocation) {
             is SaveLocation.Default -> {
                 val filename = filePathGenerator.generateImageFilename()
+                jpegFileName = filename
                 val contentValues = ContentValues()
                 contentValues.put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
                 contentValues.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
@@ -845,10 +857,24 @@ class CameraXCameraSystem(
         }
 
         try {
-            imageCaptureUseCase.takePicture(
-                outputFileOptions,
-                onCaptureStarted
-            )
+            // FilmMaster: Pro mode with RAW on also saves a DNG.
+            if (imageCaptureUseCase.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG &&
+                saveLocation is SaveLocation.Default
+            ) {
+                FilmMasterRaw.takePicture(
+                    imageCaptureUseCase,
+                    contentResolver,
+                    filePathGenerator.relativeImageOutputPath,
+                    jpegFileName ?: filePathGenerator.generateImageFilename(),
+                    outputFileOptions,
+                    onCaptureStarted
+                )
+            } else {
+                imageCaptureUseCase.takePicture(
+                    outputFileOptions,
+                    onCaptureStarted
+                )
+            }
         } finally {
             closeable?.close()
         }.let { results ->
@@ -909,6 +935,11 @@ class CameraXCameraSystem(
     // FilmMaster: manual controls.
     override fun setManualControls(controls: ManualControls) {
         currentSettings.update { old -> old?.copy(manualControls = controls) }
+    }
+
+    // FilmMaster: Pro mode's RAW and lens lock; changing them binds the camera again.
+    override fun setProCapture(options: ProCaptureOptions) {
+        currentSettings.update { old -> old?.copy(proCapture = options) }
     }
 
     override fun setTestPattern(newTestPattern: TestPattern) {

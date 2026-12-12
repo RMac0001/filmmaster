@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera
 
+import com.google.jetpackcamera.model.ProCaptureOptions
 import com.google.jetpackcamera.core.camera.effects.CameraEffectFeatureKey
 import com.google.jetpackcamera.core.camera.submode.CaptureSubModeFeatureKey
 import com.google.jetpackcamera.model.AspectRatio
@@ -53,7 +54,9 @@ sealed interface PerpetualSessionSettings {
         val mirrorMode: MirrorMode,
         val imageFormat: ImageOutputFormat,
         val lowLightBoostPriority: LowLightBoostPriority,
-        val activeCaptureSubMode: CaptureSubModeFeatureKey? = null
+        val activeCaptureSubMode: CaptureSubModeFeatureKey? = null,
+        // FilmMaster: Pro mode's RAW and lens lock (default outside Pro).
+        val proCapture: ProCaptureOptions = ProCaptureOptions()
     ) : PerpetualSessionSettings
 
     /**

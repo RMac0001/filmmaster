@@ -74,7 +74,12 @@ data class ManualControlRanges(
     /** EV per compensation step. */
     val compensationStep: Float,
     val whiteBalancePresets: Set<WhiteBalancePreset>,
-    val supportsKelvin: Boolean
+    val supportsKelvin: Boolean,
+    // FilmMaster: Phase 2 group 2.
+    /** Whether this camera can save a RAW (DNG) file alongside each JPEG. */
+    val supportsRaw: Boolean = false,
+    /** The lenses inside this camera that Pro mode can lock to, widest first. */
+    val physicalLenses: List<PhysicalLens> = emptyList()
 ) {
     val supportsManualExposure: Boolean get() = isoRange != null && exposureTimeRangeNanos != null
     val supportsManualFocus: Boolean get() = minFocusDistanceDiopters > 0f

@@ -17,6 +17,7 @@
 
 package com.google.jetpackcamera.core.camera
 
+import androidx.camera.core.CameraSelector
 import com.google.jetpackcamera.core.camera.manual.applyManualControls
 import com.google.jetpackcamera.core.camera.manual.toCaptureReadout
 import android.Manifest
@@ -215,8 +216,18 @@ internal suspend fun runSingleCameraSession(
         .collectLatest { currentTransientSettings ->
             coroutineScope sessionScope@{
                 cameraProvider.unbindAll()
-                val baseSelector = currentTransientSettings.primaryLensFacing
-                    .toCameraSelector()
+                // FilmMaster: Pro mode's lens lock binds one lens inside the back camera.
+                val lockedLens = sessionSettings.proCapture.physicalCameraId
+                val baseSelector = if (lockedLens != null &&
+                    currentTransientSettings.primaryLensFacing == LensFacing.BACK
+                ) {
+                    CameraSelector.Builder()
+                        .requireLensFacing(CameraSelector.LENS_FACING_BACK)
+                        .setPhysicalCameraId(lockedLens)
+                        .build()
+                } else {
+                    currentTransientSettings.primaryLensFacing.toCameraSelector()
+                }
                 // Set when the camera is bound through a sub-mode's transformed selector, so that a
                 // failure to bind it can fall back to the default sub-mode.
                 var boundSubModeId: CaptureSubModeId? = null
@@ -304,12 +315,18 @@ internal suspend fun runSingleCameraSession(
                             cameraInfo = cameraInfo,
                             videoCaptureUseCase = videoCaptureUseCase,
                             initialTransientSettings = currentTransientSettings,
-                            stabilizationMode = sessionSettings.stabilizationMode,
+                            // FilmMaster: preview stabilization doesn't allow a RAW stream.
+                            stabilizationMode = if (sessionSettings.proCapture.raw) {
+                                StabilizationMode.OFF
+                            } else {
+                                sessionSettings.stabilizationMode
+                            },
                             aspectRatio = sessionSettings.aspectRatio,
                             imageFormat = sessionSettings.imageFormat,
                             captureMode = sessionSettings.captureMode,
                             effect = effect,
-                            captureResults = captureResults
+                            captureResults = captureResults,
+                            raw = sessionSettings.proCapture.raw
                         )
                     }.apply {
                         attachPreviewSurfaceProvider(useCaseGroup = this)
@@ -787,7 +804,8 @@ fun createUseCaseGroup(
     captureMode: CaptureMode,
     effect: CameraEffect? = null,
     captureResults: MutableStateFlow<TotalCaptureResult?>? = null,
-    previewMirrorMode: Int = CX_SINGLE_CAMERA_PREVIEW_MIRROR_MODE
+    previewMirrorMode: Int = CX_SINGLE_CAMERA_PREVIEW_MIRROR_MODE,
+    raw: Boolean = false
 ): UseCaseGroup {
     val previewUseCase =
         createPreviewUseCase(
@@ -800,7 +818,7 @@ fun createUseCaseGroup(
 
     // only create image use case in image or standard
     val imageCaptureUseCase = if (captureMode != CaptureMode.VIDEO_ONLY) {
-        createImageUseCase(cameraInfo, aspectRatio, imageFormat)
+        createImageUseCase(cameraInfo, aspectRatio, imageFormat, raw)
     } else {
         null
     }
@@ -886,7 +904,8 @@ internal fun getHeightFromCropRect(cropRect: Rect?, rotationDegrees: Int): Int {
 private fun createImageUseCase(
     cameraInfo: CameraInfo,
     aspectRatio: AspectRatio,
-    imageFormat: ImageOutputFormat
+    imageFormat: ImageOutputFormat,
+    raw: Boolean = false
 ): ImageCapture {
     val builder = ImageCapture.Builder()
     builder.setResolutionSelector(
@@ -896,6 +915,12 @@ private fun createImageUseCase(
         ImageOutputFormat.JPEG_ULTRA_HDR in cameraInfo.supportedImageFormats
     ) {
         builder.setOutputFormat(ImageCapture.OUTPUT_FORMAT_JPEG_ULTRA_HDR)
+    }
+    // FilmMaster: Pro mode's RAW saves a DNG with each JPEG, where the camera allows it.
+    if (raw && ImageCapture.OUTPUT_FORMAT_RAW_JPEG in
+        ImageCapture.getImageCaptureCapabilities(cameraInfo).supportedOutputFormats
+    ) {
+        builder.setOutputFormat(ImageCapture.OUTPUT_FORMAT_RAW_JPEG)
     }
     return builder.build()
 }

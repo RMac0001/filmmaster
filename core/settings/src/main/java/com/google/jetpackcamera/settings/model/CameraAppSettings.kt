@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.settings.model
 
+import com.google.jetpackcamera.model.ProCaptureOptions
 import com.google.jetpackcamera.model.AspectRatio
 import com.google.jetpackcamera.model.CameraEffectId
 import com.google.jetpackcamera.model.CaptureMode
@@ -87,7 +88,9 @@ data class CameraAppSettings(
     val debugSettings: DebugSettings = DebugSettings(),
     val locationEnabled: Boolean = false,
     // FilmMaster: manual controls, kept in memory only.
-    val manualControls: ManualControls = ManualControls()
+    val manualControls: ManualControls = ManualControls(),
+    // FilmMaster: Pro mode's RAW and lens lock.
+    val proCapture: ProCaptureOptions = ProCaptureOptions()
 )
 
 fun CameraSystemConstraints.forCurrentLens(

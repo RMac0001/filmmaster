@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera
 
+import com.google.jetpackcamera.model.ProCaptureOptions
 import android.content.ContentResolver
 import android.location.Location
 import androidx.camera.core.ImageCapture
@@ -278,6 +279,9 @@ interface CameraSystem {
      */
     /** FilmMaster: sets manual exposure, focus and white balance. */
     fun setManualControls(controls: ManualControls) {}
+
+    /** FilmMaster: Pro mode's RAW and lens lock. */
+    fun setProCapture(options: ProCaptureOptions) {}
 
     suspend fun setCaptureMode(captureMode: CaptureMode)
 
