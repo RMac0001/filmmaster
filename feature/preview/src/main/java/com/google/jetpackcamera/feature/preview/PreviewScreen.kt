@@ -15,6 +15,11 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import com.google.jetpackcamera.ui.components.capture.LocalShowThirdsGrid
+import com.google.jetpackcamera.ui.components.capture.ThirdsGridButton
 import com.google.jetpackcamera.feature.preview.lab.ManualControlsLab
 import com.google.jetpackcamera.feature.preview.recording.BackgroundRecordingEffect
 
@@ -143,6 +148,10 @@ fun PreviewScreen(
         derivedStateOf { readyStateProvider().videoRecordingState }
     }
 
+    // FilmMaster: rule-of-thirds grid on the viewfinder, toggled from the top bar.
+    val showThirdsGrid by viewModel.showThirdsGrid.collectAsState()
+
+    CompositionLocalProvider(LocalShowThirdsGrid provides showThirdsGrid) {
     CaptureScaffold(
         captureUiState = readyStateProvider,
         surfaceRequest = surfaceRequest,
@@ -166,6 +175,14 @@ fun PreviewScreen(
                     modifier = imageWellModifier
                 )
             }
+        },
+        topBarTrailingContent = { slotModifier ->
+            ThirdsGridButton(
+                isOn = showThirdsGrid,
+                onToggle = viewModel::toggleThirdsGrid,
+                // Debug builds keep the Lab's M button at the top-right corner.
+                modifier = slotModifier.padding(end = if (BuildConfig.DEBUG) 56.dp else 0.dp)
+            )
         },
         errorDialog = { error, onDismiss ->
             CaptureScaffoldDefaults.ErrorDialog(
@@ -210,4 +227,5 @@ fun PreviewScreen(
             }
         }
     )
+    }
 }

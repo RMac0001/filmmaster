@@ -21,6 +21,7 @@ import androidx.camera.core.SurfaceRequest
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.jetpackcamera.settings.keep.SettingsToKeepStore
 import com.google.jetpackcamera.core.camera.CameraSystem.Companion.applyDiffs
 import com.google.jetpackcamera.core.camera.CaptureSubModeState
 import com.google.jetpackcamera.core.camera.VideoRecordingState
@@ -101,8 +102,21 @@ class PreviewViewModel @Inject constructor(
     private val cameraFeaturePolicy: CameraFeaturePolicy = CameraFeaturePolicy(),
     private val settingsRepository: SettingsRepository,
     private val mediaRepository: MediaRepository,
-    private val locationProvider: Optional<LocationProvider>
+    private val locationProvider: Optional<LocationProvider>,
+    // FilmMaster: remembers whether the rule-of-thirds grid is on.
+    private val settingsToKeep: SettingsToKeepStore? = null
 ) : ViewModel() {
+    // FilmMaster: rule-of-thirds grid, switched from the top bar.
+    val showThirdsGrid: StateFlow<Boolean> =
+        (settingsToKeep?.showGrid ?: kotlinx.coroutines.flow.flowOf(false))
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun toggleThirdsGrid() {
+        val store = settingsToKeep ?: return
+        val show = !showThirdsGrid.value
+        viewModelScope.launch { store.setShowGrid(show) }
+    }
+
     private val saveMode: SaveMode = savedStateHandle.getRequestedSaveMode() ?: defaultSaveMode
     private val trackedCaptureUiState: MutableStateFlow<TrackedCaptureUiState> =
         MutableStateFlow(TrackedCaptureUiState())
