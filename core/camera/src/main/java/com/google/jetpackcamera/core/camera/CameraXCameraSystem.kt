@@ -18,7 +18,6 @@
 package com.google.jetpackcamera.core.camera
 
 import com.google.jetpackcamera.model.ProCaptureOptions
-import com.google.jetpackcamera.model.FILMMASTER_PRO_SUBMODE_ID
 import com.google.jetpackcamera.model.TARGET_FPS_24
 import android.app.Application
 import android.content.ContentResolver
@@ -671,9 +670,8 @@ class CameraXCameraSystem(
                         imageFormat = currentCameraSettings.imageFormat,
                         lowLightBoostPriority = currentCameraSettings.lowLightBoostPriority,
                         activeCaptureSubMode = activeSubMode?.key,
-                        proCapture = if (currentCameraSettings.activeCaptureSubModeId ==
-                            FILMMASTER_PRO_SUBMODE_ID
-                        ) {
+                        // FilmMaster: Pro capture choices apply in plain Photo and Video.
+                        proCapture = if (activeSubMode == null) {
                             currentCameraSettings.proCapture
                         } else {
                             ProCaptureOptions()

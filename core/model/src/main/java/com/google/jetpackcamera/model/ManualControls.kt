@@ -23,12 +23,15 @@ package com.google.jetpackcamera.model
 data class ManualControls(
     val exposure: ManualExposure = ManualExposure.Auto(),
     val focus: ManualFocus = ManualFocus.Auto,
-    val whiteBalance: ManualWhiteBalance = ManualWhiteBalance.Auto()
+    val whiteBalance: ManualWhiteBalance = ManualWhiteBalance.Auto(),
+    /** FilmMaster: Pro Video's flat, Log-style tone curve, for grading later. */
+    val flatProfile: Boolean = false
 ) {
     val isAllAuto: Boolean
         get() = exposure == ManualExposure.Auto() &&
             focus == ManualFocus.Auto &&
-            whiteBalance == ManualWhiteBalance.Auto()
+            whiteBalance == ManualWhiteBalance.Auto() &&
+            !flatProfile
 }
 
 sealed interface ManualExposure {

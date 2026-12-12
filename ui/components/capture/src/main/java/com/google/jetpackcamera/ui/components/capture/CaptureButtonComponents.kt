@@ -245,7 +245,11 @@ internal fun CaptureButton(
     var currentPressInteraction by remember { mutableStateOf<PressInteraction.Press?>(null) }
 
     LaunchedEffect(captureButtonUiState) {
-        if (captureButtonUiState is CaptureButtonUiState.Enabled.Idle) {
+        // FilmMaster: a camera restart mid-recording (such as a camera swap) briefly reports a
+        // disabled Idle; keep the tap-to-record lock through it, or a tap can't stop the video.
+        if (captureButtonUiState is CaptureButtonUiState.Enabled.Idle &&
+            captureButtonUiState.isEnabled
+        ) {
             onLockVideoRecording(false)
         } else if (captureButtonUiState
                 is CaptureButtonUiState.Enabled.Recording.LockedRecording

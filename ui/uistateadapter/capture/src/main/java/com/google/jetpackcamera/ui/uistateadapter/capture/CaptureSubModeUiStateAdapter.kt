@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.ui.uistateadapter.capture
 
+import com.google.jetpackcamera.ui.uistate.capture.FILMMASTER_VIDEO_SUBMODE_ID
 import com.google.jetpackcamera.core.camera.VideoRecordingState
 import com.google.jetpackcamera.model.CaptureMode
 import com.google.jetpackcamera.model.CaptureSubModeDescriptor
@@ -81,15 +82,15 @@ internal fun CaptureSubModeUiState.Companion.from(
         .toList()
 
     val order = compareBy<CaptureSubModeDescriptor> { it.sortOrder }.thenBy { it.id.value }
-    // FilmMaster: photo-side modes with a sort order of 900 or more (Pro) go at the right end.
+    // FilmMaster: modes with a sort order of 900 or more go at the right end.
     val photoSide = extraDescriptors
         .filter { it.parentCaptureMode != CaptureMode.VIDEO_ONLY && it.sortOrder < END_OF_STRIP }
         .sortedWith(order)
     val endSide = extraDescriptors
-        .filter { it.parentCaptureMode != CaptureMode.VIDEO_ONLY && it.sortOrder >= END_OF_STRIP }
+        .filter { it.sortOrder >= END_OF_STRIP }
         .sortedWith(order)
     val videoSide = extraDescriptors
-        .filter { it.parentCaptureMode == CaptureMode.VIDEO_ONLY }
+        .filter { it.parentCaptureMode == CaptureMode.VIDEO_ONLY && it.sortOrder < END_OF_STRIP }
         .sortedWith(order)
 
     fun optionFor(descriptor: CaptureSubModeDescriptor) = SingleSelectableUiState.SelectableUi(
@@ -137,7 +138,7 @@ internal fun CaptureSubModeUiState.Companion.from(
 
 /** Carousel-only ids for the plain Photo and Video entries. */
 private val FILMMASTER_PHOTO_ID = FILMMASTER_PHOTO_SUBMODE_ID
-private val FILMMASTER_VIDEO_ID = CaptureSubModeId("filmmaster_video")
+private val FILMMASTER_VIDEO_ID = FILMMASTER_VIDEO_SUBMODE_ID
 
-/** Matches FILMMASTER_END_OF_STRIP_SORT_ORDER in data/camera. */
+/** Sub-modes with this sort order or higher go at the right end of the strip. */
 private const val END_OF_STRIP = 900

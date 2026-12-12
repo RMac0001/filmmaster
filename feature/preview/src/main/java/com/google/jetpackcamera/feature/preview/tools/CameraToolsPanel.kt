@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 // FilmMaster: one top-bar button opens this panel over the viewfinder. It holds what used to be
-// separate top-bar icons (Burst, Timer, Grid), Pro mode's dials, and the debug Lab.
+// separate top-bar icons (Burst, Timer, Grid), the Pro dials, and the debug Lab.
 
 private object ToolsTokens {
     val ButtonSize: Dp = 40.dp
@@ -113,7 +113,7 @@ internal fun CameraToolsButton(
 }
 
 /**
- * The camera tools panel: Burst, Timer and Grid for every mode, then [proContent] in Pro mode,
+ * The camera tools panel: Burst, Timer and Grid for every mode, then [proContent] in Photo and Video,
  * and [onOpenLab] in debug builds.
  */
 @Composable
