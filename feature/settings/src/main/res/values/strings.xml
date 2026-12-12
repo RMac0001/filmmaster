@@ -315,6 +315,10 @@
     <string name="extras_bitrate_description">More detail and bigger files: about 40 Mbps at 1080p and 100 Mbps at 4K</string>
     <string name="extras_floating_shutter_title">Floating Shutter</string>
     <string name="extras_floating_shutter_description">A second shutter button you can drag anywhere on the screen</string>
+    <string name="extras_timestamp_title">Date and Time Stamp</string>
+    <string name="extras_timestamp_description">Prints the date and time in the corner of photos and standard (non-HDR) videos</string>
+    <string name="extras_heif_title">HEIF Photos</string>
+    <string name="extras_heif_description">Saves photos as smaller HEIF files instead of JPEG</string>
     <string name="keep_title">Settings to keep</string>
     <string name="keep_row_description">Choose what the camera remembers when you close it</string>
     <string name="keep_intro">Choices turned off go back to their defaults the next time you open the camera.</string>

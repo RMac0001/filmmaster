@@ -30,6 +30,10 @@ object FilmMasterVideo {
     @Volatile
     var highBitrate: Boolean = false
 
+    /** Date/time stamp drawn into standard (not HDR) video. */
+    @Volatile
+    var timestamp: Boolean = false
+
     private const val MBPS = 1_000_000
 
     internal fun applyTo(

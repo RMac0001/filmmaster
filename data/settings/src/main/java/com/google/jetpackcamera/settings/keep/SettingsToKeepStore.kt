@@ -91,7 +91,9 @@ data class CameraExtras(
     val haptics: Boolean = true,
     val hevc: Boolean = false,
     val highBitrate: Boolean = false,
-    val floatingShutter: Boolean = false
+    val floatingShutter: Boolean = false,
+    val timestamp: Boolean = false,
+    val heif: Boolean = false
 )
 
 /**
@@ -138,7 +140,9 @@ class SettingsToKeepStore @Inject constructor(
             haptics = prefs[HAPTICS] ?: defaults.haptics,
             hevc = prefs[HEVC] ?: defaults.hevc,
             highBitrate = prefs[HIGH_BITRATE] ?: defaults.highBitrate,
-            floatingShutter = prefs[FLOATING_SHUTTER] ?: defaults.floatingShutter
+            floatingShutter = prefs[FLOATING_SHUTTER] ?: defaults.floatingShutter,
+            timestamp = prefs[TIMESTAMP] ?: defaults.timestamp,
+            heif = prefs[HEIF] ?: defaults.heif
         )
     }
 
@@ -149,6 +153,8 @@ class SettingsToKeepStore @Inject constructor(
             prefs[HEVC] = extras.hevc
             prefs[HIGH_BITRATE] = extras.highBitrate
             prefs[FLOATING_SHUTTER] = extras.floatingShutter
+            prefs[TIMESTAMP] = extras.timestamp
+            prefs[HEIF] = extras.heif
         }
     }
 
@@ -170,6 +176,8 @@ class SettingsToKeepStore @Inject constructor(
         val HEVC = booleanPreferencesKey("hevc")
         val HIGH_BITRATE = booleanPreferencesKey("high_bitrate")
         val FLOATING_SHUTTER = booleanPreferencesKey("floating_shutter")
+        val TIMESTAMP = booleanPreferencesKey("timestamp")
+        val HEIF = booleanPreferencesKey("heif")
     }
 }
 

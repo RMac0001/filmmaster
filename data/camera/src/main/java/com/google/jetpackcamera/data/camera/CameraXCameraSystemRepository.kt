@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.data.camera
 
+import com.google.jetpackcamera.core.camera.FilmMasterPhoto
 import com.google.jetpackcamera.core.camera.FilmMasterVideo
 import android.util.Log
 import androidx.camera.core.SurfaceRequest
@@ -110,11 +111,17 @@ class CameraXCameraSystemRepository(
                 store.extras.first().let {
                     FilmMasterVideo.hevc = it.hevc
                     FilmMasterVideo.highBitrate = it.highBitrate
+                    FilmMasterVideo.timestamp = it.timestamp
+                    FilmMasterPhoto.timestamp = it.timestamp
+                    FilmMasterPhoto.heif = it.heif
                 }
                 scope.launch {
                     store.extras.collect {
                         FilmMasterVideo.hevc = it.hevc
                         FilmMasterVideo.highBitrate = it.highBitrate
+                        FilmMasterVideo.timestamp = it.timestamp
+                        FilmMasterPhoto.timestamp = it.timestamp
+                        FilmMasterPhoto.heif = it.heif
                     }
                 }
             }

@@ -851,6 +851,16 @@ class CameraXCameraSystem(
             )
         } finally {
             closeable?.close()
+        }.let { results ->
+            // FilmMaster: date/time stamp and HEIF, for photos saved to the gallery.
+            val saved = results.savedUri
+            if (saveLocation is SaveLocation.Default && saved != null) {
+                ImageCapture.OutputFileResults(
+                    FilmMasterPhoto.process(contentResolver, saved)
+                )
+            } else {
+                results
+            }
         }.also { outputFileResults ->
             outputFileResults.savedUri?.let {
                 for ((key, value) in imagePostProcessors) {
