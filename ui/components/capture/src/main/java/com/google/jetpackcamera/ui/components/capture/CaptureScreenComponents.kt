@@ -980,7 +980,9 @@ fun PreviewDisplay(
                                     }
                                 },
                                 // FilmMaster: long press locks focus and exposure.
-                                onLongPress = {
+                                onLongPress = longPress@{
+                                    // A held shutter sits on top of the viewfinder.
+                                    if (ShutterTouch.held) return@longPress
                                     with(coordinateTransformer) {
                                         val surfaceCoords = it.transform()
                                         exposureOverlay.touch(it)
@@ -1004,6 +1006,7 @@ fun PreviewDisplay(
                     LevelIndicator(Modifier.align(Alignment.Center))
                 }
                 CaptureCountdown(Modifier.align(Alignment.Center))
+                BurstCounter(Modifier.align(Alignment.Center).padding(bottom = 220.dp))
                 ExposureOverlay(exposureOverlay, Modifier.fillMaxSize())
                 FocusMeteringIndicator(
                     focusMeteringUiState = focusMeteringUiState,
@@ -1057,6 +1060,7 @@ fun CaptureButton(
     val context = LocalContext.current
     // FilmMaster: self-timer, shutter sound and haptics.
     val timer = LocalCaptureTimer.current
+    val burst = LocalBurst.current
     val feedback = rememberShutterFeedback()
     val scope = rememberCoroutineScope()
 
@@ -1067,9 +1071,14 @@ fun CaptureButton(
             if (captureButtonUiState is CaptureButtonUiState.Enabled &&
                 captureButtonUiState.isEnabled
             ) {
-                timer.start(scope, onTick = feedback::tick) {
+                if (burst.running) {
                     feedback.photo()
                     onCaptureImage(context.contentResolver)
+                } else {
+                    timer.start(scope, onTick = feedback::tick) {
+                        feedback.photo()
+                        onCaptureImage(context.contentResolver)
+                    }
                 }
             }
         },
