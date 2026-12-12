@@ -325,7 +325,8 @@ fun PreviewScreen(
                                 peaking = proPeaking,
                                 onPeakingChange = { proPeaking = it },
                                 histogram = proHistogram,
-                                onHistogramChange = { proHistogram = it }
+                                onHistogramChange = { proHistogram = it },
+                                onCaptureChange = viewModel::setProCapture
                             )
                         }
                     } else {

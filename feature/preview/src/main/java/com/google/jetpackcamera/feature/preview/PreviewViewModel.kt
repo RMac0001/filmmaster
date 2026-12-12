@@ -15,6 +15,10 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import kotlin.math.abs
+import com.google.jetpackcamera.model.ZoomStrategy
+import com.google.jetpackcamera.model.CameraZoomRatio
+import com.google.jetpackcamera.model.ProCaptureOptions
 import kotlinx.coroutines.flow.drop
 import com.google.jetpackcamera.feature.preview.pro.ProUiState
 import com.google.jetpackcamera.model.FILMMASTER_PRO_SUBMODE_ID
@@ -166,9 +170,33 @@ class PreviewViewModel @Inject constructor(
     internal val proUiState: StateFlow<ProUiState> = combine(
         manualControls,
         manualRanges,
-        cameraSystemRepository.currentCameraState.map { it.captureReadout }
-    ) { controls, ranges, readout -> ProUiState(controls, ranges, readout) }
+        cameraSystemRepository.currentCameraState.map { it.captureReadout },
+        cameraSystemRepository.currentSettings.map { it?.proCapture ?: ProCaptureOptions() }
+    ) { controls, ranges, readout, capture -> ProUiState(controls, ranges, readout, capture) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, ProUiState(ManualControls(), null, null))
+
+    fun setProCapture(options: ProCaptureOptions) {
+        viewModelScope.launch {
+            val cameraSystem = cameraSystemRepository.getCameraSystem()
+            val lensChanged = options.physicalCameraId != proUiState.value.capture.physicalCameraId
+            cameraSystem.setProCapture(options)
+            // A locked lens shows its own view only at its own zoom: at 1x the camera crops the
+            // ultra wide back to the main lens's view.
+            if (lensChanged) {
+                val lenses = proUiState.value.ranges?.physicalLenses.orEmpty()
+                val lens = lenses.firstOrNull { it.cameraId == options.physicalCameraId }
+                val main = lenses.minByOrNull { abs(it.equivalentFocalLengthMm - MAIN_LENS_MM) }
+                val ratio = if (lens != null && main != null &&
+                    lens.equivalentFocalLengthMm < main.equivalentFocalLengthMm
+                ) {
+                    lens.equivalentFocalLengthMm.toFloat() / main.equivalentFocalLengthMm
+                } else {
+                    1f
+                }
+                cameraSystem.changeZoomRatio(CameraZoomRatio(ZoomStrategy.Absolute(ratio)))
+            }
+        }
+    }
 
     fun setManualControls(controls: ManualControls) {
         viewModelScope.launch { cameraSystemRepository.getCameraSystem().setManualControls(controls) }
@@ -562,3 +590,6 @@ class PreviewViewModel @Inject constructor(
         }
     }
 }
+
+// FilmMaster: the main lens's 35 mm-equivalent focal length, for the lens picker.
+private const val MAIN_LENS_MM = 24

@@ -15,6 +15,9 @@
  */
 package com.google.jetpackcamera.feature.preview.pro
 
+import androidx.compose.foundation.layout.width
+import com.google.jetpackcamera.model.ProCaptureOptions
+import com.google.jetpackcamera.model.PhysicalLens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -62,7 +65,8 @@ import kotlin.math.roundToInt
 internal data class ProUiState(
     val controls: ManualControls,
     val ranges: ManualControlRanges?,
-    val readout: CaptureReadout?
+    val readout: CaptureReadout?,
+    val capture: ProCaptureOptions = ProCaptureOptions()
 )
 
 private enum class ProDial(val title: String) {
@@ -89,6 +93,8 @@ private object ProTokens {
     const val DEFAULT_KELVIN = 5500
     const val KELVIN_STEP = 100
     const val MAX_EV = 2f
+    const val MAIN_LENS_MM = 24
+    val LabelWidth: Dp = 84.dp
 }
 
 /** Shutter speeds in third stops, from 1/8000 s to 1 s. */
@@ -138,12 +144,33 @@ internal fun ProDialsSection(
     onPeakingChange: (Boolean) -> Unit,
     histogram: Boolean,
     onHistogramChange: (Boolean) -> Unit,
+    onCaptureChange: (ProCaptureOptions) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var open by rememberSaveable { mutableStateOf<ProDial?>(null) }
     val controls = state.controls
     val ranges = state.ranges
+    val capture = state.capture
     Column(modifier, verticalArrangement = Arrangement.spacedBy(ProTokens.Spacing)) {
+        val lenses = ranges?.physicalLenses.orEmpty()
+        if (lenses.size > 1) {
+            LabeledChips("Lens") {
+                PanelChip("Auto", capture.physicalCameraId == null) {
+                    onCaptureChange(capture.copy(physicalCameraId = null))
+                }
+                lenses.forEach { lens ->
+                    PanelChip(lensLabel(lens, lenses), capture.physicalCameraId == lens.cameraId) {
+                        onCaptureChange(capture.copy(physicalCameraId = lens.cameraId))
+                    }
+                }
+            }
+        }
+        if (ranges?.supportsRaw == true) {
+            LabeledChips("RAW") {
+                PanelChip("Off", !capture.raw) { onCaptureChange(capture.copy(raw = false)) }
+                PanelChip("On", capture.raw) { onCaptureChange(capture.copy(raw = true)) }
+            }
+        }
         Row(
             Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(ProTokens.Spacing)
@@ -417,6 +444,31 @@ private fun CompensationPanel(
         valueRange = min.toFloat()..max.toFloat(),
         steps = (max - min - 1).coerceAtLeast(0)
     )
+}
+
+@Composable
+private fun LabeledChips(label: String, chips: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color.White, modifier = Modifier.width(ProTokens.LabelWidth))
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(ProTokens.Spacing)
+        ) { chips() }
+    }
+}
+
+/**
+ * "Ultra Wide" for a lens wider than the main one, "Main" for the one nearest a 24 mm view, and
+ * "Telephoto" for a longer one.
+ */
+private fun lensLabel(lens: PhysicalLens, all: List<PhysicalLens>): String {
+    val main = all.minByOrNull { abs(it.equivalentFocalLengthMm - ProTokens.MAIN_LENS_MM) }
+        ?: return "${lens.equivalentFocalLengthMm} mm"
+    return when {
+        lens == main -> "Main"
+        lens.equivalentFocalLengthMm < main.equivalentFocalLengthMm -> "Ultra Wide"
+        else -> "Telephoto"
+    }
 }
 
 private fun isManual(dial: ProDial, controls: ManualControls): Boolean = when (dial) {

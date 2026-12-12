@@ -15,6 +15,10 @@
  */
 package com.google.jetpackcamera.core.camera.manual
 
+import kotlin.math.roundToInt
+import kotlin.math.hypot
+import com.google.jetpackcamera.model.PhysicalLens
+import androidx.camera.core.ImageCapture
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
@@ -97,9 +101,37 @@ fun CameraInfo.manualControlRanges(): ManualControlRanges {
             CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP
         )?.toFloat() ?: 0f,
         whiteBalancePresets = PRESET_AWB_MODES.filterValues { it in awbModes }.keys,
-        supportsKelvin = manualPostProcessing && colorCalibration() != null
+        supportsKelvin = manualPostProcessing && colorCalibration() != null,
+        // FilmMaster: Phase 2 group 2.
+        supportsRaw = ImageCapture.OUTPUT_FORMAT_RAW_JPEG in
+            ImageCapture.getImageCaptureCapabilities(this).supportedOutputFormats,
+        physicalLenses = physicalLenses()
     )
 }
+
+/** The lenses inside this camera, widest first. Crops of another lens's sensor are left out. */
+@OptIn(ExperimentalCamera2Interop::class)
+private fun CameraInfo.physicalLenses(): List<PhysicalLens> = physicalCameraInfos
+    .mapNotNull { physical ->
+        val info = Camera2CameraInfo.from(physical)
+        val focal = info.getCameraCharacteristic(
+            CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS
+        )?.firstOrNull() ?: return@mapNotNull null
+        val size = info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+            ?: return@mapNotNull null
+        val diagonal = hypot(size.width, size.height)
+        if (diagonal <= 0f) return@mapNotNull null
+        Triple(focal, diagonal, info.cameraId)
+    }
+    // Crops of a sensor share its lens (same focal length, smaller sensor): keep the full sensor.
+    .groupBy { it.first }
+    .map { (_, sameLens) -> sameLens.maxBy { it.second } }
+    .map { (focal, diagonal, id) ->
+        PhysicalLens(id, (focal * FULL_FRAME_DIAGONAL_MM / diagonal).roundToInt())
+    }
+    .sortedBy { it.equivalentFocalLengthMm }
+
+private const val FULL_FRAME_DIAGONAL_MM = 43.27f
 
 /**
  * Sets this layer's keys on [builder] for [controls], after clearing them all, so that all-Auto

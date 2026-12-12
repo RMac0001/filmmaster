@@ -17,3 +17,18 @@ package com.google.jetpackcamera.model
 
 /** FilmMaster: Pro mode, manual photo controls under [CaptureMode.IMAGE_ONLY]. */
 val FILMMASTER_PRO_SUBMODE_ID = CaptureSubModeId("filmmaster_pro")
+
+/** FilmMaster: one lens inside a logical camera, for Pro mode's lens picker. */
+data class PhysicalLens(
+    val cameraId: String,
+    /** 35 mm-equivalent focal length. */
+    val equivalentFocalLengthMm: Int
+)
+
+/** FilmMaster: Pro mode's capture choices that need the camera to be bound again. */
+data class ProCaptureOptions(
+    /** Save a DNG next to each JPEG. */
+    val raw: Boolean = false,
+    /** Stay on this lens; null lets the phone pick the lens as you zoom. */
+    val physicalCameraId: String? = null
+)
