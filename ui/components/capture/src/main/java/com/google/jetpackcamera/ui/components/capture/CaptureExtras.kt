@@ -116,6 +116,11 @@ class CaptureTimerState {
         seconds = choices[(choices.indexOf(seconds) + 1) % choices.size]
     }
 
+    /** Sets the delay to one of 0, 3 or 10 seconds. */
+    fun select(delaySeconds: Int) {
+        if (delaySeconds in CaptureExtrasTokens.TimerChoices) seconds = delaySeconds
+    }
+
     /**
      * Runs [action] after the countdown, or at once when the timer is off. Calling it during a
      * countdown cancels the countdown instead.
@@ -322,6 +327,10 @@ class BurstState {
 
     fun toggle() {
         enabled = !enabled
+    }
+
+    fun set(on: Boolean) {
+        enabled = on
     }
 
     fun start(scope: CoroutineScope, shoot: () -> Unit) {

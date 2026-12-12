@@ -15,6 +15,13 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.google.jetpackcamera.feature.preview.pro.ProDialsSection
+import com.google.jetpackcamera.feature.preview.pro.ProOverlays
+import com.google.jetpackcamera.feature.preview.tools.CameraToolsPanel
+import com.google.jetpackcamera.feature.preview.tools.CameraToolsButton
 import androidx.compose.foundation.layout.fillMaxSize
 import kotlinx.coroutines.flow.MutableSharedFlow
 import com.google.jetpackcamera.ui.components.capture.ShutterFeedbackPrefs
@@ -22,20 +29,17 @@ import com.google.jetpackcamera.ui.components.capture.FloatingShutter
 import com.google.jetpackcamera.ui.components.capture.LocalFloatingShutter
 import com.google.jetpackcamera.ui.components.capture.LocalBurst
 import com.google.jetpackcamera.ui.components.capture.BurstState
-import com.google.jetpackcamera.ui.components.capture.BurstButton
 import com.google.jetpackcamera.ui.components.capture.LocalExposureAdjust
 import com.google.jetpackcamera.ui.components.capture.ExposureAdjust
 import androidx.compose.foundation.layout.Arrangement
 import com.google.jetpackcamera.ui.components.capture.LocalShutterFeedbackPrefs
 import com.google.jetpackcamera.ui.components.capture.LocalCaptureTimer
 import com.google.jetpackcamera.ui.components.capture.CaptureTimerState
-import com.google.jetpackcamera.ui.components.capture.CaptureTimerButton
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import com.google.jetpackcamera.ui.components.capture.LocalShowThirdsGrid
-import com.google.jetpackcamera.ui.components.capture.ThirdsGridButton
 import com.google.jetpackcamera.feature.preview.lab.ManualControlsLab
 import com.google.jetpackcamera.feature.preview.recording.BackgroundRecordingEffect
 
@@ -174,6 +178,12 @@ fun PreviewScreen(
     val captureTimer = remember { CaptureTimerState() }
     val burst = remember { BurstState() }
     val extras by viewModel.cameraExtras.collectAsState()
+    val proMode by viewModel.proMode.collectAsState()
+    var toolsOpen by rememberSaveable { mutableStateOf(false) }
+    var labOpen by rememberSaveable { mutableStateOf(false) }
+    var proPeaking by rememberSaveable { mutableStateOf(true) }
+    var proHistogram by rememberSaveable { mutableStateOf(false) }
+    val proUiState by viewModel.proUiState.collectAsState()
     val floatingShutterEvents = remember {
         MutableSharedFlow<Boolean>(extraBufferCapacity = FLOATING_SHUTTER_BUFFER)
     }
@@ -222,16 +232,17 @@ fun PreviewScreen(
                 )
             }
         },
+        // FilmMaster: no status icons across the top; one Camera Tools button holds Burst, Timer,
+        // Grid, Pro's dials and the debug Lab.
+        topBar = { _ -> },
         topBarTrailingContent = { slotModifier ->
-            // Debug builds keep the Lab's M button at the top-right corner.
-            Row(
-                slotModifier.padding(end = if (BuildConfig.DEBUG) 56.dp else 0.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                BurstButton(state = burst)
-                CaptureTimerButton(state = captureTimer)
-                ThirdsGridButton(isOn = showThirdsGrid, onToggle = viewModel::toggleThirdsGrid)
-            }
+            CameraToolsButton(
+                open = toolsOpen,
+                active = burst.enabled || captureTimer.seconds > 0 ||
+                    (proMode && !proUiState.controls.isAllAuto),
+                onClick = { toolsOpen = !toolsOpen },
+                modifier = slotModifier
+            )
         },
         errorDialog = { error, onDismiss ->
             CaptureScaffoldDefaults.ErrorDialog(
@@ -270,13 +281,57 @@ fun PreviewScreen(
                     debugController = debugController
                 )
             }
+            // FilmMaster: Pro mode's focus peaking and histogram on the viewfinder.
+            if (proMode) {
+                ProOverlays(
+                    state = proUiState,
+                    peaking = proPeaking,
+                    histogram = proHistogram,
+                    modifier = slotModifier.fillMaxSize()
+                )
+            }
             // FilmMaster: floating shutter, when on in Camera Extras.
             if (extras.floatingShutter) {
                 FloatingShutter(slotModifier.fillMaxSize())
             }
             // FilmMaster: Phase 0 step 4 manual-control test panel, debug builds only.
-            if (BuildConfig.DEBUG) {
-                ManualControlsLab(modifier = slotModifier)
+            if (BuildConfig.DEBUG && labOpen) {
+                ManualControlsLab(open = true, onClose = { labOpen = false }, modifier = slotModifier)
+            }
+            // FilmMaster: the Camera Tools panel over the viewfinder.
+            if (toolsOpen) {
+                CameraToolsPanel(
+                    burstOn = burst.enabled,
+                    onBurstChange = burst::set,
+                    timerSeconds = captureTimer.seconds,
+                    onTimerChange = captureTimer::select,
+                    gridOn = showThirdsGrid,
+                    onGridChange = { on -> if (on != showThirdsGrid) viewModel.toggleThirdsGrid() },
+                    onClose = { toolsOpen = false },
+                    modifier = slotModifier,
+                    onOpenLab = if (BuildConfig.DEBUG) {
+                        {
+                            toolsOpen = false
+                            labOpen = true
+                        }
+                    } else {
+                        null
+                    },
+                    proContent = if (proMode) {
+                        {
+                            ProDialsSection(
+                                state = proUiState,
+                                onChange = viewModel::setManualControls,
+                                peaking = proPeaking,
+                                onPeakingChange = { proPeaking = it },
+                                histogram = proHistogram,
+                                onHistogramChange = { proHistogram = it }
+                            )
+                        }
+                    } else {
+                        null
+                    }
+                )
             }
         }
     )

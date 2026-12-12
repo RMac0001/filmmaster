@@ -15,6 +15,9 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import kotlinx.coroutines.flow.drop
+import com.google.jetpackcamera.feature.preview.pro.ProUiState
+import com.google.jetpackcamera.model.FILMMASTER_PRO_SUBMODE_ID
 import com.google.jetpackcamera.settings.keep.CameraExtras
 import com.google.jetpackcamera.settings.ConstraintsRepository
 import com.google.jetpackcamera.ui.components.capture.exposureSliderRange
@@ -152,6 +155,32 @@ class PreviewViewModel @Inject constructor(
     }
 
     fun resetExposure() = setExposure(ManualExposure.Auto())
+
+    // FilmMaster: Pro mode (Phase 2). Manual settings belong to Pro alone: entering or leaving it
+    // returns the camera to full auto.
+    val proMode: StateFlow<Boolean> = cameraSystemRepository.currentSettings
+        .map { it?.captureSubModeId == FILMMASTER_PRO_SUBMODE_ID }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    internal val proUiState: StateFlow<ProUiState> = combine(
+        manualControls,
+        manualRanges,
+        cameraSystemRepository.currentCameraState.map { it.captureReadout }
+    ) { controls, ranges, readout -> ProUiState(controls, ranges, readout) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ProUiState(ManualControls(), null, null))
+
+    fun setManualControls(controls: ManualControls) {
+        viewModelScope.launch { cameraSystemRepository.getCameraSystem().setManualControls(controls) }
+    }
+
+    init {
+        viewModelScope.launch {
+            proMode.drop(1).collect {
+                if (!manualControls.value.isAllAuto) setManualControls(ManualControls())
+            }
+        }
+    }
 
     fun lockFocusAndExposure(x: Float, y: Float) {
         val steps = (manualControls.value.exposure as? ManualExposure.Auto)?.compensationSteps ?: 0

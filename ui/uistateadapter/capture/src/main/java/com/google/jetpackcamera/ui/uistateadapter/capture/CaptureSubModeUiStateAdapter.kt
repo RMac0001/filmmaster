@@ -81,8 +81,12 @@ internal fun CaptureSubModeUiState.Companion.from(
         .toList()
 
     val order = compareBy<CaptureSubModeDescriptor> { it.sortOrder }.thenBy { it.id.value }
+    // FilmMaster: photo-side modes with a sort order of 900 or more (Pro) go at the right end.
     val photoSide = extraDescriptors
-        .filter { it.parentCaptureMode != CaptureMode.VIDEO_ONLY }
+        .filter { it.parentCaptureMode != CaptureMode.VIDEO_ONLY && it.sortOrder < END_OF_STRIP }
+        .sortedWith(order)
+    val endSide = extraDescriptors
+        .filter { it.parentCaptureMode != CaptureMode.VIDEO_ONLY && it.sortOrder >= END_OF_STRIP }
         .sortedWith(order)
     val videoSide = extraDescriptors
         .filter { it.parentCaptureMode == CaptureMode.VIDEO_ONLY }
@@ -114,7 +118,8 @@ internal fun CaptureSubModeUiState.Companion.from(
                 targetSubModeId = CaptureSubModeId.DEFAULT
             )
         ) +
-        videoSide.map(::optionFor)
+        videoSide.map(::optionFor) +
+        endSide.map(::optionFor)
 
     val currentSubMode = cameraAppSettings.captureSubModeId
     val selectedId = when {
@@ -133,3 +138,6 @@ internal fun CaptureSubModeUiState.Companion.from(
 /** Carousel-only ids for the plain Photo and Video entries. */
 private val FILMMASTER_PHOTO_ID = FILMMASTER_PHOTO_SUBMODE_ID
 private val FILMMASTER_VIDEO_ID = CaptureSubModeId("filmmaster_video")
+
+/** Matches FILMMASTER_END_OF_STRIP_SORT_ORDER in data/camera. */
+private const val END_OF_STRIP = 900

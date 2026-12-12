@@ -80,6 +80,7 @@ import com.google.jetpackcamera.ui.uistate.capture.CaptureButtonUiState
 import com.google.jetpackcamera.ui.uistate.capture.CaptureModeToggleUiState
 import com.google.jetpackcamera.ui.uistate.capture.CaptureSubModeUiState
 import com.google.jetpackcamera.ui.uistate.capture.FILMMASTER_PHOTO_SUBMODE_ID
+import com.google.jetpackcamera.model.FILMMASTER_PRO_SUBMODE_ID
 import com.google.jetpackcamera.ui.uistate.capture.ElapsedTimeUiState
 import com.google.jetpackcamera.ui.uistate.capture.FlipLensUiState
 import com.google.jetpackcamera.ui.uistate.capture.ImageWellUiState
@@ -1047,17 +1048,25 @@ fun CaptureScaffold(
         }
     }
     // FilmMaster: the QR code reader runs only in plain Photo mode, and not while recording.
-    // The viewfinder kind follows Photo mode alone, so it doesn't change mid-recording.
-    val qrViewfinderState = remember {
+    // Photo and Pro use the readable (TextureView) viewfinder: Pro's histogram and focus peaking
+    // read it too. The viewfinder kind follows the mode alone, so it doesn't change mid-recording.
+    val photoModeState = remember {
         derivedStateOf {
             val subMode = currentCaptureUiStateProvider().captureSubModeUiState
                 as? CaptureSubModeUiState.Available
             subMode?.selectedSubMode == FILMMASTER_PHOTO_SUBMODE_ID
         }
     }
+    val qrViewfinderState = remember {
+        derivedStateOf {
+            val subMode = currentCaptureUiStateProvider().captureSubModeUiState
+                as? CaptureSubModeUiState.Available
+            photoModeState.value || subMode?.selectedSubMode == FILMMASTER_PRO_SUBMODE_ID
+        }
+    }
     val qrScanState = remember {
         derivedStateOf {
-            qrViewfinderState.value &&
+            photoModeState.value &&
                 currentCaptureUiStateProvider().videoRecordingState is VideoRecordingState.Inactive
         }
     }
