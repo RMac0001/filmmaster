@@ -212,6 +212,9 @@ interface CameraSystem {
      */
     suspend fun tapToFocus(x: Float, y: Float)
 
+    /** FilmMaster: like [tapToFocus], but focus stays locked until the next tap. */
+    suspend fun lockFocus(x: Float, y: Float) = tapToFocus(x, y)
+
     /**
      * Sets the camera effect.
      *

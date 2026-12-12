@@ -1336,6 +1336,11 @@ class CameraXCameraSystem(
         focusMeteringEvents.send(CameraEvent.FocusMeteringEvent(x, y))
     }
 
+    // FilmMaster: AE/AF lock.
+    override suspend fun lockFocus(x: Float, y: Float) {
+        focusMeteringEvents.send(CameraEvent.FocusMeteringEvent(x, y, lock = true))
+    }
+
     override fun getScreenFlashEvents() = screenFlashEvents
     override fun getCurrentSettings() = currentSettings.asStateFlow()
 

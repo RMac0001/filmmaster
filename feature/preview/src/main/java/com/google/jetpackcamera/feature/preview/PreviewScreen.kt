@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.ui.components.capture.LocalExposureAdjust
+import com.google.jetpackcamera.ui.components.capture.ExposureAdjust
 import androidx.compose.foundation.layout.Arrangement
 import com.google.jetpackcamera.ui.components.capture.LocalShutterFeedbackPrefs
 import com.google.jetpackcamera.ui.components.capture.LocalCaptureTimer
@@ -160,7 +162,20 @@ fun PreviewScreen(
     val captureTimer = remember { CaptureTimerState() }
     val extras by viewModel.cameraExtras.collectAsState()
 
+    val exposureState by viewModel.exposureAdjust.collectAsState()
+    val exposureAdjust = exposureState?.let { (steps, range, locked) ->
+        ExposureAdjust(
+            steps = steps,
+            range = range,
+            locked = locked,
+            onSteps = viewModel::setExposureSteps,
+            onReset = viewModel::resetExposure,
+            onLock = viewModel::lockFocusAndExposure
+        )
+    }
+
     CompositionLocalProvider(
+        LocalExposureAdjust provides exposureAdjust,
         LocalShowThirdsGrid provides showThirdsGrid,
         LocalCaptureTimer provides captureTimer,
         LocalShutterFeedbackPrefs provides extras
