@@ -34,6 +34,17 @@ Phase 0's capability check decides what later phases can use. If the phone doesn
 
 **Status (Dec 12, 2026):** Phase 2 is done (PRs #15–#18). Decision (Dec 12, 2026, Roger): no separate Pro or Pro Video modes; the Pro controls live in the Camera Tools panel (`feature/preview/.../tools/CameraToolsPanel.kt`, `pro/ProControls.kt`, `pro/ProPresets.kt`) in Photo and Video, start on Auto and reset to Auto on any mode change. Roger also wants a clean screen: the top bar has only the Camera Tools button, and new controls go in that panel, not on the viewfinder. Photo has RAW (DNG, `ProCaptureOptions`) and the lens picker; Video has the Flat profile (Camera2 tone curve in `manual/ManualCamera2.kt`, viewfinder corrected in `pro/ProAnalysis.kt`). Presets and the dial order are stored in `SettingsToKeepStore`; Voice Cleanup (NoiseSuppressor in `mic/MicRouter.kt`) and Wind Filter (`WindFilter.kt`) are Camera Extras switches. APV isn't offered: `c2.android.apv.encoder` is disabled on the phone. Dual keeps recording across a front/back swap by pausing the recording during the swap (CameraX hands a reused VideoCapture a closed surface otherwise). Lesson: anything that restarts the camera mid-press (RAW plus a held video does) must not drop the shutter's touch handling. Next: Phase 3, motion modes.
 
+## Roadmap doc upkeep
+
+When a phase (or a big piece of one) is done, update the roadmap doc (https://claude.ai/artifact/1finNT3Kb6L9gDpxCdzTPW, doc id `05680331-d4b2-4c0b-8b42-0175da878109`) with the Claude Docs tools, all four places:
+1. The Pixel and Samsung feature tables: change finished rows to "Have", partly done rows to "Partial: ...", and dropped rows to "Dropped (Roger's decision, <date>)".
+2. The build plan table: mark the phase "(done <date>)" and list what shipped.
+3. The summary paragraph's counts (have or partly have / still to build / FilmMaster versions / not possible / skipped for cost / dropped). They must add up to 84.
+4. The roadmap drawing (widget node `a3257a2c-6368`):
+   - Phase colors: in the widget code each phase is drawn with `{band(N, '<state>')}`, where state is `'done'` (green), `'next'` (blue, the next phase to build) or `'todo'` (plain). Change them with a `draft-edit` on the widget, then `publish`. Exactly one phase is `'next'`.
+   - Words: change label text by id with the widget's text edit: `p<N>-name` (e.g. "Phase 3 · Motion modes · done Dec 20"), `p<N>-line` (what shipped), and `title` (e.g. "Phases 0–3 are done; Phase 4, smart scanning, is next"). Also update the svg `aria-label` to match the title in the same draft-edit.
+   - Check it with a widget screenshot read before publishing.
+
 ## High-resolution experiment (Phase 0b)
 
 **Result (Dec 8, 2026): no route to unbinned 50 MP.** `SensorBinningMode` 1/2 only switches the driver from sensor mode 15 to mode 0, both 4080×3072 full view; the max-resolution RAW stream is rejected by cameraserver because 8160×6144 isn't in logical camera 0's stream map. Details: `docs/filmmaster/hires-experiment.md`. Lab code: `core/camera/.../lab/HiResExperiment.kt` (debug builds only).
