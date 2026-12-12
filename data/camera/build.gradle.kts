@@ -67,6 +67,8 @@ android {
 }
 
 dependencies {
+    // FilmMaster: Pro mode sub-mode provider.
+    implementation(libs.camera.lifecycle)
     implementation(libs.dagger.hilt.android)
     kapt(libs.dagger.hilt.compiler)
     implementation(libs.camera.core)

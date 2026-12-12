@@ -110,24 +110,14 @@ internal class ManualControlsLabViewModel @Inject constructor(
     }
 }
 
-/** A button that opens the manual-control test panel over the viewfinder. */
+/** The manual-control test panel over the viewfinder, opened from the camera tools panel. */
 @Composable
-fun ManualControlsLab(modifier: Modifier = Modifier) {
+fun ManualControlsLab(open: Boolean, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val viewModel: ManualControlsLabViewModel = hiltViewModel()
     val controls by viewModel.controls.collectAsState()
     val ranges by viewModel.ranges.collectAsState()
     val readout by viewModel.readout.collectAsState()
-    var open by rememberSaveable { mutableStateOf(false) }
-
-    // Full width so the button stays at the right whether or not the panel is open.
     Box(modifier.fillMaxWidth()) {
-        SmallFloatingActionButton(
-            onClick = { open = !open },
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(PanelPadding)
-        ) { Text(if (open) "×" else "M") }
-
         if (open) {
             Column(
                 modifier = Modifier
@@ -147,7 +137,10 @@ fun ManualControlsLab(modifier: Modifier = Modifier) {
                     FocusControls(controls, r, readout, viewModel::set)
                     WhiteBalanceControls(controls, r, viewModel::set)
                 }
-                TextButton(onClick = { viewModel.set(ManualControls()) }) { Text("All auto") }
+                Row {
+                    TextButton(onClick = { viewModel.set(ManualControls()) }) { Text("All auto") }
+                    TextButton(onClick = onClose) { Text("Close") }
+                }
             }
         }
     }

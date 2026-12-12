@@ -1,0 +1,199 @@
+/*
+ * Copyright (C) 2026 Roger MacRae
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.google.jetpackcamera.feature.preview.tools
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+// FilmMaster: one top-bar button opens this panel over the viewfinder. It holds what used to be
+// separate top-bar icons (Burst, Timer, Grid), Pro mode's dials, and the debug Lab.
+
+private object ToolsTokens {
+    val ButtonSize: Dp = 40.dp
+    val IconSize: Dp = 24.dp
+    val PanelTopPadding: Dp = 60.dp
+    val PanelMaxHeight: Dp = 560.dp
+    val PanelShape = RoundedCornerShape(20.dp)
+    val PanelBackground = Color.Black.copy(alpha = 0.82f)
+    val OnBackground = Color.White.copy(alpha = 0.25f)
+    val Active = Color(0xFFFFD600)
+    val LabelWidth: Dp = 84.dp
+}
+
+/** The top-bar button. A yellow dot shows when something is on (Burst, Timer or manual Pro). */
+@Composable
+internal fun CameraToolsButton(
+    open: Boolean,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier
+            .size(ToolsTokens.ButtonSize)
+            .clip(CircleShape)
+            .then(
+                if (open) Modifier.background(ToolsTokens.OnBackground, CircleShape) else Modifier
+            )
+            .semantics { contentDescription = "Camera tools" }
+    ) {
+        Box {
+            Canvas(Modifier.size(ToolsTokens.IconSize)) {
+                // Three slider lines with knobs.
+                val stroke = 2.dp.toPx()
+                val knob = 3.5.dp.toPx()
+                listOf(0.25f to 0.65f, 0.5f to 0.3f, 0.75f to 0.55f).forEach { (y, x) ->
+                    val cy = size.height * y
+                    drawLine(
+                        Color.White,
+                        Offset(0f, cy),
+                        Offset(size.width, cy),
+                        stroke,
+                        StrokeCap.Round
+                    )
+                    drawCircle(Color.White, knob, Offset(size.width * x, cy))
+                }
+            }
+            if (active) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .size(7.dp)
+                        .background(ToolsTokens.Active, CircleShape)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The camera tools panel: Burst, Timer and Grid for every mode, then [proContent] in Pro mode,
+ * and [onOpenLab] in debug builds.
+ */
+@Composable
+internal fun CameraToolsPanel(
+    burstOn: Boolean,
+    onBurstChange: (Boolean) -> Unit,
+    timerSeconds: Int,
+    onTimerChange: (Int) -> Unit,
+    gridOn: Boolean,
+    onGridChange: (Boolean) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    onOpenLab: (() -> Unit)? = null,
+    proContent: (@Composable () -> Unit)? = null
+) {
+    Column(
+        modifier
+            .padding(top = ToolsTokens.PanelTopPadding, start = 12.dp, end = 12.dp)
+            .fillMaxWidth()
+            .heightIn(max = ToolsTokens.PanelMaxHeight)
+            .clip(ToolsTokens.PanelShape)
+            .background(ToolsTokens.PanelBackground)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Camera Tools",
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onClose) { Text("Done") }
+        }
+        OptionRow("Burst") {
+            ToolChip("Off", !burstOn) { onBurstChange(false) }
+            ToolChip("On", burstOn) { onBurstChange(true) }
+        }
+        OptionRow("Timer") {
+            listOf(0 to "Off", 3 to "3 s", 10 to "10 s").forEach { (seconds, label) ->
+                ToolChip(label, timerSeconds == seconds) { onTimerChange(seconds) }
+            }
+        }
+        OptionRow("Grid") {
+            ToolChip("Off", !gridOn) { onGridChange(false) }
+            ToolChip("On", gridOn) { onGridChange(true) }
+        }
+        if (proContent != null) {
+            Text("Pro", color = Color.White, fontWeight = FontWeight.SemiBold)
+            proContent()
+        }
+        if (onOpenLab != null) {
+            TextButton(onClick = onOpenLab) { Text("Lab: Manual Controls (debug)") }
+        }
+    }
+}
+
+@Composable
+private fun OptionRow(label: String, chips: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color.White, modifier = Modifier.width(ToolsTokens.LabelWidth))
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) { chips() }
+    }
+}
+
+@Composable
+private fun ToolChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        colors = FilterChipDefaults.filterChipColors(
+            labelColor = Color.White,
+            selectedLabelColor = Color.Black,
+            selectedContainerColor = Color.White
+        )
+    )
+}
