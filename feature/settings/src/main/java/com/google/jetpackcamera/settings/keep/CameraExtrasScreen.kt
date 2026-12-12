@@ -89,6 +89,22 @@ fun CameraExtrasScreen(onNavigateBack: () -> Unit) {
                 settingValue = current.haptics,
                 enabled = true
             )
+            SwitchSettingUI(
+                title = stringResource(R.string.extras_hevc_title),
+                description = stringResource(R.string.extras_hevc_description),
+                leadingIcon = null,
+                onSwitchChanged = { on -> viewModel.update { it.copy(hevc = on) } },
+                settingValue = current.hevc,
+                enabled = true
+            )
+            SwitchSettingUI(
+                title = stringResource(R.string.extras_bitrate_title),
+                description = stringResource(R.string.extras_bitrate_description),
+                leadingIcon = null,
+                onSwitchChanged = { on -> viewModel.update { it.copy(highBitrate = on) } },
+                settingValue = current.highBitrate,
+                enabled = true
+            )
         }
     }
 }

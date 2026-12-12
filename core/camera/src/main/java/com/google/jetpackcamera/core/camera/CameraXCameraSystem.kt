@@ -17,6 +17,7 @@
 
 package com.google.jetpackcamera.core.camera
 
+import com.google.jetpackcamera.model.TARGET_FPS_24
 import android.app.Application
 import android.content.ContentResolver
 import android.content.ContentValues
@@ -1521,7 +1522,9 @@ class CameraXCameraSystem(
             return ProcessCameraProvider.awaitInstance(context)
         }
 
-        private val FIXED_FRAME_RATES = setOf(TARGET_FPS_15, TARGET_FPS_30, TARGET_FPS_60)
+        // FilmMaster: 24 fps added.
+        private val FIXED_FRAME_RATES =
+            setOf(TARGET_FPS_15, TARGET_FPS_24, TARGET_FPS_30, TARGET_FPS_60)
     }
 }
 

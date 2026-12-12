@@ -17,6 +17,9 @@ package com.google.jetpackcamera.model
 
 const val TARGET_FPS_AUTO = 0
 const val TARGET_FPS_15 = 15
+
+// FilmMaster: cinema frame rate.
+const val TARGET_FPS_24 = 24
 const val TARGET_FPS_30 = 30
 const val TARGET_FPS_60 = 60
 

@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.data.camera
 
+import com.google.jetpackcamera.core.camera.FilmMasterVideo
 import android.util.Log
 import androidx.camera.core.SurfaceRequest
 import com.google.jetpackcamera.core.camera.CameraState
@@ -104,6 +105,19 @@ class CameraXCameraSystemRepository(
             val initialSettings = (keepStore?.let { defaultSettings.applyKept(it) } ?: defaultSettings)
                 .applyExternalCaptureMode(launchConfig.externalCaptureMode)
                 .copy(debugSettings = launchConfig.debugSettings)
+            // FilmMaster: video codec and bitrate from Camera Extras, kept current.
+            settingsToKeep?.let { store ->
+                store.extras.first().let {
+                    FilmMasterVideo.hevc = it.hevc
+                    FilmMasterVideo.highBitrate = it.highBitrate
+                }
+                scope.launch {
+                    store.extras.collect {
+                        FilmMasterVideo.hevc = it.hevc
+                        FilmMasterVideo.highBitrate = it.highBitrate
+                    }
+                }
+            }
             cameraSystem.initialize(
                 initialSettings,
                 launchConfig.externalCaptureMode

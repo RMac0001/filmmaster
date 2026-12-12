@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.settings.ui
 
+import com.google.jetpackcamera.model.TARGET_FPS_24
 import android.content.res.Configuration
 import android.icu.text.MessageFormat
 import androidx.compose.foundation.clickable
@@ -484,6 +485,7 @@ fun MaxVideoDurationSetting(
 
 private fun getTargetFpsTestTag(fpsOption: Int): String = when (fpsOption) {
     TARGET_FPS_15 -> BTN_DIALOG_FPS_OPTION_15_TAG
+    TARGET_FPS_24 -> "btn_dialog_fps_option_24"
     TARGET_FPS_30 -> BTN_DIALOG_FPS_OPTION_30_TAG
     TARGET_FPS_60 -> BTN_DIALOG_FPS_OPTION_60_TAG
     TARGET_FPS_AUTO -> BTN_DIALOG_FPS_OPTION_AUTO_TAG
@@ -504,6 +506,7 @@ fun TargetFpsSetting(
         description = if (fpsUiState is FpsUiState.Enabled) {
             when (fpsUiState.currentSelection) {
                 TARGET_FPS_15 -> stringResource(id = R.string.fps_description, TARGET_FPS_15)
+                TARGET_FPS_24 -> stringResource(id = R.string.fps_description, TARGET_FPS_24)
                 TARGET_FPS_30 -> stringResource(id = R.string.fps_description, TARGET_FPS_30)
                 TARGET_FPS_60 -> stringResource(id = R.string.fps_description, TARGET_FPS_60)
                 TARGET_FPS_AUTO -> stringResource(id = R.string.fps_description_auto)
@@ -528,7 +531,7 @@ fun TargetFpsSetting(
                         onClick = { setTargetFps(TARGET_FPS_AUTO) },
                         selectableState = fpsUiState.fpsAutoState
                     )
-                    listOf(TARGET_FPS_15, TARGET_FPS_30, TARGET_FPS_60).forEach { fpsOption ->
+                    listOf(TARGET_FPS_15, TARGET_FPS_24, TARGET_FPS_30, TARGET_FPS_60).forEach { fpsOption ->
                         SingleChoiceSelector(
                             modifier = Modifier.testTag(getTargetFpsTestTag(fpsOption)),
                             text = "%d".format(fpsOption),
@@ -536,6 +539,7 @@ fun TargetFpsSetting(
                             onClick = { setTargetFps(fpsOption) },
                             selectableState = when (fpsOption) {
                                 TARGET_FPS_15 -> fpsUiState.fpsFifteenState
+                                TARGET_FPS_24 -> fpsUiState.fpsTwentyFourState
                                 TARGET_FPS_30 -> fpsUiState.fpsThirtyState
                                 else -> fpsUiState.fpsSixtyState
                             }
