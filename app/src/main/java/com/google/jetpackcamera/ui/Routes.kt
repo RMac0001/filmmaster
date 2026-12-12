@@ -25,4 +25,5 @@ object Routes {
     // FilmMaster: Phase 0b high-resolution Lab, debug builds only.
     const val HIRES_LAB_ROUTE = "hiResLab"
     const val SETTINGS_TO_KEEP_ROUTE = "settingsToKeep"
+    const val CAMERA_EXTRAS_ROUTE = "cameraExtras"
 }

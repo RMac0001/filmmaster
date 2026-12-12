@@ -103,6 +103,7 @@ private val LOADING_INDICATOR_SIZE = 50.dp
  * @param onOpenCameraCapabilities Opens the capability check screen; the row is hidden when null.
  * @param onOpenHiResLab Opens the debug-only high-resolution Lab; the row is hidden when null.
  * @param onOpenSettingsToKeep Opens the Settings to keep page; the row is hidden when null.
+ * @param onOpenCameraExtras Opens FilmMaster's Camera Extras page; the row is hidden when null.
  */
 @OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -127,7 +128,8 @@ fun SettingsScreen(
     // FilmMaster: Phase 0b high-resolution Lab, debug builds only.
     onOpenHiResLab: (() -> Unit)? = null,
     // FilmMaster: Settings to keep.
-    onOpenSettingsToKeep: (() -> Unit)? = null
+    onOpenSettingsToKeep: (() -> Unit)? = null,
+    onOpenCameraExtras: (() -> Unit)? = null
 ) {
     val permissionStates = rememberMultiplePermissionsState(
         permissions =
@@ -182,6 +184,17 @@ fun SettingsScreen(
                         modifier = Modifier.clickable(onClick = onOpenSettingsToKeep),
                         title = stringResource(R.string.keep_title),
                         description = stringResource(R.string.keep_row_description),
+                        leadingIcon = null,
+                        enabled = true,
+                        trailingContent = null
+                    )
+                }
+                // FilmMaster: Camera Extras.
+                if (onOpenCameraExtras != null) {
+                    SettingUI(
+                        modifier = Modifier.clickable(onClick = onOpenCameraExtras),
+                        title = stringResource(R.string.extras_title),
+                        description = stringResource(R.string.extras_row_description),
                         leadingIcon = null,
                         enabled = true,
                         trailingContent = null
