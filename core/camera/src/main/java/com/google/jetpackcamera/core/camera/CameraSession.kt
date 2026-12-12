@@ -914,6 +914,8 @@ fun CameraSessionContext.createVideoUseCase(
             getAspectRatioForUseCase(sensorLandscapeRatio, aspectRatio)
         )
         .setExecutor(backgroundDispatcher.asExecutor())
+        // FilmMaster: codec and bitrate from Camera Extras.
+        .let { FilmMasterVideo.applyTo(it, dynamicRange, videoQuality) }
         .apply {
             videoQuality.toQuality()?.let { quality ->
                 // Allow falling back to a lower or higher supported quality rather than crashing

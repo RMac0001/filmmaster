@@ -88,7 +88,9 @@ fun CameraAppSettings.withModeValues(values: ModeValues): CameraAppSettings = co
 /** Switches on the Camera Extras page. */
 data class CameraExtras(
     val shutterSound: Boolean = true,
-    val haptics: Boolean = true
+    val haptics: Boolean = true,
+    val hevc: Boolean = false,
+    val highBitrate: Boolean = false
 )
 
 /**
@@ -132,7 +134,9 @@ class SettingsToKeepStore @Inject constructor(
         val defaults = CameraExtras()
         CameraExtras(
             shutterSound = prefs[SHUTTER_SOUND] ?: defaults.shutterSound,
-            haptics = prefs[HAPTICS] ?: defaults.haptics
+            haptics = prefs[HAPTICS] ?: defaults.haptics,
+            hevc = prefs[HEVC] ?: defaults.hevc,
+            highBitrate = prefs[HIGH_BITRATE] ?: defaults.highBitrate
         )
     }
 
@@ -140,6 +144,8 @@ class SettingsToKeepStore @Inject constructor(
         dataStore.edit { prefs ->
             prefs[SHUTTER_SOUND] = extras.shutterSound
             prefs[HAPTICS] = extras.haptics
+            prefs[HEVC] = extras.hevc
+            prefs[HIGH_BITRATE] = extras.highBitrate
         }
     }
 
@@ -158,6 +164,8 @@ class SettingsToKeepStore @Inject constructor(
         val SHOW_GRID = booleanPreferencesKey("show_grid")
         val SHUTTER_SOUND = booleanPreferencesKey("shutter_sound")
         val HAPTICS = booleanPreferencesKey("haptics")
+        val HEVC = booleanPreferencesKey("hevc")
+        val HIGH_BITRATE = booleanPreferencesKey("high_bitrate")
     }
 }
 

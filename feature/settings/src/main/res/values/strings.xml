@@ -309,6 +309,10 @@
     <string name="extras_shutter_sound_description">Click when a photo is taken, tones when video starts and stops, and ticks during the timer</string>
     <string name="extras_haptics_title">Haptics</string>
     <string name="extras_haptics_description">A short vibration when a photo is taken or video starts and stops</string>
+    <string name="extras_hevc_title">HEVC Video</string>
+    <string name="extras_hevc_description">Smaller video files (H.265). Off records H.264, which plays everywhere. HDR video is always HEVC.</string>
+    <string name="extras_bitrate_title">High Bitrate Video</string>
+    <string name="extras_bitrate_description">More detail and bigger files: about 40 Mbps at 1080p and 100 Mbps at 4K</string>
     <string name="keep_title">Settings to keep</string>
     <string name="keep_row_description">Choose what the camera remembers when you close it</string>
     <string name="keep_intro">Choices turned off go back to their defaults the next time you open the camera.</string>

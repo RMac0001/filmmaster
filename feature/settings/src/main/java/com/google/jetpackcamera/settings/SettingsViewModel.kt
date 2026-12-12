@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.settings
 
+import com.google.jetpackcamera.model.TARGET_FPS_24
 import android.Manifest
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -65,7 +66,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val TAG = "SettingsViewModel"
-private val fpsOptions = setOf(TARGET_FPS_15, TARGET_FPS_30, TARGET_FPS_60)
+private val fpsOptions = setOf(TARGET_FPS_15, TARGET_FPS_24, TARGET_FPS_30, TARGET_FPS_60)
 
 /**
  * [ViewModel] for [SettingsScreen].
@@ -308,7 +309,9 @@ class SettingsViewModel @Inject constructor(
                 fpsAutoState = fpsAutoState.restrictedBy(config, TARGET_FPS_AUTO, rationale),
                 fpsFifteenState = fpsFifteenState.restrictedBy(config, TARGET_FPS_15, rationale),
                 fpsThirtyState = fpsThirtyState.restrictedBy(config, TARGET_FPS_30, rationale),
-                fpsSixtyState = fpsSixtyState.restrictedBy(config, TARGET_FPS_60, rationale)
+                fpsSixtyState = fpsSixtyState.restrictedBy(config, TARGET_FPS_60, rationale),
+                fpsTwentyFourState =
+                    fpsTwentyFourState.restrictedBy(config, TARGET_FPS_24, rationale)
             )
         }
     }
@@ -830,7 +833,8 @@ class SettingsViewModel @Inject constructor(
             fpsAutoState = SingleSelectableState.Selectable,
             fpsFifteenState = optionConstraintRationale[TARGET_FPS_15]!!,
             fpsThirtyState = optionConstraintRationale[TARGET_FPS_30]!!,
-            fpsSixtyState = optionConstraintRationale[TARGET_FPS_60]!!
+            fpsSixtyState = optionConstraintRationale[TARGET_FPS_60]!!,
+            fpsTwentyFourState = optionConstraintRationale[TARGET_FPS_24]!!
         )
     }
 

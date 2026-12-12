@@ -183,6 +183,8 @@ sealed interface FpsUiState {
         val fpsFifteenState: SingleSelectableState,
         val fpsThirtyState: SingleSelectableState,
         val fpsSixtyState: SingleSelectableState,
+        // FilmMaster: 24 fps.
+        val fpsTwentyFourState: SingleSelectableState = SingleSelectableState.Selectable,
         // Contains text like "Selected FPS only supported by rear lens"
         val additionalContext: String = ""
     ) : FpsUiState
