@@ -129,7 +129,8 @@ suspend fun CameraSessionContext.processFocusMeteringEvents(
 
                     updateFocusState(completionStatus)
 
-                    if (completionStatus == FocusState.Status.SUCCESS) {
+                    // FilmMaster: a locked focus stays until the next tap.
+                    if (completionStatus == FocusState.Status.SUCCESS && !event.lock) {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
                             captureResults != null
                         ) {

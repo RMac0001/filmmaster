@@ -949,6 +949,10 @@ fun PreviewDisplay(
                 )
 
                 val coordinateTransformer = remember { MutableCoordinateTransformer() }
+                // FilmMaster: exposure slider and AE/AF lock beside the focus point.
+                val exposureOverlay = remember { ExposureOverlayState() }
+                val exposureAdjust = LocalExposureAdjust.current
+                val currentExposureAdjust by rememberUpdatedState(exposureAdjust)
                 val viewfinderDescription =
                     stringResource(R.string.camera_viewfinder_content_description)
                 CameraXViewfinder(
@@ -970,11 +974,26 @@ fun PreviewDisplay(
                                             "onTapToFocus: " +
                                                 "input{$it} -> surface{$surfaceCoords}"
                                         )
+                                        currentExposureAdjust?.onReset()
+                                        exposureOverlay.touch(it)
                                         onTapToFocus(surfaceCoords.x, surfaceCoords.y)
+                                    }
+                                },
+                                // FilmMaster: long press locks focus and exposure.
+                                onLongPress = {
+                                    with(coordinateTransformer) {
+                                        val surfaceCoords = it.transform()
+                                        exposureOverlay.touch(it)
+                                        currentExposureAdjust?.onLock(
+                                            surfaceCoords.x,
+                                            surfaceCoords.y
+                                        )
                                     }
                                 }
                             )
-                        },
+                        }
+                        // FilmMaster: swipe up or down to switch cameras.
+                        .pointerInput(onFlipCamera) { detectCameraSwipe(onFlipCamera) },
                     surfaceRequest = surfaceRequest,
                     implementationMode = implementationMode,
                     coordinateTransformer = coordinateTransformer
@@ -985,6 +1004,7 @@ fun PreviewDisplay(
                     LevelIndicator(Modifier.align(Alignment.Center))
                 }
                 CaptureCountdown(Modifier.align(Alignment.Center))
+                ExposureOverlay(exposureOverlay, Modifier.fillMaxSize())
                 FocusMeteringIndicator(
                     focusMeteringUiState = focusMeteringUiState,
                     coordinateTransformer = coordinateTransformer

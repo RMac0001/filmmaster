@@ -15,6 +15,11 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.settings.ConstraintsRepository
+import com.google.jetpackcamera.ui.components.capture.exposureSliderRange
+import com.google.jetpackcamera.model.ManualExposure
+import com.google.jetpackcamera.model.ManualControlRanges
+import com.google.jetpackcamera.model.ManualControls
 import com.google.jetpackcamera.ui.components.capture.ShutterFeedbackPrefs
 import android.net.Uri
 import android.util.Log
@@ -105,8 +110,54 @@ class PreviewViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
     private val locationProvider: Optional<LocationProvider>,
     // FilmMaster: remembers whether the rule-of-thirds grid is on.
-    private val settingsToKeep: SettingsToKeepStore? = null
+    private val settingsToKeep: SettingsToKeepStore? = null,
+    // FilmMaster: lens limits for the exposure slider.
+    private val constraintsRepository: ConstraintsRepository? = null
 ) : ViewModel() {
+    // FilmMaster: exposure slider and AE/AF lock (tap, drag the sun, long press to lock).
+    private val manualControls: StateFlow<ManualControls> = cameraSystemRepository.currentSettings
+        .map { it?.manualControls ?: ManualControls() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ManualControls())
+
+    private val manualRanges: StateFlow<ManualControlRanges?> =
+        (constraintsRepository?.systemConstraints ?: kotlinx.coroutines.flow.flowOf(null))
+            .combine(cameraSystemRepository.currentSettings) { constraints, settings ->
+                settings?.let { constraints?.perLensConstraints?.get(it.cameraLensFacing) }
+                    ?.manualControlRanges
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Steps, slider range and lock; null while exposure is manual (set in the Lab). */
+    val exposureAdjust: StateFlow<Triple<Int, IntRange, Boolean>?> =
+        manualControls.combine(manualRanges) { controls, ranges ->
+            val auto = controls.exposure as? ManualExposure.Auto ?: return@combine null
+            val range = ranges?.let {
+                exposureSliderRange(it.compensationRange, it.compensationStep)
+            } ?: 0..0
+            Triple(auto.compensationSteps, range, auto.locked)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private fun setExposure(exposure: ManualExposure.Auto) {
+        val current = manualControls.value
+        if (current.exposure !is ManualExposure.Auto || current.exposure == exposure) return
+        viewModelScope.launch {
+            cameraSystemRepository.getCameraSystem()
+                .setManualControls(current.copy(exposure = exposure))
+        }
+    }
+
+    fun setExposureSteps(steps: Int) {
+        val locked = (manualControls.value.exposure as? ManualExposure.Auto)?.locked ?: false
+        setExposure(ManualExposure.Auto(steps, locked))
+    }
+
+    fun resetExposure() = setExposure(ManualExposure.Auto())
+
+    fun lockFocusAndExposure(x: Float, y: Float) {
+        val steps = (manualControls.value.exposure as? ManualExposure.Auto)?.compensationSteps ?: 0
+        viewModelScope.launch { cameraSystemRepository.getCameraSystem().lockFocus(x, y) }
+        setExposure(ManualExposure.Auto(steps, locked = true))
+    }
+
     // FilmMaster: rule-of-thirds grid, switched from the top bar.
     val showThirdsGrid: StateFlow<Boolean> =
         (settingsToKeep?.showGrid ?: kotlinx.coroutines.flow.flowOf(false))
