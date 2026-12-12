@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.model.ManualWhiteBalance
+import com.google.jetpackcamera.model.ProPreset
 import com.google.jetpackcamera.model.CaptureMode
 import com.google.jetpackcamera.model.DynamicRange
 import com.google.jetpackcamera.model.CaptureSubModeId
@@ -248,6 +250,50 @@ class PreviewViewModel @Inject constructor(
     val cameraExtras: StateFlow<CameraExtras> =
         (settingsToKeep?.extras ?: kotlinx.coroutines.flow.flowOf(CameraExtras()))
             .stateIn(viewModelScope, SharingStarted.Eagerly, CameraExtras())
+
+    // FilmMaster: Pro presets and the choice of dials (Phase 2 group 4).
+    val proPresets: StateFlow<List<ProPreset>> =
+        (settingsToKeep?.presets ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** The dials shown in the Pro section, in order, as dial keys; null for the default. */
+    val proDials: StateFlow<List<String>?> =
+        (settingsToKeep?.proDials ?: kotlinx.coroutines.flow.flowOf(null))
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Saves the current Pro settings under [name], replacing a preset with the same name. */
+    fun savePreset(name: String) {
+        val store = settingsToKeep ?: return
+        val clean = name.replace(Regex("[\\t\\n\\r]"), " ").trim()
+        if (clean.isEmpty()) return
+        val controls = manualControls.value.let { c ->
+            c.copy(
+                exposure = (c.exposure as? ManualExposure.Auto)?.copy(locked = false) ?: c.exposure,
+                whiteBalance = (c.whiteBalance as? ManualWhiteBalance.Auto)
+                    ?.copy(locked = false) ?: c.whiteBalance
+            )
+        }
+        val list = proPresets.value.filterNot { it.name == clean } + ProPreset(clean, controls)
+        viewModelScope.launch { store.setPresets(list) }
+    }
+
+    /** Loads [preset]. The Flat profile applies only to standard video. */
+    fun loadPreset(preset: ProPreset) {
+        val flatAllowed = proVideoMode.value && !hdrVideo.value
+        setManualControls(
+            preset.controls.copy(flatProfile = preset.controls.flatProfile && flatAllowed)
+        )
+    }
+
+    fun deletePreset(preset: ProPreset) {
+        val store = settingsToKeep ?: return
+        viewModelScope.launch { store.setPresets(proPresets.value.filterNot { it == preset }) }
+    }
+
+    fun setProDials(keys: List<String>) {
+        val store = settingsToKeep ?: return
+        viewModelScope.launch { store.setProDials(keys) }
+    }
 
     fun toggleThirdsGrid() {
         val store = settingsToKeep ?: return

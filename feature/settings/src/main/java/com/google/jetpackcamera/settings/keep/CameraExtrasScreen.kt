@@ -129,6 +129,22 @@ fun CameraExtrasScreen(onNavigateBack: () -> Unit) {
                 settingValue = current.highBitrate,
                 enabled = true
             )
+            SwitchSettingUI(
+                title = stringResource(R.string.extras_voice_cleanup_title),
+                description = stringResource(R.string.extras_voice_cleanup_description),
+                leadingIcon = null,
+                onSwitchChanged = { on -> viewModel.update { it.copy(voiceCleanup = on) } },
+                settingValue = current.voiceCleanup,
+                enabled = true
+            )
+            SwitchSettingUI(
+                title = stringResource(R.string.extras_wind_filter_title),
+                description = stringResource(R.string.extras_wind_filter_description),
+                leadingIcon = null,
+                onSwitchChanged = { on -> viewModel.update { it.copy(windFilter = on) } },
+                settingValue = current.windFilter,
+                enabled = true
+            )
         }
     }
 }

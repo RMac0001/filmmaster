@@ -182,6 +182,8 @@ fun PreviewScreen(
     val proMode by viewModel.proMode.collectAsState()
     val proVideoMode by viewModel.proVideoMode.collectAsState()
     val hdrVideo by viewModel.hdrVideo.collectAsState()
+    val proPresets by viewModel.proPresets.collectAsState()
+    val proDials by viewModel.proDials.collectAsState()
     var toolsOpen by rememberSaveable { mutableStateOf(false) }
     var labOpen by rememberSaveable { mutableStateOf(false) }
     var proPeaking by rememberSaveable { mutableStateOf(true) }
@@ -333,7 +335,13 @@ fun PreviewScreen(
                                 onHistogramChange = { proHistogram = it },
                                 onCaptureChange = viewModel::setProCapture,
                                 video = proVideoMode,
-                                hdrVideo = hdrVideo
+                                hdrVideo = hdrVideo,
+                                presets = proPresets,
+                                onSavePreset = viewModel::savePreset,
+                                onLoadPreset = viewModel::loadPreset,
+                                onDeletePreset = viewModel::deletePreset,
+                                dialKeys = proDials,
+                                onDialKeysChange = viewModel::setProDials
                             )
                         }
                     } else {

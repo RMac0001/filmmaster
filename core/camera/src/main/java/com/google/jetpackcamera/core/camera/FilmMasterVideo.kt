@@ -34,6 +34,14 @@ object FilmMasterVideo {
     @Volatile
     var timestamp: Boolean = false
 
+    /** Android's noise suppression on the mic (see MicRouter). */
+    @Volatile
+    var voiceCleanup: Boolean = false
+
+    /** Cut low wind rumble from the sound ([WindFilter]). */
+    @Volatile
+    var windFilter: Boolean = false
+
     private const val MBPS = 1_000_000
 
     internal fun applyTo(
@@ -41,6 +49,7 @@ object FilmMasterVideo {
         dynamicRange: DynamicRange,
         quality: VideoQuality
     ): Recorder.Builder = builder.apply {
+        if (windFilter) setAudioProcessors(listOf(WindFilter()))
         // HDR video is always HEVC; the choice only matters for standard video.
         if (hevc && dynamicRange == DynamicRange.SDR) setVideoMimeType("video/hevc")
         if (highBitrate) {

@@ -100,3 +100,6 @@ data class CaptureReadout(
 
 /** Kelvin range offered for [ManualWhiteBalance.Kelvin]. */
 val KELVIN_RANGE = 2000..10000
+
+/** FilmMaster: a named set of Pro settings the user saved, to load again later. */
+data class ProPreset(val name: String, val controls: ManualControls)
