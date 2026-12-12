@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.ui.components.capture.ShutterFeedbackPrefs
 import android.net.Uri
 import android.util.Log
 import androidx.camera.core.SurfaceRequest
@@ -110,6 +111,13 @@ class PreviewViewModel @Inject constructor(
     val showThirdsGrid: StateFlow<Boolean> =
         (settingsToKeep?.showGrid ?: kotlinx.coroutines.flow.flowOf(false))
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    // FilmMaster: shutter sound and haptics from Settings > Camera Extras.
+    val cameraExtras: StateFlow<ShutterFeedbackPrefs> =
+        (
+            settingsToKeep?.extras?.map { ShutterFeedbackPrefs(it.shutterSound, it.haptics) }
+                ?: kotlinx.coroutines.flow.flowOf(ShutterFeedbackPrefs())
+            ).stateIn(viewModelScope, SharingStarted.Eagerly, ShutterFeedbackPrefs())
 
     fun toggleThirdsGrid() {
         val store = settingsToKeep ?: return

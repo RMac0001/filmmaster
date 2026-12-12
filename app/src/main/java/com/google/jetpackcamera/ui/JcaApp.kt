@@ -55,11 +55,13 @@ import com.google.jetpackcamera.settings.DefaultCameraSettings
 import com.google.jetpackcamera.settings.SettingsScreen
 import com.google.jetpackcamera.settings.capability.CameraCapabilitiesScreen
 import com.google.jetpackcamera.settings.capability.HiResLabScreen
+import com.google.jetpackcamera.settings.keep.CameraExtrasScreen
 import com.google.jetpackcamera.settings.keep.SettingsToKeepScreen
 import com.google.jetpackcamera.settings.VersionInfoHolder
 import com.google.jetpackcamera.ui.Routes.POST_CAPTURE_ROUTE
 import com.google.jetpackcamera.ui.Routes.CAMERA_CAPABILITIES_ROUTE
 import com.google.jetpackcamera.ui.Routes.HIRES_LAB_ROUTE
+import com.google.jetpackcamera.ui.Routes.CAMERA_EXTRAS_ROUTE
 import com.google.jetpackcamera.ui.Routes.SETTINGS_TO_KEEP_ROUTE
 import com.google.jetpackcamera.ui.Routes.SETTINGS_ROUTE
 
@@ -201,6 +203,7 @@ private fun JetpackCameraNavHost(
                 },
                 // FilmMaster: Settings to keep.
                 onOpenSettingsToKeep = { navController.navigate(SETTINGS_TO_KEEP_ROUTE) },
+                onOpenCameraExtras = { navController.navigate(CAMERA_EXTRAS_ROUTE) },
                 cameraSettingsSlot = {
                     DefaultCameraSettings(
                         customEffectSlot = {
@@ -217,6 +220,9 @@ private fun JetpackCameraNavHost(
         }
 
         // FilmMaster: Settings to keep.
+        composable(CAMERA_EXTRAS_ROUTE) {
+            CameraExtrasScreen(onNavigateBack = { navController.popBackStack() })
+        }
         composable(SETTINGS_TO_KEEP_ROUTE) {
             SettingsToKeepScreen(onNavigateBack = { navController.popBackStack() })
         }

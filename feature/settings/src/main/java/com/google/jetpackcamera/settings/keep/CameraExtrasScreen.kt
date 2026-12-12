@@ -1,0 +1,94 @@
+/*
+ * Copyright (C) 2026 Roger MacRae
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.google.jetpackcamera.settings.keep
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.google.jetpackcamera.settings.R
+import com.google.jetpackcamera.settings.ui.SettingsPageHeader
+import com.google.jetpackcamera.settings.ui.SwitchSettingUI
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+@HiltViewModel
+internal class CameraExtrasViewModel @Inject constructor(
+    private val store: SettingsToKeepStore
+) : ViewModel() {
+    val extras: StateFlow<CameraExtras?> = store.extras
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+
+    fun update(change: (CameraExtras) -> CameraExtras) {
+        val current = extras.value ?: return
+        viewModelScope.launch { store.setExtras(change(current)) }
+    }
+}
+
+/** FilmMaster: Settings > Camera Extras, FilmMaster's own camera switches. */
+@Composable
+fun CameraExtrasScreen(onNavigateBack: () -> Unit) {
+    val viewModel: CameraExtrasViewModel = hiltViewModel()
+    val extras by viewModel.extras.collectAsState()
+
+    Scaffold(
+        topBar = {
+            SettingsPageHeader(
+                title = stringResource(R.string.extras_title),
+                navBack = onNavigateBack
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .padding(innerPadding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+        ) {
+            val current = extras ?: return@Column
+            SwitchSettingUI(
+                title = stringResource(R.string.extras_shutter_sound_title),
+                description = stringResource(R.string.extras_shutter_sound_description),
+                leadingIcon = null,
+                onSwitchChanged = { on -> viewModel.update { it.copy(shutterSound = on) } },
+                settingValue = current.shutterSound,
+                enabled = true
+            )
+            SwitchSettingUI(
+                title = stringResource(R.string.extras_haptics_title),
+                description = stringResource(R.string.extras_haptics_description),
+                leadingIcon = null,
+                onSwitchChanged = { on -> viewModel.update { it.copy(haptics = on) } },
+                settingValue = current.haptics,
+                enabled = true
+            )
+        }
+    }
+}

@@ -85,6 +85,12 @@ fun CameraAppSettings.withModeValues(values: ModeValues): CameraAppSettings = co
     dynamicRange = values.dynamicRange
 )
 
+/** Switches on the Camera Extras page. */
+data class CameraExtras(
+    val shutterSound: Boolean = true,
+    val haptics: Boolean = true
+)
+
 /**
  * FilmMaster's "Settings to keep" store, kept apart from JCA's settings file so JCA's format is
  * untouched. Holds the toggles from the Settings to keep page and the last camera-screen state.
@@ -121,6 +127,22 @@ class SettingsToKeepStore @Inject constructor(
         dataStore.edit { it[SHOW_GRID] = show }
     }
 
+    /** FilmMaster's Camera Extras page: shutter feedback and the other Phase 1 switches. */
+    val extras: Flow<CameraExtras> = dataStore.data.map { prefs ->
+        val defaults = CameraExtras()
+        CameraExtras(
+            shutterSound = prefs[SHUTTER_SOUND] ?: defaults.shutterSound,
+            haptics = prefs[HAPTICS] ?: defaults.haptics
+        )
+    }
+
+    suspend fun setExtras(extras: CameraExtras) {
+        dataStore.edit { prefs ->
+            prefs[SHUTTER_SOUND] = extras.shutterSound
+            prefs[HAPTICS] = extras.haptics
+        }
+    }
+
     suspend fun readState(): KeptState = decodeState(dataStore.data.first()[STATE].orEmpty())
 
     suspend fun writeState(state: KeptState) {
@@ -134,6 +156,8 @@ class SettingsToKeepStore @Inject constructor(
         val KEEP_PER_MODE = booleanPreferencesKey("keep_per_mode")
         val STATE = stringPreferencesKey("state")
         val SHOW_GRID = booleanPreferencesKey("show_grid")
+        val SHUTTER_SOUND = booleanPreferencesKey("shutter_sound")
+        val HAPTICS = booleanPreferencesKey("haptics")
     }
 }
 

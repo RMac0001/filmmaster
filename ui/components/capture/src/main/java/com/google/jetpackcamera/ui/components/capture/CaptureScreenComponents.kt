@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.ui.components.capture
 
+import androidx.compose.runtime.rememberCoroutineScope
 import android.annotation.SuppressLint
 import android.content.ContentResolver
 import android.content.pm.ActivityInfo
@@ -981,7 +982,9 @@ fun PreviewDisplay(
                 // FilmMaster: rule-of-thirds grid.
                 if (LocalShowThirdsGrid.current) {
                     ThirdsGrid(Modifier.fillMaxSize())
+                    LevelIndicator(Modifier.align(Alignment.Center))
                 }
+                CaptureCountdown(Modifier.align(Alignment.Center))
                 FocusMeteringIndicator(
                     focusMeteringUiState = focusMeteringUiState,
                     coordinateTransformer = coordinateTransformer
@@ -1032,6 +1035,10 @@ fun CaptureButton(
     onLockVideoRecording: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
+    // FilmMaster: self-timer, shutter sound and haptics.
+    val timer = LocalCaptureTimer.current
+    val feedback = rememberShutterFeedback()
+    val scope = rememberCoroutineScope()
 
     CaptureButton(
         modifier = modifier.testTag(CAPTURE_BUTTON),
@@ -1040,17 +1047,28 @@ fun CaptureButton(
             if (captureButtonUiState is CaptureButtonUiState.Enabled &&
                 captureButtonUiState.isEnabled
             ) {
-                onCaptureImage(context.contentResolver)
+                timer.start(scope, onTick = feedback::tick) {
+                    feedback.photo()
+                    onCaptureImage(context.contentResolver)
+                }
             }
         },
         onStartRecording = {
             if (captureButtonUiState is CaptureButtonUiState.Enabled &&
                 captureButtonUiState.isEnabled
             ) {
-                onStartVideoRecording()
+                // The timer applies to Video mode's tap; Photo mode's hold records at once.
+                val videoMode = (captureButtonUiState as? CaptureButtonUiState.Enabled.Idle)
+                    ?.captureMode == CaptureMode.VIDEO_ONLY
+                val begin = {
+                    feedback.videoStart()
+                    onStartVideoRecording()
+                }
+                if (videoMode) timer.start(scope, onTick = feedback::tick, action = begin) else begin()
             }
         },
         onStopRecording = {
+            feedback.videoStop()
             onStopVideoRecording()
         },
         captureButtonUiState = captureButtonUiState,

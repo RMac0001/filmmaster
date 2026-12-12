@@ -15,6 +15,12 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import androidx.compose.foundation.layout.Arrangement
+import com.google.jetpackcamera.ui.components.capture.LocalShutterFeedbackPrefs
+import com.google.jetpackcamera.ui.components.capture.LocalCaptureTimer
+import com.google.jetpackcamera.ui.components.capture.CaptureTimerState
+import com.google.jetpackcamera.ui.components.capture.CaptureTimerButton
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
@@ -151,7 +157,14 @@ fun PreviewScreen(
     // FilmMaster: rule-of-thirds grid on the viewfinder, toggled from the top bar.
     val showThirdsGrid by viewModel.showThirdsGrid.collectAsState()
 
-    CompositionLocalProvider(LocalShowThirdsGrid provides showThirdsGrid) {
+    val captureTimer = remember { CaptureTimerState() }
+    val extras by viewModel.cameraExtras.collectAsState()
+
+    CompositionLocalProvider(
+        LocalShowThirdsGrid provides showThirdsGrid,
+        LocalCaptureTimer provides captureTimer,
+        LocalShutterFeedbackPrefs provides extras
+    ) {
     CaptureScaffold(
         captureUiState = readyStateProvider,
         surfaceRequest = surfaceRequest,
@@ -177,12 +190,14 @@ fun PreviewScreen(
             }
         },
         topBarTrailingContent = { slotModifier ->
-            ThirdsGridButton(
-                isOn = showThirdsGrid,
-                onToggle = viewModel::toggleThirdsGrid,
-                // Debug builds keep the Lab's M button at the top-right corner.
-                modifier = slotModifier.padding(end = if (BuildConfig.DEBUG) 56.dp else 0.dp)
-            )
+            // Debug builds keep the Lab's M button at the top-right corner.
+            Row(
+                slotModifier.padding(end = if (BuildConfig.DEBUG) 56.dp else 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CaptureTimerButton(state = captureTimer)
+                ThirdsGridButton(isOn = showThirdsGrid, onToggle = viewModel::toggleThirdsGrid)
+            }
         },
         errorDialog = { error, onDismiss ->
             CaptureScaffoldDefaults.ErrorDialog(
