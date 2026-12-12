@@ -17,6 +17,8 @@
 
 package com.google.jetpackcamera.core.camera.concurrent
 
+import kotlinx.coroutines.withTimeoutOrNull
+import com.google.jetpackcamera.core.camera.VideoCaptureControlEvent
 import android.annotation.SuppressLint
 import android.os.Build
 import android.util.Log
@@ -59,6 +61,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
@@ -69,6 +72,9 @@ import com.google.jetpackcamera.core.camera.VideoRecordingState
 import kotlinx.coroutines.flow.map
 
 private const val TAG = "ConcurrentCameraSession"
+
+// FilmMaster: how long to wait for a recording to pause before swapping cameras.
+private const val PAUSE_TIMEOUT_MS = 1_000L
 
 // Picture-in-picture placement of the secondary camera, in normalized composition coordinates.
 private const val SECONDARY_CAMERA_SCALE = 1 / 3f
@@ -93,6 +99,36 @@ internal suspend fun CameraSessionContext.runConcurrentCameraSession(
     // Rebind when the primary lens changes, e.g. when the user flips the camera, or when the
     // user moves the picture-in-picture inset (FilmMaster).
     DualCameraPlacement.load(context)
+
+    // FilmMaster: one video stream for the whole Dual session, so a recording keeps going when
+    // the cameras are swapped (persistent recording), as in single-camera modes.
+    val videoCapture = if (sessionSettings.captureMode != CaptureMode.IMAGE_ONLY) {
+        val initialFacing = transientSettings.filterNotNull().first().primaryLensFacing
+        val initialInfo = availableConcurrentCameraInfos.flatten()
+            .firstOrNull { it.appLensFacing == initialFacing }
+        initialInfo?.let { info ->
+            withContext(backgroundDispatcher) {
+                createVideoUseCase(
+                    info,
+                    sessionSettings.aspectRatio,
+                    TARGET_FPS_AUTO,
+                    StabilizationMode.OFF,
+                    DynamicRange.SDR,
+                    VideoQuality.UNSPECIFIED,
+                    // Use case mirror modes apply to the whole composited frame, so each
+                    // camera is mirrored through its CompositionSettings below instead.
+                    MirrorMode.OFF,
+                    backgroundDispatcher
+                )
+            }
+        }
+    } else {
+        null
+    }
+    launch { processVideoControlEvents(videoCapture, captureTypeSuffix = "DualCam") }
+    // Set when a recording was paused for a camera swap and should resume after it.
+    var resumeAfterSwap = false
+
     combine(
         transientSettings
             .filterNotNull()
@@ -100,6 +136,20 @@ internal suspend fun CameraSessionContext.runConcurrentCameraSession(
         DualCameraPlacement.offset
     ) { settings, insetOffset -> settings to insetOffset }
         .collectLatest { (initialTransientSettings, insetOffset) ->
+            // FilmMaster: a recording can't take a new video surface while it is active (CameraX
+            // hands it the old, closed one), so pause it across the camera swap and resume once
+            // the cameras are back.
+            if (currentCameraState.value.videoRecordingState is
+                    VideoRecordingState.Active.Recording
+            ) {
+                videoCaptureControlEvents.send(VideoCaptureControlEvent.PauseRecordingEvent)
+                withTimeoutOrNull(PAUSE_TIMEOUT_MS) {
+                    currentCameraState.first {
+                        it.videoRecordingState !is VideoRecordingState.Active.Recording
+                    }
+                }
+                resumeAfterSwap = true
+            }
             cameraProvider.unbindAll()
             val primaryFacing = initialTransientSettings.primaryLensFacing
             val secondaryFacing = primaryFacing.flip()
@@ -129,23 +179,6 @@ internal suspend fun CameraSessionContext.runConcurrentCameraSession(
             try {
                 // Keep blocking camera lookups and use case setup off the calling thread.
                 val useCaseGroup = withContext(backgroundDispatcher) {
-                    val videoCapture = if (sessionSettings.captureMode != CaptureMode.IMAGE_ONLY) {
-                        createVideoUseCase(
-                            primaryCameraInfo,
-                            sessionSettings.aspectRatio,
-                            TARGET_FPS_AUTO,
-                            StabilizationMode.OFF,
-                            DynamicRange.SDR,
-                            VideoQuality.UNSPECIFIED,
-                            // Use case mirror modes apply to the whole composited frame, so each
-                            // camera is mirrored through its CompositionSettings below instead.
-                            MirrorMode.OFF,
-                            backgroundDispatcher
-                        )
-                    } else {
-                        null
-                    }
-
                     createUseCaseGroup(
                         cameraInfo = primaryCameraInfo,
                         initialTransientSettings = initialTransientSettings,
@@ -217,13 +250,6 @@ internal suspend fun CameraSessionContext.runConcurrentCameraSession(
                     }
 
                     launch {
-                        processVideoControlEvents(
-                            useCaseGroup.getVideoCapture(),
-                            captureTypeSuffix = "DualCam"
-                        )
-                    }
-
-                    launch {
                         primaryCameraInfo.torchState.asFlow().collectLatest { torchState ->
                             currentCameraState.update { old ->
                                 old.copy(isTorchEnabled = torchState == TorchState.ON)
@@ -271,6 +297,12 @@ internal suspend fun CameraSessionContext.runConcurrentCameraSession(
                                 }
                                 val bothOpen = primaryState.type == CXCameraState.Type.OPEN &&
                                     secondaryState.type == CXCameraState.Type.OPEN
+                                if (bothOpen && resumeAfterSwap) {
+                                    resumeAfterSwap = false
+                                    videoCaptureControlEvents.send(
+                                        VideoCaptureControlEvent.ResumeRecordingEvent
+                                    )
+                                }
                                 currentCameraState.update { old ->
                                     old.copy(
                                         isCameraRunning =

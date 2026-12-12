@@ -15,17 +15,14 @@
  */
 package com.google.jetpackcamera.model
 
-/** FilmMaster: Pro mode, manual photo controls under [CaptureMode.IMAGE_ONLY]. */
-val FILMMASTER_PRO_SUBMODE_ID = CaptureSubModeId("filmmaster_pro")
-
-/** FilmMaster: one lens inside a logical camera, for Pro mode's lens picker. */
+/** FilmMaster: one lens inside a logical camera, for the Pro lens picker. */
 data class PhysicalLens(
     val cameraId: String,
     /** 35 mm-equivalent focal length. */
     val equivalentFocalLengthMm: Int
 )
 
-/** FilmMaster: Pro mode's capture choices that need the camera to be bound again. */
+/** FilmMaster: Pro capture choices (Photo and Video) that need the camera to be bound again. */
 data class ProCaptureOptions(
     /** Save a DNG next to each JPEG. */
     val raw: Boolean = false,

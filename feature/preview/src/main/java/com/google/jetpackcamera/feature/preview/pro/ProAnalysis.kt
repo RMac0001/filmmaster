@@ -15,6 +15,9 @@
  */
 package com.google.jetpackcamera.feature.preview.pro
 
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.ColorMatrix
+import android.graphics.Paint
 import android.graphics.Bitmap
 import android.view.TextureView
 import android.view.View
@@ -48,7 +51,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
-// FilmMaster: Pro mode's focus peaking and live histogram. Both read the viewfinder picture
+// FilmMaster: the Pro focus peaking and live histogram. Both read the viewfinder picture
 // (Pro uses the TextureView viewfinder for this) instead of adding a camera stream.
 
 private object AnalysisTokens {
@@ -99,6 +102,47 @@ internal fun FocusPeakingOverlay(modifier: Modifier = Modifier) {
             dstSize = size
         )
     }
+}
+
+/**
+ * While Pro Video records the flat profile, shows the viewfinder with contrast put back, so the
+ * picture looks normal while the video keeps its flat look. Only the screen changes.
+ */
+@Composable
+internal fun FlatProfileViewfinder(enabled: Boolean) {
+    val view = LocalView.current
+    LaunchedEffect(view, enabled) {
+        var target: TextureView? = null
+        try {
+            while (isActive) {
+                val finder = findViewfinder(view)
+                if (finder !== target) {
+                    target?.setLayerPaint(null)
+                    target = finder
+                    finder?.setLayerPaint(if (enabled) normalViewPaint else null)
+                }
+                delay(AnalysisTokens.PEAKING_INTERVAL_MS * 4)
+            }
+        } finally {
+            target?.setLayerPaint(null)
+        }
+    }
+}
+
+/** Undoes the flat curve's lifted blacks and lowered whites: 0.09 to 0, 0.9 to 1. */
+private val normalViewPaint = Paint().apply {
+    val scale = 1.23f
+    val offset = -0.11f * 255
+    colorFilter = ColorMatrixColorFilter(
+        ColorMatrix(
+            floatArrayOf(
+                scale, 0f, 0f, 0f, offset,
+                0f, scale, 0f, 0f, offset,
+                0f, 0f, scale, 0f, offset,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+    )
 }
 
 /** A small brightness graph of the viewfinder: shadows on the left, highlights on the right. */

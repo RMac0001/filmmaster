@@ -15,13 +15,15 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.model.CaptureMode
+import com.google.jetpackcamera.model.DynamicRange
+import com.google.jetpackcamera.model.CaptureSubModeId
 import kotlin.math.abs
 import com.google.jetpackcamera.model.ZoomStrategy
 import com.google.jetpackcamera.model.CameraZoomRatio
 import com.google.jetpackcamera.model.ProCaptureOptions
 import kotlinx.coroutines.flow.drop
 import com.google.jetpackcamera.feature.preview.pro.ProUiState
-import com.google.jetpackcamera.model.FILMMASTER_PRO_SUBMODE_ID
 import com.google.jetpackcamera.settings.keep.CameraExtras
 import com.google.jetpackcamera.settings.ConstraintsRepository
 import com.google.jetpackcamera.ui.components.capture.exposureSliderRange
@@ -160,11 +162,29 @@ class PreviewViewModel @Inject constructor(
 
     fun resetExposure() = setExposure(ManualExposure.Auto())
 
-    // FilmMaster: Pro mode (Phase 2). Manual settings belong to Pro alone: entering or leaving it
-    // returns the camera to full auto.
-    val proMode: StateFlow<Boolean> = cameraSystemRepository.currentSettings
-        .map { it?.captureSubModeId == FILMMASTER_PRO_SUBMODE_ID }
+    // FilmMaster: Pro controls (Phase 2) live in plain Photo and Video. Manual settings go back
+    // to Auto when the mode changes, so a dark manual setting never carries over by accident.
+    /** The active mode, when it is plain Photo or Video; null in Night, Dual and other modes. */
+    private val proBaseMode: StateFlow<CaptureMode?> = cameraSystemRepository.currentSettings
+        .map { settings ->
+            settings?.takeIf { it.captureSubModeId == CaptureSubModeId.DEFAULT }?.captureMode
+        }
         .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Pro controls are offered (Photo or Video). */
+    val proMode: StateFlow<Boolean> = proBaseMode
+        .map { it != null }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Video mode: the Flat profile instead of RAW. */
+    val proVideoMode: StateFlow<Boolean> = proBaseMode
+        .map { it == CaptureMode.VIDEO_ONLY }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** The flat profile needs standard (not HDR) video. */
+    val hdrVideo: StateFlow<Boolean> = cameraSystemRepository.currentSettings
+        .map { it?.dynamicRange != null && it.dynamicRange != DynamicRange.SDR }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     internal val proUiState: StateFlow<ProUiState> = combine(
@@ -204,8 +224,11 @@ class PreviewViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            proMode.drop(1).collect {
+            proBaseMode.drop(1).collect {
                 if (!manualControls.value.isAllAuto) setManualControls(ManualControls())
+                if (proUiState.value.capture != ProCaptureOptions()) {
+                    cameraSystemRepository.getCameraSystem().setProCapture(ProCaptureOptions())
+                }
             }
         }
     }

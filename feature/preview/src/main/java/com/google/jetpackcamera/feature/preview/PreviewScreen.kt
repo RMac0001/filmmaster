@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.feature.preview.pro.FlatProfileViewfinder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -179,6 +180,8 @@ fun PreviewScreen(
     val burst = remember { BurstState() }
     val extras by viewModel.cameraExtras.collectAsState()
     val proMode by viewModel.proMode.collectAsState()
+    val proVideoMode by viewModel.proVideoMode.collectAsState()
+    val hdrVideo by viewModel.hdrVideo.collectAsState()
     var toolsOpen by rememberSaveable { mutableStateOf(false) }
     var labOpen by rememberSaveable { mutableStateOf(false) }
     var proPeaking by rememberSaveable { mutableStateOf(true) }
@@ -281,7 +284,9 @@ fun PreviewScreen(
                     debugController = debugController
                 )
             }
-            // FilmMaster: Pro mode's focus peaking and histogram on the viewfinder.
+            // FilmMaster: the Pro focus peaking and histogram on the viewfinder.
+            // FilmMaster: the flat profile's viewfinder looks normal; only the video is flat.
+            FlatProfileViewfinder(enabled = proVideoMode && proUiState.controls.flatProfile)
             if (proMode) {
                 ProOverlays(
                     state = proUiState,
@@ -326,7 +331,9 @@ fun PreviewScreen(
                                 onPeakingChange = { proPeaking = it },
                                 histogram = proHistogram,
                                 onHistogramChange = { proHistogram = it },
-                                onCaptureChange = viewModel::setProCapture
+                                onCaptureChange = viewModel::setProCapture,
+                                video = proVideoMode,
+                                hdrVideo = hdrVideo
                             )
                         }
                     } else {

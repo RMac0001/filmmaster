@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.core.camera.manual
 
+import kotlin.math.ln
+import android.hardware.camera2.params.TonemapCurve
 import kotlin.math.roundToInt
 import kotlin.math.hypot
 import com.google.jetpackcamera.model.PhysicalLens
@@ -64,7 +66,9 @@ private val MANUAL_KEYS: List<CaptureRequest.Key<*>> = listOf(
     CaptureRequest.CONTROL_AWB_LOCK,
     CaptureRequest.COLOR_CORRECTION_MODE,
     CaptureRequest.COLOR_CORRECTION_GAINS,
-    CaptureRequest.COLOR_CORRECTION_TRANSFORM
+    CaptureRequest.COLOR_CORRECTION_TRANSFORM,
+    CaptureRequest.TONEMAP_MODE,
+    CaptureRequest.TONEMAP_CURVE
 )
 
 /** Reads what this lens allows for manual control. */
@@ -197,7 +201,36 @@ fun applyManualControls(
             builder.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_TRANSFORM, transform)
         }
     }
+
+    // FilmMaster: Pro Video's flat profile replaces the normal tone curve.
+    if (controls.flatProfile) {
+        builder.setCaptureRequestOption(
+            CaptureRequest.TONEMAP_MODE,
+            CameraMetadata.TONEMAP_MODE_CONTRAST_CURVE
+        )
+        builder.setCaptureRequestOption(CaptureRequest.TONEMAP_CURVE, FLAT_CURVE)
+    }
 }
+
+/**
+ * A Log-style curve from linear sensor light to output: lifted blacks (0.09), 18% gray at about
+ * 0.42, and gently compressed highlights up to 0.9, so shadows and highlights keep detail for
+ * grading. y = 0.09 + 0.81 * ln(1 + 8x) / ln(9).
+ */
+private val FLAT_CURVE: TonemapCurve by lazy {
+    val points = FloatArray(FLAT_CURVE_POINTS * 2)
+    for (i in 0 until FLAT_CURVE_POINTS) {
+        val x = i / (FLAT_CURVE_POINTS - 1f)
+        points[2 * i] = x
+        points[2 * i + 1] = FLAT_BLACK + FLAT_RANGE * ln(1 + FLAT_K * x) / ln(1 + FLAT_K)
+    }
+    TonemapCurve(points, points, points)
+}
+
+private const val FLAT_CURVE_POINTS = 64
+private const val FLAT_BLACK = 0.09f
+private const val FLAT_RANGE = 0.81f
+private const val FLAT_K = 8f
 
 /** Reads the settings the camera actually used for [result]. */
 fun CaptureResult.toCaptureReadout(): CaptureReadout {

@@ -59,9 +59,9 @@ import com.google.jetpackcamera.model.WhiteBalancePreset
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-// FilmMaster: Pro mode's manual controls (Phase 2 group 1).
+// FilmMaster: Pro manual controls (Phase 2), offered in Photo and Video.
 
-/** What Pro mode shows: the settings in use, the lens limits, and what the camera is doing. */
+/** What the Pro controls show: the settings in use, the lens limits, and what the camera is doing. */
 internal data class ProUiState(
     val controls: ManualControls,
     val ranges: ManualControlRanges?,
@@ -110,7 +110,7 @@ private val IsoStops = listOf(
     2000, 2500, 3200, 4000, 5000, 6400
 )
 
-/** What Pro mode draws on the viewfinder: focus peaking (while focusing by hand) and the histogram. */
+/** What the Pro controls draw on the viewfinder: focus peaking (while focusing by hand) and the histogram. */
 @Composable
 internal fun ProOverlays(
     state: ProUiState,
@@ -133,7 +133,7 @@ internal fun ProOverlays(
 }
 
 /**
- * Pro mode's dials (Shutter, ISO, White Balance, Focus, Exposure) and the Peaking and Histogram
+ * The Pro dials (Shutter, ISO, White Balance, Focus, Exposure) and the Peaking and Histogram
  * switches, shown in the camera tools panel. Tapping a dial opens its slider below the row.
  */
 @Composable
@@ -145,14 +145,35 @@ internal fun ProDialsSection(
     histogram: Boolean,
     onHistogramChange: (Boolean) -> Unit,
     onCaptureChange: (ProCaptureOptions) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    video: Boolean = false,
+    hdrVideo: Boolean = false
 ) {
     var open by rememberSaveable { mutableStateOf<ProDial?>(null) }
     val controls = state.controls
     val ranges = state.ranges
     val capture = state.capture
     Column(modifier, verticalArrangement = Arrangement.spacedBy(ProTokens.Spacing)) {
-        val lenses = ranges?.physicalLenses.orEmpty()
+        if (video) {
+            LabeledChips("Profile") {
+                PanelChip("Standard", !controls.flatProfile) {
+                    onChange(controls.copy(flatProfile = false))
+                }
+                if (!hdrVideo) {
+                    PanelChip("Flat", controls.flatProfile) {
+                        onChange(controls.copy(flatProfile = true))
+                    }
+                }
+            }
+            if (hdrVideo) {
+                Text(
+                    "Turn HDR off to use the Flat profile.",
+                    color = Color.White.copy(alpha = 0.75f),
+                    fontSize = 12.sp
+                )
+            }
+        }
+        val lenses = ranges?.physicalLenses.orEmpty().takeIf { !video }.orEmpty()
         if (lenses.size > 1) {
             LabeledChips("Lens") {
                 PanelChip("Auto", capture.physicalCameraId == null) {
@@ -165,7 +186,7 @@ internal fun ProDialsSection(
                 }
             }
         }
-        if (ranges?.supportsRaw == true) {
+        if (!video && ranges?.supportsRaw == true) {
             LabeledChips("RAW") {
                 PanelChip("Off", !capture.raw) { onCaptureChange(capture.copy(raw = false)) }
                 PanelChip("On", capture.raw) { onCaptureChange(capture.copy(raw = true)) }
