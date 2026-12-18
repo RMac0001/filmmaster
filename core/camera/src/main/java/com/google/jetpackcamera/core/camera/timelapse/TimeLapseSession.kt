@@ -97,11 +97,7 @@ private suspend fun runTimeLapseRecording(
 
     val style = recorder.style
     val chosenSpeed = TimeLapse.speed
-    val night = if (style == TimeLapseStyle.STANDARD) {
-        null
-    } else {
-        recorder.meterNight(TimeLapse.shutterMillis)
-    }
+    val night = if (style.isNight) recorder.meterNight(TimeLapse.shutterMillis) else null
     recorder.start(
         TimeLapseEncoder(
             output = output.fileDescriptor,
