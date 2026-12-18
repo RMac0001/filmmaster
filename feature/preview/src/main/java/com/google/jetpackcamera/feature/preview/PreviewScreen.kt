@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.ui.components.capture.LocalModeNote
 import com.google.jetpackcamera.feature.preview.pro.FlatProfileViewfinder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -186,6 +187,7 @@ fun PreviewScreen(
     val extras by viewModel.cameraExtras.collectAsState()
     val slowMotionFps by viewModel.slowMotionFps.collectAsState()
     val timeLapseChoices by viewModel.timeLapseChoices.collectAsState()
+    val cinematicPan by viewModel.cinematicPan.collectAsState()
     val proMode by viewModel.proMode.collectAsState()
     val proVideoMode by viewModel.proVideoMode.collectAsState()
     val hdrVideo by viewModel.hdrVideo.collectAsState()
@@ -215,7 +217,14 @@ fun PreviewScreen(
     CompositionLocalProvider(
         LocalExposureAdjust provides exposureAdjust,
         LocalShowThirdsGrid provides showThirdsGrid,
-        LocalShowMicBadge provides (slowMotionFps == null && timeLapseChoices == null),
+        LocalShowMicBadge provides (
+            slowMotionFps == null && timeLapseChoices == null && cinematicPan != true
+            ),
+        LocalModeNote provides if (cinematicPan == true) {
+            "Cinematic Pan · Saved at half speed, no sound"
+        } else {
+            null
+        },
         LocalCaptureTimer provides captureTimer,
         LocalBurst provides burst,
         LocalFloatingShutter provides floatingShutterEvents.takeIf { extras.floatingShutter },
@@ -347,6 +356,8 @@ fun PreviewScreen(
                     onTimeLapseSpeedChange = viewModel::setTimeLapseSpeed,
                     onTimeLapseStyleChange = viewModel::setTimeLapseStyle,
                     onNightShutterChange = viewModel::setNightShutter,
+                    cinematicPan = cinematicPan,
+                    onCinematicPanChange = viewModel::setCinematicPan,
                     proContent = if (proMode) {
                         {
                             ProDialsSection(

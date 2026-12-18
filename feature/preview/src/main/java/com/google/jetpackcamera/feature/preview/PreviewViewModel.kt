@@ -222,6 +222,21 @@ class PreviewViewModel @Inject constructor(
         .map { it == CaptureMode.VIDEO_ONLY }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** FilmMaster: Cinematic Pan on or off in plain Video mode, else null. */
+    val cinematicPan: StateFlow<Boolean?> = cameraSystemRepository.currentSettings
+        .map { settings ->
+            settings?.takeIf {
+                it.captureSubModeId == CaptureSubModeId.DEFAULT &&
+                    it.captureMode == CaptureMode.VIDEO_ONLY
+            }?.cinematicPan
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setCinematicPan(on: Boolean) {
+        viewModelScope.launch { cameraSystemRepository.getCameraSystem().setCinematicPan(on) }
+    }
+
     /** The flat profile needs standard (not HDR) video. */
     val hdrVideo: StateFlow<Boolean> = cameraSystemRepository.currentSettings
         .map { it?.dynamicRange != null && it.dynamicRange != DynamicRange.SDR }

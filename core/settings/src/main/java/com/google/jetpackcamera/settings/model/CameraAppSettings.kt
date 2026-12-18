@@ -98,7 +98,9 @@ data class CameraAppSettings(
     val timeLapseSpeed: Int = 0,
     // FilmMaster: Time Lapse's style, and the Night and Star Trails shutter in ms (0 is Auto).
     val timeLapseStyle: TimeLapseStyle = TimeLapseStyle.STANDARD,
-    val nightShutterMillis: Int = 0
+    val nightShutterMillis: Int = 0,
+    // FilmMaster: Video mode's Cinematic Pan (60 fps, stabilized, saved at half speed).
+    val cinematicPan: Boolean = false
 )
 
 fun CameraSystemConstraints.forCurrentLens(

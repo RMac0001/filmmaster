@@ -64,7 +64,9 @@ sealed interface PerpetualSessionSettings {
         val highSpeedFps: Int? = null,
         // FilmMaster: Time Lapse's style, or null outside Time Lapse. Time Lapse swaps the video
         // stream for frame analysis and its own encoder.
-        val timeLapseStyle: TimeLapseStyle? = null
+        val timeLapseStyle: TimeLapseStyle? = null,
+        // FilmMaster: Cinematic Pan: no sound, and the file is slowed to half speed when saved.
+        val cinematicPan: Boolean = false
     ) : PerpetualSessionSettings
 
     /**

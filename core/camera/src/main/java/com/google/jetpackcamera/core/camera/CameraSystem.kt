@@ -296,6 +296,9 @@ interface CameraSystem {
     /** FilmMaster: the Night and Star Trails shutter in milliseconds, or 0 for Auto. */
     fun setNightShutter(millis: Int) {}
 
+    /** FilmMaster: Video mode's Cinematic Pan on or off. */
+    fun setCinematicPan(on: Boolean) {}
+
     suspend fun setCaptureMode(captureMode: CaptureMode)
 
     /**

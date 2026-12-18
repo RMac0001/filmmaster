@@ -1024,6 +1024,11 @@ fun PreviewDisplay(
                         .align(Alignment.TopCenter)
                         .padding(top = 12.dp)
                 )
+                ModeNoteBadge(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 12.dp)
+                )
             } else {
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center).size(LOADING_SPINNER_SIZE),

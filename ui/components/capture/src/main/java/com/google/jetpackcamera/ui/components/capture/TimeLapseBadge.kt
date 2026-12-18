@@ -77,6 +77,24 @@ fun TimeLapseBadge(modifier: Modifier = Modifier) {
     )
 }
 
+/** FilmMaster: a short note about the current mode at the top of the viewfinder, or null. */
+val LocalModeNote = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
+/** FilmMaster: shows [LocalModeNote] in the same style as the Time Lapse badge. */
+@Composable
+fun ModeNoteBadge(modifier: Modifier = Modifier) {
+    val note = LocalModeNote.current ?: return
+    Text(
+        text = note,
+        color = Color.White,
+        style = MaterialTheme.typography.labelMedium,
+        modifier = modifier
+            .clip(TimeLapseBadgeTokens.Shape)
+            .background(TimeLapseBadgeTokens.Background)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+    )
+}
+
 private fun shutter(millis: Int): String =
     if (millis % TimeLapseBadgeTokens.MILLIS_PER_SECOND == 0) {
         "${millis / TimeLapseBadgeTokens.MILLIS_PER_SECOND} s"

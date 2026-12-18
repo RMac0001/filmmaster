@@ -17,6 +17,8 @@
 
 package com.google.jetpackcamera.core.camera
 
+import kotlinx.coroutines.NonCancellable
+import com.google.jetpackcamera.core.camera.cinematic.slowToHalfSpeed
 import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.processTimeLapseControlEvents
 import com.google.jetpackcamera.core.camera.timelapse.TimeLapseRecorder
@@ -216,10 +218,12 @@ internal suspend fun runSingleCameraSession(
                 captureTypeSuffix = when {
                     // FilmMaster: Slow Motion records without sound, as on the Pixel.
                     sessionSettings.highSpeedFps != null -> "SlowMotion"
+                    sessionSettings.cinematicPan -> "CinematicPan"
                     sessionSettings.activeCameraEffect != null -> "SingleStream"
                     else -> "MultiStream"
                 },
-                withAudio = sessionSettings.highSpeedFps == null
+                withAudio = sessionSettings.highSpeedFps == null && !sessionSettings.cinematicPan,
+                halfSpeed = sessionSettings.cinematicPan
             )
         }
     }
@@ -1596,7 +1600,9 @@ suspend fun processVideoControlEvents(
     videoCapture: VideoCapture<Recorder>?,
     captureTypeSuffix: String,
     // FilmMaster: false for Slow Motion, which can't record sound.
-    withAudio: Boolean = true
+    withAudio: Boolean = true,
+    // FilmMaster: Cinematic Pan slows the saved file to half speed.
+    halfSpeed: Boolean = false
 ): Unit = coroutineScope {
     for (event in videoCaptureControlEvents) {
         when (event) {
@@ -1615,7 +1621,26 @@ suspend fun processVideoControlEvents(
                     event.saveLocation,
                     event.location,
                     videoCaptureControlEvents,
-                    event.onVideoRecord,
+                    if (halfSpeed) {
+                        { recordEvent: OnVideoRecordEvent ->
+                            if (recordEvent is OnVideoRecordEvent.OnVideoRecorded) {
+                                // FilmMaster: Cinematic Pan reports the slowed copy instead.
+                                launch(backgroundDispatcher + NonCancellable) {
+                                    val slowed = slowToHalfSpeed(
+                                        context,
+                                        filePathGenerator,
+                                        recordEvent.savedUri
+                                    )
+                                    event.onVideoRecord(OnVideoRecordEvent.OnVideoRecorded(slowed))
+                                }
+                                Unit
+                            } else {
+                                event.onVideoRecord(recordEvent)
+                            }
+                        }
+                    } else {
+                        event.onVideoRecord
+                    },
                     filePathGenerator,
                     withAudio
                 )
