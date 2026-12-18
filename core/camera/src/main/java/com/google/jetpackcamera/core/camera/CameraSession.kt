@@ -17,6 +17,10 @@
 
 package com.google.jetpackcamera.core.camera
 
+import com.google.jetpackcamera.core.camera.timelapse.processTimeLapseControlEvents
+import com.google.jetpackcamera.core.camera.timelapse.TimeLapseRecorder
+import androidx.camera.core.UseCase
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.CameraSelector
 import com.google.jetpackcamera.core.camera.manual.applyManualControls
 import com.google.jetpackcamera.core.camera.manual.toCaptureReadout
@@ -162,6 +166,7 @@ internal suspend fun runSingleCameraSession(
     val videoCaptureUseCase = try {
         when {
             sessionSettings.photoOnlyForFlash -> null
+            sessionSettings.timeLapse -> null
             sessionSettings.captureMode == CaptureMode.STANDARD ||
                 sessionSettings.captureMode == CaptureMode.VIDEO_ONLY ->
                 withContext(backgroundDispatcher) {
@@ -197,18 +202,25 @@ internal suspend fun runSingleCameraSession(
         kotlinx.coroutines.awaitCancellation()
     }
 
-    // FilmMaster: a flash photo session leaves video events for the session a held video binds.
-    if (!sessionSettings.photoOnlyForFlash) launch {
-        processVideoControlEvents(
-            videoCaptureUseCase,
-            captureTypeSuffix = when {
-                // FilmMaster: Slow Motion records without sound, as on the Pixel.
-                sessionSettings.highSpeedFps != null -> "SlowMotion"
-                sessionSettings.activeCameraEffect != null -> "SingleStream"
-                else -> "MultiStream"
-            },
-            withAudio = sessionSettings.highSpeedFps == null
-        )
+    // FilmMaster: Time Lapse records from frame analysis with its own encoder.
+    val timeLapseRecorder = if (sessionSettings.timeLapse) TimeLapseRecorder() else null
+    if (timeLapseRecorder != null) {
+        launch { processTimeLapseControlEvents(timeLapseRecorder) }
+    } else if (!sessionSettings.photoOnlyForFlash) {
+        // FilmMaster: a flash photo session leaves video events for the session a held video
+        // binds.
+        launch {
+            processVideoControlEvents(
+                videoCaptureUseCase,
+                captureTypeSuffix = when {
+                    // FilmMaster: Slow Motion records without sound, as on the Pixel.
+                    sessionSettings.highSpeedFps != null -> "SlowMotion"
+                    sessionSettings.activeCameraEffect != null -> "SingleStream"
+                    else -> "MultiStream"
+                },
+                withAudio = sessionSettings.highSpeedFps == null
+            )
+        }
     }
 
     transientSettings
@@ -336,7 +348,8 @@ internal suspend fun runSingleCameraSession(
                             effect = effect,
                             captureResults = captureResults,
                             raw = sessionSettings.proCapture.raw,
-                            highSpeed = sessionSettings.highSpeedFps != null
+                            highSpeed = sessionSettings.highSpeedFps != null,
+                            extraUseCase = timeLapseRecorder?.analysis
                         )
                     }.apply {
                         attachPreviewSurfaceProvider(useCaseGroup = this)
@@ -803,6 +816,11 @@ fun CameraSessionContext.applyDeviceRotation(
             is VideoCapture<*> -> {
                 it.targetRotation = targetRotation
             }
+
+            // FilmMaster: Time Lapse frames follow the phone's rotation like video does.
+            is ImageAnalysis -> {
+                it.targetRotation = targetRotation
+            }
         }
     }
 }
@@ -822,7 +840,9 @@ fun createUseCaseGroup(
     previewMirrorMode: Int = CX_SINGLE_CAMERA_PREVIEW_MIRROR_MODE,
     raw: Boolean = false,
     // FilmMaster: Slow Motion's high-speed session.
-    highSpeed: Boolean = false
+    highSpeed: Boolean = false,
+    // FilmMaster: Time Lapse's frame analysis.
+    extraUseCase: UseCase? = null
 ): UseCaseGroup {
     val previewUseCase =
         createPreviewUseCase(
@@ -866,6 +886,7 @@ fun createUseCaseGroup(
         // image and video use cases are only created if supported by the configuration
         imageCaptureUseCase?.let { addUseCase(imageCaptureUseCase) }
         videoCaptureUseCase?.let { addUseCase(videoCaptureUseCase) }
+        extraUseCase?.let { addUseCase(it) }
 
         effect?.let { addEffect(it) }
         // FilmMaster: date/time stamp in standard video, when no other effect is in use.

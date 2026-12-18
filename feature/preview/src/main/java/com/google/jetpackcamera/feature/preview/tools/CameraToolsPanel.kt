@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview.tools
 
+import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SPEEDS
+import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_AUTO
 import com.google.jetpackcamera.core.camera.slowmo.SLOW_MOTION_FPS_4X
 import com.google.jetpackcamera.core.camera.slowmo.SLOW_MOTION_FPS_8X
 import androidx.compose.foundation.Canvas
@@ -132,7 +134,10 @@ internal fun CameraToolsPanel(
     proContent: (@Composable () -> Unit)? = null,
     // FilmMaster: Slow Motion's capture rate (120 or 240 fps); null outside Slow Motion.
     slowMotionFps: Int? = null,
-    onSlowMotionFpsChange: (Int) -> Unit = {}
+    onSlowMotionFpsChange: (Int) -> Unit = {},
+    // FilmMaster: Time Lapse's speed (0 is Auto); null outside Time Lapse.
+    timeLapseSpeed: Int? = null,
+    onTimeLapseSpeedChange: (Int) -> Unit = {}
 ) {
     Column(
         modifier
@@ -162,6 +167,14 @@ internal fun CameraToolsPanel(
                 }
                 ToolChip("8x", slowMotionFps == SLOW_MOTION_FPS_8X) {
                     onSlowMotionFpsChange(SLOW_MOTION_FPS_8X)
+                }
+            }
+        }
+        if (timeLapseSpeed != null) {
+            OptionRow("Speed") {
+                TIME_LAPSE_SPEEDS.forEach { speed ->
+                    val label = if (speed == TIME_LAPSE_AUTO) "Auto" else "${speed}x"
+                    ToolChip(label, timeLapseSpeed == speed) { onTimeLapseSpeedChange(speed) }
                 }
             }
         }

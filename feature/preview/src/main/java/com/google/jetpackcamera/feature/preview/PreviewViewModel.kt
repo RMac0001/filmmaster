@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.slowmo.SLOW_MOTION_SUB_MODE_ID
 import com.google.jetpackcamera.model.ManualWhiteBalance
 import com.google.jetpackcamera.model.ProPreset
@@ -190,6 +191,18 @@ class PreviewViewModel @Inject constructor(
 
     fun setSlowMotionFps(fps: Int) {
         viewModelScope.launch { cameraSystemRepository.getCameraSystem().setSlowMotionFps(fps) }
+    }
+
+    /** FilmMaster: Time Lapse's speed (0 is Auto) while Time Lapse is the mode, else null. */
+    val timeLapseSpeed: StateFlow<Int?> = cameraSystemRepository.currentSettings
+        .map { settings ->
+            settings?.takeIf { it.captureSubModeId == TIME_LAPSE_SUB_MODE_ID }?.timeLapseSpeed
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setTimeLapseSpeed(speed: Int) {
+        viewModelScope.launch { cameraSystemRepository.getCameraSystem().setTimeLapseSpeed(speed) }
     }
 
     /** Video mode: the Flat profile instead of RAW. */

@@ -17,6 +17,8 @@
 
 package com.google.jetpackcamera.core.camera
 
+import com.google.jetpackcamera.core.camera.timelapse.TimeLapse
+import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SUB_MODE_ID
 import com.google.jetpackcamera.model.ProCaptureOptions
 import com.google.jetpackcamera.model.TARGET_FPS_24
 import android.app.Application
@@ -690,7 +692,9 @@ class CameraXCameraSystem(
                         // FilmMaster: Slow Motion records through a high-speed session.
                         highSpeedFps = currentCameraSettings.slowMotionFps.takeIf {
                             activeSubMode?.key?.id == SLOW_MOTION_SUB_MODE_ID
-                        }
+                        },
+                        // FilmMaster: Time Lapse records from frame analysis.
+                        timeLapse = activeSubMode?.key?.id == TIME_LAPSE_SUB_MODE_ID
                     )
                 }
             }
@@ -990,6 +994,12 @@ class CameraXCameraSystem(
     // FilmMaster: Slow Motion's speed; changing it binds the camera again.
     override fun setSlowMotionFps(fps: Int) {
         currentSettings.update { old -> old?.copy(slowMotionFps = fps) }
+    }
+
+    // FilmMaster: Time Lapse's speed; read when a recording starts, so no new binding.
+    override fun setTimeLapseSpeed(speed: Int) {
+        TimeLapse.selectSpeed(speed)
+        currentSettings.update { old -> old?.copy(timeLapseSpeed = speed) }
     }
 
     override fun setTestPattern(newTestPattern: TestPattern) {
