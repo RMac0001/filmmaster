@@ -58,7 +58,9 @@ sealed interface PerpetualSessionSettings {
         // FilmMaster: Pro mode's RAW and lens lock (default outside Pro).
         val proCapture: ProCaptureOptions = ProCaptureOptions(),
         // FilmMaster: Photo mode without its video stream, so the back flash fires.
-        val photoOnlyForFlash: Boolean = false
+        val photoOnlyForFlash: Boolean = false,
+        // FilmMaster: Slow Motion's capture rate (120 or 240), or null for normal video.
+        val highSpeedFps: Int? = null
     ) : PerpetualSessionSettings
 
     /**

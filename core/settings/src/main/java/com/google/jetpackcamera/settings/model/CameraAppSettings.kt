@@ -90,7 +90,9 @@ data class CameraAppSettings(
     // FilmMaster: manual controls, kept in memory only.
     val manualControls: ManualControls = ManualControls(),
     // FilmMaster: Pro mode's RAW and lens lock.
-    val proCapture: ProCaptureOptions = ProCaptureOptions()
+    val proCapture: ProCaptureOptions = ProCaptureOptions(),
+    // FilmMaster: Slow Motion's capture rate, 120 (4x) or 240 (8x) fps.
+    val slowMotionFps: Int = 240
 )
 
 fun CameraSystemConstraints.forCurrentLens(

@@ -58,6 +58,7 @@ import androidx.camera.core.ViewPort
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.video.AudioStats
+import com.google.jetpackcamera.core.camera.slowmo.highSpeedSessionConfig
 import androidx.camera.video.ExperimentalPersistentRecording
 import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileDescriptorOutputOptions
@@ -172,7 +173,8 @@ internal suspend fun runSingleCameraSession(
                         sessionSettings.dynamicRange,
                         sessionSettings.videoQuality,
                         sessionSettings.mirrorMode,
-                        backgroundDispatcher
+                        backgroundDispatcher,
+                        highSpeed = sessionSettings.highSpeedFps != null
                     )
                 }
 
@@ -199,11 +201,13 @@ internal suspend fun runSingleCameraSession(
     if (!sessionSettings.photoOnlyForFlash) launch {
         processVideoControlEvents(
             videoCaptureUseCase,
-            captureTypeSuffix = if (sessionSettings.activeCameraEffect != null) {
-                "SingleStream"
-            } else {
-                "MultiStream"
-            }
+            captureTypeSuffix = when {
+                // FilmMaster: Slow Motion records without sound, as on the Pixel.
+                sessionSettings.highSpeedFps != null -> "SlowMotion"
+                sessionSettings.activeCameraEffect != null -> "SingleStream"
+                else -> "MultiStream"
+            },
+            withAudio = sessionSettings.highSpeedFps == null
         )
     }
 
@@ -331,7 +335,8 @@ internal suspend fun runSingleCameraSession(
                             captureMode = sessionSettings.captureMode,
                             effect = effect,
                             captureResults = captureResults,
-                            raw = sessionSettings.proCapture.raw
+                            raw = sessionSettings.proCapture.raw,
+                            highSpeed = sessionSettings.highSpeedFps != null
                         )
                     }.apply {
                         attachPreviewSurfaceProvider(useCaseGroup = this)
@@ -340,9 +345,14 @@ internal suspend fun runSingleCameraSession(
                         }
                     }
 
+                    // FilmMaster: Slow Motion binds preview and video as a high-speed session.
+                    val highSpeedConfig = sessionSettings.highSpeedFps?.let { fps ->
+                        highSpeedSessionConfig(cameraInfo, useCaseGroup, fps)
+                    }
                     cameraProvider.runWith(
                         currentCameraSelector,
-                        useCaseGroup
+                        useCaseGroup,
+                        highSpeedConfig
                     ) { camera ->
                         Log.d(TAG, "Camera session started")
                         launch {
@@ -810,7 +820,9 @@ fun createUseCaseGroup(
     effect: CameraEffect? = null,
     captureResults: MutableStateFlow<TotalCaptureResult?>? = null,
     previewMirrorMode: Int = CX_SINGLE_CAMERA_PREVIEW_MIRROR_MODE,
-    raw: Boolean = false
+    raw: Boolean = false,
+    // FilmMaster: Slow Motion's high-speed session.
+    highSpeed: Boolean = false
 ): UseCaseGroup {
     val previewUseCase =
         createPreviewUseCase(
@@ -818,7 +830,8 @@ fun createUseCaseGroup(
             aspectRatio,
             stabilizationMode,
             previewMirrorMode,
-            captureResults
+            captureResults,
+            highSpeed
         )
 
     // only create image use case in image or standard
@@ -939,16 +952,20 @@ fun CameraSessionContext.createVideoUseCase(
     dynamicRange: DynamicRange,
     videoQuality: VideoQuality,
     mirrorMode: MirrorMode,
-    backgroundDispatcher: CoroutineDispatcher
+    backgroundDispatcher: CoroutineDispatcher,
+    // FilmMaster: Slow Motion's high-speed session sets its own size, rate and stabilization.
+    highSpeed: Boolean = false
 ): VideoCapture<Recorder> {
     val sensorLandscapeRatio = cameraInfo.sensorLandscapeRatio
     // FilmMaster: record from the mic MicRouter picks (plugged in > phone).
     val recorder = FilmMasterAudio.routeMicrophone(Recorder.Builder())
         // FilmMaster: label standard video BT.709 as it is written (see ColorLabelFixingMuxer).
         .setMuxerFactory(ColorLabelFixingMuxer.FACTORY)
-        .setAspectRatio(
-            getAspectRatioForUseCase(sensorLandscapeRatio, aspectRatio)
-        )
+        .apply {
+            if (!highSpeed) {
+                setAspectRatio(getAspectRatioForUseCase(sensorLandscapeRatio, aspectRatio))
+            }
+        }
         .setExecutor(backgroundDispatcher.asExecutor())
         // FilmMaster: codec and bitrate from Camera Extras.
         .let { FilmMasterVideo.applyTo(it, dynamicRange, videoQuality) }
@@ -969,11 +986,11 @@ fun CameraSessionContext.createVideoUseCase(
         .setMirrorMode(mirrorMode.toCXMirrorMode())
         .apply {
             // set video stabilization
-            if (stabilizationMode == StabilizationMode.HIGH_QUALITY) {
+            if (stabilizationMode == StabilizationMode.HIGH_QUALITY && !highSpeed) {
                 setVideoStabilizationEnabled(true)
             }
             // set target fps
-            if (targetFrameRate != TARGET_FPS_AUTO) {
+            if (targetFrameRate != TARGET_FPS_AUTO && !highSpeed) {
                 setTargetFrameRate(Range(targetFrameRate, targetFrameRate))
             }
 
@@ -1004,12 +1021,18 @@ private fun createPreviewUseCase(
     aspectRatio: AspectRatio,
     stabilizationMode: StabilizationMode,
     previewMirrorMode: Int,
-    captureResults: MutableStateFlow<TotalCaptureResult?>? = null
+    captureResults: MutableStateFlow<TotalCaptureResult?>? = null,
+    // FilmMaster: a high-speed (Slow Motion) session sets its own size and stabilization.
+    highSpeed: Boolean = false
 ): Preview = Preview.Builder().apply {
     updateCameraStateWithCaptureResults(
         targetCameraInfo = cameraInfo,
         captureResults = captureResults
     )
+    if (highSpeed) {
+        setMirrorMode(previewMirrorMode)
+        return@apply
+    }
 
     // set preview stabilization
     val effectiveStabilizationMode = when (stabilizationMode) {
@@ -1307,7 +1330,8 @@ private suspend fun startVideoRecordingInternal(
     pendingRecord: PendingRecording,
     maxDurationMillis: Long,
     initialRecordingSettings: InitialRecordingSettings,
-    onVideoRecord: (OnVideoRecordEvent) -> Unit
+    onVideoRecord: (OnVideoRecordEvent) -> Unit,
+    withAudio: Boolean = true
 ): Recording {
     // set the camerastate to starting
     currentCameraState.update { old ->
@@ -1325,7 +1349,7 @@ private suspend fun startVideoRecordingInternal(
     ) == PackageManager.PERMISSION_GRANTED
 
     pendingRecord.apply {
-        if (isAudioGranted) {
+        if (isAudioGranted && withAudio) {
             withAudioEnabled(initialMuted = !initialRecordingSettings.isAudioEnabled)
         }
     }
@@ -1479,7 +1503,8 @@ private suspend fun runVideoRecording(
     location: Location?,
     videoControlEvents: Channel<VideoCaptureControlEvent>,
     onVideoRecord: (OnVideoRecordEvent) -> Unit,
-    filePathGenerator: FilePathGenerator
+    filePathGenerator: FilePathGenerator,
+    withAudio: Boolean = true
 ) = coroutineScope {
     var currentSettings = transientSettings.filterNotNull().first()
 
@@ -1498,6 +1523,7 @@ private suspend fun runVideoRecording(
             pendingRecord = it,
             maxDurationMillis = maxDurationMillis,
             onVideoRecord = onVideoRecord,
+            withAudio = withAudio,
             initialRecordingSettings = InitialRecordingSettings(
                 isAudioEnabled = currentSettings.isAudioEnabled,
                 lensFacing = currentSettings.primaryLensFacing,
@@ -1542,7 +1568,9 @@ context(CameraSessionContext)
 @InternalCameraApi
 suspend fun processVideoControlEvents(
     videoCapture: VideoCapture<Recorder>?,
-    captureTypeSuffix: String
+    captureTypeSuffix: String,
+    // FilmMaster: false for Slow Motion, which can't record sound.
+    withAudio: Boolean = true
 ): Unit = coroutineScope {
     for (event in videoCaptureControlEvents) {
         when (event) {
@@ -1562,7 +1590,8 @@ suspend fun processVideoControlEvents(
                     event.location,
                     videoCaptureControlEvents,
                     event.onVideoRecord,
-                    filePathGenerator
+                    filePathGenerator,
+                    withAudio
                 )
             }
 
