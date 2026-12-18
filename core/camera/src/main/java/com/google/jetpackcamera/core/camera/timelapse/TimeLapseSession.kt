@@ -22,12 +22,6 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
-import android.util.Size
-import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.ImageProxy
-import androidx.camera.core.resolutionselector.AspectRatioStrategy
-import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.core.resolutionselector.ResolutionStrategy
 import com.google.jetpackcamera.core.camera.AudioStreamState
 import com.google.jetpackcamera.core.camera.CameraSessionContext
 import com.google.jetpackcamera.core.camera.FilmMasterVideo
@@ -37,12 +31,11 @@ import com.google.jetpackcamera.core.camera.OnVideoRecordEvent
 import com.google.jetpackcamera.core.camera.VideoCaptureControlEvent
 import com.google.jetpackcamera.core.camera.VideoRecordingState
 import com.google.jetpackcamera.core.common.FilePathGenerator
+import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.model.SaveLocation
 import java.io.File
-import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
@@ -55,103 +48,12 @@ import kotlinx.coroutines.withContext
 
 private const val TAG = "TimeLapse"
 
-/**
- * Time Lapse's frame source: an [ImageAnalysis] stream in place of the video stream. While a
- * recording runs it hands one frame every `speed / 30` seconds to a [TimeLapseEncoder].
- */
-internal class TimeLapseRecorder {
-    private val executor = Executors.newSingleThreadExecutor { Thread(it, "TimeLapse") }
-    private val dispatcher = executor.asCoroutineDispatcher()
-
-    val analysis: ImageAnalysis = ImageAnalysis.Builder()
-        .setResolutionSelector(
-            ResolutionSelector.Builder()
-                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
-                .setResolutionStrategy(
-                    ResolutionStrategy(
-                        Tokens.FRAME_SIZE,
-                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
-                    )
-                )
-                .build()
-        )
-        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-        .build()
-        .also { it.setAnalyzer(executor, ::onFrame) }
-
-    // Used only on the executor.
-    private var encoder: TimeLapseEncoder? = null
-    private var nextFrameNs = 0L
-
-    /** The speed in use now; Auto changes it while recording. */
-    @Volatile
-    var speed: Int = TIME_LAPSE_AUTO
-
-    @Volatile
-    var paused: Boolean = false
-
-    /** Frames written in the current recording. */
-    @Volatile
-    var frames: Long = 0
-        private set
-
-    private fun onFrame(image: ImageProxy) {
-        image.use {
-            val enc = encoder ?: return
-            if (paused) return
-            val timestamp = image.imageInfo.timestamp
-            if (nextFrameNs != 0L && timestamp < nextFrameNs) return
-            val intervalNs = speed * Tokens.NANOS_PER_SECOND / TIME_LAPSE_OUTPUT_FPS
-            nextFrameNs = if (nextFrameNs == 0L || timestamp - nextFrameNs > intervalNs) {
-                timestamp + intervalNs
-            } else {
-                nextFrameNs + intervalNs
-            }
-            try {
-                enc.encode(image)
-                frames = enc.frames
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to encode a time lapse frame", e)
-            }
-        }
-    }
-
-    suspend fun start(newEncoder: TimeLapseEncoder, startSpeed: Int) = withContext(dispatcher) {
-        speed = startSpeed
-        paused = false
-        frames = 0
-        nextFrameNs = 0L
-        encoder = newEncoder
-    }
-
-    /** Ends the recording; true if a playable file was written. */
-    suspend fun stop(): Boolean = withContext(dispatcher) {
-        val enc = encoder
-        encoder = null
-        enc?.finish() ?: false
-    }
-
-    fun release() {
-        analysis.clearAnalyzer()
-        executor.execute {
-            encoder?.release()
-            encoder = null
-        }
-        executor.shutdown()
-    }
-
-    private object Tokens {
-        val FRAME_SIZE = Size(1920, 1080)
-        const val NANOS_PER_SECOND = 1_000_000_000L
-    }
-}
-
 /** Runs Time Lapse recordings for the session's video events, in place of CameraX's Recorder. */
 context(CameraSessionContext)
 @InternalCameraApi
 internal suspend fun processTimeLapseControlEvents(recorder: TimeLapseRecorder): Unit =
     coroutineScope {
-        TimeLapse.setStatus(TimeLapseStatus(TimeLapse.speed))
+        TimeLapse.setStatus(TimeLapse.idleStatus(recorder.style))
         try {
             for (event in videoCaptureControlEvents) {
                 if (event is VideoCaptureControlEvent.StartRecordingEvent) {
@@ -193,7 +95,13 @@ private suspend fun runTimeLapseRecording(
         return@coroutineScope
     }
 
+    val style = recorder.style
     val chosenSpeed = TimeLapse.speed
+    val night = if (style == TimeLapseStyle.STANDARD) {
+        null
+    } else {
+        recorder.meterNight(TimeLapse.shutterMillis)
+    }
     recorder.start(
         TimeLapseEncoder(
             output = output.fileDescriptor,
@@ -201,7 +109,8 @@ private suspend fun runTimeLapseRecording(
             hevc = FilmMasterVideo.hevc,
             highBitrate = FilmMasterVideo.highBitrate
         ),
-        TimeLapse.speedAt(chosenSpeed, 0)
+        TimeLapse.speedAt(chosenSpeed, 0),
+        night
     )
     val startNs = SystemClock.elapsedRealtimeNanos()
     var pausedTotalNs = 0L
@@ -232,9 +141,13 @@ private suspend fun runTimeLapseRecording(
             currentCameraState.update { old -> old.copy(videoRecordingState = state) }
             TimeLapse.setStatus(
                 TimeLapseStatus(
+                    style = style,
                     speed = chosenSpeed,
+                    shutterMillis = TimeLapse.shutterMillis,
                     recording = true,
                     currentSpeed = speedNow,
+                    currentShutterMillis = night?.shutterMillis ?: 0,
+                    currentIso = night?.iso ?: 0,
                     recordedMillis = elapsedMillis,
                     clipMillis = recorder.frames * MILLIS_PER_SECOND / TIME_LAPSE_OUTPUT_FPS
                 )
@@ -272,13 +185,21 @@ private suspend fun runTimeLapseRecording(
     } finally {
         ticker.cancel()
         withContext(NonCancellable) {
-            val ok = recorder.stop()
+            val result = recorder.stop()
+            val ok = result.videoOk
             output.finish(context, ok)
+            result.starTrails?.let { trails ->
+                try {
+                    saveStarTrailsStill(context, filePathGenerator, trails)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to save the star trails still", e)
+                }
+            }
             val finalNs = elapsedNs()
             currentCameraState.update { old ->
                 old.copy(videoRecordingState = VideoRecordingState.Inactive(finalNs))
             }
-            TimeLapse.setStatus(TimeLapseStatus(chosenSpeed))
+            TimeLapse.setStatus(TimeLapse.idleStatus(style))
             Log.d(TAG, "Time lapse ended: ok=$ok, ${recorder.frames} frames")
             event.onVideoRecord(
                 if (ok) {
@@ -294,8 +215,41 @@ private suspend fun runTimeLapseRecording(
 }
 
 private const val STATUS_INTERVAL_MS = 200L
-private const val NANOS_PER_MILLI = 1_000_000L
 private const val MILLIS_PER_SECOND = 1_000L
+
+/** Saves the final Star Trails blend as a JPEG next to the photos. */
+private fun saveStarTrailsStill(
+    context: Context,
+    filePathGenerator: FilePathGenerator,
+    trails: StarTrails
+) {
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+        put(
+            MediaStore.Images.Media.DISPLAY_NAME,
+            filePathGenerator.generateImageFilename(suffixText = "StarTrails")
+        )
+        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+        put(MediaStore.Images.Media.RELATIVE_PATH, filePathGenerator.relativeImageOutputPath)
+        put(MediaStore.Images.Media.IS_PENDING, 1)
+    }
+    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        ?: error("MediaStore refused the star trails still")
+    try {
+        resolver.openOutputStream(uri)?.use { trails.writeJpeg(it) }
+            ?: error("Could not open $uri")
+        resolver.update(
+            uri,
+            ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
+            null,
+            null
+        )
+        Log.d(TAG, "Star trails still saved from ${trails.frames} frames")
+    } catch (e: Exception) {
+        resolver.delete(uri, null, null)
+        throw e
+    }
+}
 
 /** Where a time lapse is written: a pending MediaStore video, an app-given URI or a cache file. */
 private class TimeLapseOutput(

@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.settings.model
 
+import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.model.ProCaptureOptions
 import com.google.jetpackcamera.model.AspectRatio
 import com.google.jetpackcamera.model.CameraEffectId
@@ -94,7 +95,10 @@ data class CameraAppSettings(
     // FilmMaster: Slow Motion's capture rate, 120 (4x) or 240 (8x) fps.
     val slowMotionFps: Int = 240,
     // FilmMaster: Time Lapse's speed (5, 10, 30 or 120); 0 is Auto.
-    val timeLapseSpeed: Int = 0
+    val timeLapseSpeed: Int = 0,
+    // FilmMaster: Time Lapse's style, and the Night and Star Trails shutter in ms (0 is Auto).
+    val timeLapseStyle: TimeLapseStyle = TimeLapseStyle.STANDARD,
+    val nightShutterMillis: Int = 0
 )
 
 fun CameraSystemConstraints.forCurrentLens(

@@ -17,6 +17,7 @@
 
 package com.google.jetpackcamera.core.camera
 
+import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.TimeLapse
 import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SUB_MODE_ID
 import com.google.jetpackcamera.model.ProCaptureOptions
@@ -694,7 +695,9 @@ class CameraXCameraSystem(
                             activeSubMode?.key?.id == SLOW_MOTION_SUB_MODE_ID
                         },
                         // FilmMaster: Time Lapse records from frame analysis.
-                        timeLapse = activeSubMode?.key?.id == TIME_LAPSE_SUB_MODE_ID
+                        timeLapseStyle = currentCameraSettings.timeLapseStyle.takeIf {
+                            activeSubMode?.key?.id == TIME_LAPSE_SUB_MODE_ID
+                        }
                     )
                 }
             }
@@ -1000,6 +1003,17 @@ class CameraXCameraSystem(
     override fun setTimeLapseSpeed(speed: Int) {
         TimeLapse.selectSpeed(speed)
         currentSettings.update { old -> old?.copy(timeLapseSpeed = speed) }
+    }
+
+    // FilmMaster: Time Lapse's style; Night and Star Trails bind a 4K frame stream.
+    override fun setTimeLapseStyle(style: TimeLapseStyle) {
+        currentSettings.update { old -> old?.copy(timeLapseStyle = style) }
+    }
+
+    // FilmMaster: Night and Star Trails shutter; read when a recording starts.
+    override fun setNightShutter(millis: Int) {
+        TimeLapse.selectShutter(millis)
+        currentSettings.update { old -> old?.copy(nightShutterMillis = millis) }
     }
 
     override fun setTestPattern(newTestPattern: TestPattern) {

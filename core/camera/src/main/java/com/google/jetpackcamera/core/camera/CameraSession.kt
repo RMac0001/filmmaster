@@ -166,7 +166,7 @@ internal suspend fun runSingleCameraSession(
     val videoCaptureUseCase = try {
         when {
             sessionSettings.photoOnlyForFlash -> null
-            sessionSettings.timeLapse -> null
+            sessionSettings.timeLapseStyle != null -> null
             sessionSettings.captureMode == CaptureMode.STANDARD ||
                 sessionSettings.captureMode == CaptureMode.VIDEO_ONLY ->
                 withContext(backgroundDispatcher) {
@@ -203,7 +203,7 @@ internal suspend fun runSingleCameraSession(
     }
 
     // FilmMaster: Time Lapse records from frame analysis with its own encoder.
-    val timeLapseRecorder = if (sessionSettings.timeLapse) TimeLapseRecorder() else null
+    val timeLapseRecorder = sessionSettings.timeLapseStyle?.let { TimeLapseRecorder(it) }
     if (timeLapseRecorder != null) {
         launch { processTimeLapseControlEvents(timeLapseRecorder) }
     } else if (!sessionSettings.photoOnlyForFlash) {
@@ -368,6 +368,8 @@ internal suspend fun runSingleCameraSession(
                         highSpeedConfig
                     ) { camera ->
                         Log.d(TAG, "Camera session started")
+                        // FilmMaster: Night and Star Trails set the exposure on this camera.
+                        timeLapseRecorder?.attach(camera, captureResults)
                         launch {
                             processFocusMeteringEvents(
                                 camera.cameraInfo,

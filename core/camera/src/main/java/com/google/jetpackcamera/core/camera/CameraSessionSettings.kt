@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera
 
+import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.model.ProCaptureOptions
 import com.google.jetpackcamera.core.camera.effects.CameraEffectFeatureKey
 import com.google.jetpackcamera.core.camera.submode.CaptureSubModeFeatureKey
@@ -61,8 +62,9 @@ sealed interface PerpetualSessionSettings {
         val photoOnlyForFlash: Boolean = false,
         // FilmMaster: Slow Motion's capture rate (120 or 240), or null for normal video.
         val highSpeedFps: Int? = null,
-        // FilmMaster: Time Lapse swaps the video stream for frame analysis and its own encoder.
-        val timeLapse: Boolean = false
+        // FilmMaster: Time Lapse's style, or null outside Time Lapse. Time Lapse swaps the video
+        // stream for frame analysis and its own encoder.
+        val timeLapseStyle: TimeLapseStyle? = null
     ) : PerpetualSessionSettings
 
     /**

@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview.tools
 
+import com.google.jetpackcamera.core.camera.timelapse.NIGHT_SHUTTERS_MILLIS
+import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SPEEDS
 import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_AUTO
 import com.google.jetpackcamera.core.camera.slowmo.SLOW_MOTION_FPS_4X
@@ -135,9 +137,11 @@ internal fun CameraToolsPanel(
     // FilmMaster: Slow Motion's capture rate (120 or 240 fps); null outside Slow Motion.
     slowMotionFps: Int? = null,
     onSlowMotionFpsChange: (Int) -> Unit = {},
-    // FilmMaster: Time Lapse's speed (0 is Auto); null outside Time Lapse.
-    timeLapseSpeed: Int? = null,
-    onTimeLapseSpeedChange: (Int) -> Unit = {}
+    // FilmMaster: Time Lapse's choices; null outside Time Lapse.
+    timeLapse: TimeLapseChoices? = null,
+    onTimeLapseSpeedChange: (Int) -> Unit = {},
+    onTimeLapseStyleChange: (TimeLapseStyle) -> Unit = {},
+    onNightShutterChange: (Int) -> Unit = {}
 ) {
     Column(
         modifier
@@ -170,11 +174,29 @@ internal fun CameraToolsPanel(
                 }
             }
         }
-        if (timeLapseSpeed != null) {
-            OptionRow("Speed") {
-                TIME_LAPSE_SPEEDS.forEach { speed ->
-                    val label = if (speed == TIME_LAPSE_AUTO) "Auto" else "${speed}x"
-                    ToolChip(label, timeLapseSpeed == speed) { onTimeLapseSpeedChange(speed) }
+        if (timeLapse != null) {
+            OptionRow("Style") {
+                TimeLapseStyle.entries.forEach { style ->
+                    ToolChip(style.label(), timeLapse.style == style) {
+                        onTimeLapseStyleChange(style)
+                    }
+                }
+            }
+            if (timeLapse.style == TimeLapseStyle.STANDARD) {
+                OptionRow("Speed") {
+                    TIME_LAPSE_SPEEDS.forEach { speed ->
+                        val label = if (speed == TIME_LAPSE_AUTO) "Auto" else "${speed}x"
+                        ToolChip(label, timeLapse.speed == speed) { onTimeLapseSpeedChange(speed) }
+                    }
+                }
+            } else {
+                OptionRow("Shutter") {
+                    NIGHT_SHUTTERS_MILLIS.forEach { millis ->
+                        val label = if (millis == TIME_LAPSE_AUTO) "Auto" else "${millis / 1000} s"
+                        ToolChip(label, timeLapse.shutterMillis == millis) {
+                            onNightShutterChange(millis)
+                        }
+                    }
                 }
             }
         }
@@ -199,6 +221,15 @@ internal fun CameraToolsPanel(
             TextButton(onClick = onOpenLab) { Text("Lab: Manual Controls (debug)") }
         }
     }
+}
+
+/** FilmMaster: Time Lapse's choices as Camera Tools shows them. */
+data class TimeLapseChoices(val style: TimeLapseStyle, val speed: Int, val shutterMillis: Int)
+
+private fun TimeLapseStyle.label(): String = when (this) {
+    TimeLapseStyle.STANDARD -> "Standard"
+    TimeLapseStyle.NIGHT -> "Night"
+    TimeLapseStyle.STAR_TRAILS -> "Star Trails"
 }
 
 @Composable

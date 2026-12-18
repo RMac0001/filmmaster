@@ -49,8 +49,12 @@ internal class TimeLapseEncoder(
     var frames: Long = 0
         private set
 
-    fun encode(image: ImageProxy) {
-        val c = codec ?: start(image)
+    fun encode(image: ImageProxy) =
+        encode(image.width, image.height, image.imageInfo.rotationDegrees) { copyYuv(image, it) }
+
+    /** Encodes one frame that [fill] writes into the encoder's YUV input image. */
+    fun encode(width: Int, height: Int, rotationDegrees: Int, fill: (Image) -> Unit) {
+        val c = codec ?: start(width, height, rotationDegrees)
         val index = c.dequeueInputBuffer(Tokens.INPUT_TIMEOUT_US)
         if (index < 0) {
             Log.w(TAG, "Encoder busy; frame dropped")
@@ -63,7 +67,7 @@ internal class TimeLapseEncoder(
             c.queueInputBuffer(index, 0, 0, ptsUs(), 0)
             return
         }
-        copyYuv(image, input)
+        fill(input)
         c.queueInputBuffer(index, 0, size, ptsUs(), 0)
         frames++
         drain(endOfStream = false)
@@ -110,33 +114,34 @@ internal class TimeLapseEncoder(
 
     private fun ptsUs(): Long = frames * 1_000_000L / TIME_LAPSE_OUTPUT_FPS
 
-    private fun start(image: ImageProxy): MediaCodec {
+    private fun start(frameWidth: Int, frameHeight: Int, rotation: Int): MediaCodec {
         // Encoders want even sizes.
-        val width = image.width and 1.inv()
-        val height = image.height and 1.inv()
+        val width = frameWidth and 1.inv()
+        val height = frameHeight and 1.inv()
+        // Scaled from the 1080p rate by frame size, so 4K gets about four times as much.
+        val pixels = width.toLong() * height
+        val baseRate = if (highBitrate) Tokens.HIGH_BITRATE else Tokens.BITRATE
+        val bitrate = (baseRate * pixels / Tokens.PIXELS_1080P)
+            .coerceIn(baseRate.toLong(), Tokens.MAX_BITRATE).toInt()
         val mime = if (hevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
         val format = MediaFormat.createVideoFormat(mime, width, height).apply {
             setInteger(
                 MediaFormat.KEY_COLOR_FORMAT,
                 MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
             )
-            setInteger(
-                MediaFormat.KEY_BIT_RATE,
-                if (highBitrate) Tokens.HIGH_BITRATE else Tokens.BITRATE
-            )
+            setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
             setInteger(MediaFormat.KEY_FRAME_RATE, TIME_LAPSE_OUTPUT_FPS)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
         }
         val c = MediaCodec.createEncoderByType(mime)
         c.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         c.start()
-        val rotation = image.imageInfo.rotationDegrees
         muxer = MediaMuxer(output, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).apply {
             setOrientationHint(rotation)
             location?.let { setLocation(it.latitude.toFloat(), it.longitude.toFloat()) }
         }
         codec = c
-        Log.d(TAG, "Encoding $mime ${width}x$height, rotation $rotation")
+        Log.d(TAG, "Encoding $mime ${width}x$height at $bitrate b/s, rotation $rotation")
         return c
     }
 
@@ -182,6 +187,8 @@ internal class TimeLapseEncoder(
         const val EOS_DRAIN_TIMEOUT_NS = 3_000_000_000L
         const val BITRATE = 20_000_000
         const val HIGH_BITRATE = 40_000_000
+        const val MAX_BITRATE = 120_000_000L
+        const val PIXELS_1080P = 1920L * 1080
     }
 }
 
@@ -205,7 +212,7 @@ private fun copyYuv(src: ImageProxy, dst: Image) {
     }
 }
 
-private fun copyPlane(
+internal fun copyPlane(
     src: ByteBuffer,
     srcRowStride: Int,
     srcPixelStride: Int,
