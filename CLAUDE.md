@@ -75,6 +75,22 @@ Rules: vendor tags are undocumented and may change with any Pixel update, so any
 - `main` is FilmMaster. Local `jca-main` tracks `upstream/main`, for pulling in JCA changes later.
 - Work on `claude/<feature>` branches and open a PR to `main`. CI (`.github/workflows/ci.yml`) builds the stable debug APK and keeps it as an artifact. Claude merges the PR (merge commit) once CI is green; Roger doesn't merge.
 
+## Keeping Jetpack up to date
+
+At the start of each phase, before the plan is shown to Roger:
+
+1. Check for newer **stable** releases of CameraX and the other Jetpack/AndroidX libraries in `gradle/libs.versions.toml`, plus new commits on `upstream/main` (fetch and compare with `jca-main`). Alpha, beta and RC versions only if Roger asks.
+2. Read the release notes for each update and list any breaking changes, deprecations or behavior changes that touch FilmMaster code (especially `CameraSession.kt`, `manual/`, `mic/MicRouter.kt`, Dual mode and the stream-sharing limits in Lessons learned).
+3. Put the findings in the phase plan: what's new, what it would fix or unlock, what might break, and a recommendation (upgrade now, later, or skip).
+
+Upgrading, once Roger OKs it:
+
+- Do it on its own `claude/deps-<name>` branch, separate from feature work, one library (or one tightly linked group, like all CameraX artifacts) at a time.
+- No breaking changes to existing features. If an update would remove or change something FilmMaster relies on, don't upgrade; note it and tell Roger.
+- After each upgrade: build, install, and re-test the existing modes on the phone (Photo, Video, Night, Dual, RAW, Pro controls, mic routing, QR), not just the new feature. CI must be green before merging.
+- Pull JCA changes into `jca-main` first, then merge into `main` on a branch. Keep FilmMaster's `// FilmMaster:` changes when resolving conflicts.
+- Record the versions and any lessons in the phase status notes.
+
 ## Reference projects
 
 Check these before starting a phase. CameraX 1.5+ already does slow motion / high-frame-rate video and RAW (DNG) capture, so use those APIs before writing Camera2 code.
