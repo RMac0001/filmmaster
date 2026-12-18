@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera.timelapse
 
+import com.google.jetpackcamera.model.TimeLapseStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,25 +25,39 @@ import kotlinx.coroutines.flow.update
 const val TIME_LAPSE_AUTO = 0
 val TIME_LAPSE_SPEEDS: List<Int> = listOf(TIME_LAPSE_AUTO, 5, 10, 30, 120)
 
+/** Night and Star Trails shutter times in milliseconds; [TIME_LAPSE_AUTO] meters the scene. */
+val NIGHT_SHUTTERS_MILLIS: List<Int> =
+    listOf(TIME_LAPSE_AUTO, 1_000, 2_000, 4_000, 8_000, 16_000)
+
 /** Frame rate of the finished clip. */
 internal const val TIME_LAPSE_OUTPUT_FPS = 30
 
 /**
- * What the Time Lapse badge shows. [speed] is the chosen speed ([TIME_LAPSE_AUTO] for Auto);
- * while [recording], [currentSpeed] is the speed in use now and the times are in milliseconds.
+ * What the Time Lapse badge shows. [speed] and [shutterMillis] are the chosen values
+ * ([TIME_LAPSE_AUTO] for Auto). While [recording], [currentSpeed] (Standard) or
+ * [currentShutterMillis] and [currentIso] (Night, Star Trails) are in use, and the times are in
+ * milliseconds.
  */
 data class TimeLapseStatus(
+    val style: TimeLapseStyle,
     val speed: Int,
+    val shutterMillis: Int,
     val recording: Boolean = false,
     val currentSpeed: Int = speed,
+    val currentShutterMillis: Int = shutterMillis,
+    val currentIso: Int = 0,
     val recordedMillis: Long = 0,
     val clipMillis: Long = 0
 )
 
-/** Shared Time Lapse state: the chosen speed, and the status while the mode is open. */
+/** Shared Time Lapse state: the chosen speed and shutter, and the status while it's open. */
 object TimeLapse {
     @Volatile
     var speed: Int = TIME_LAPSE_AUTO
+        private set
+
+    @Volatile
+    var shutterMillis: Int = TIME_LAPSE_AUTO
         private set
 
     private val _status = MutableStateFlow<TimeLapseStatus?>(null)
@@ -56,6 +71,21 @@ object TimeLapse {
             if (s == null || s.recording) s else s.copy(speed = newSpeed, currentSpeed = newSpeed)
         }
     }
+
+    fun selectShutter(newShutterMillis: Int) {
+        shutterMillis = newShutterMillis
+        _status.update { s ->
+            if (s == null || s.recording) {
+                s
+            } else {
+                s.copy(shutterMillis = newShutterMillis, currentShutterMillis = newShutterMillis)
+            }
+        }
+    }
+
+    /** The status before recording in [style]. */
+    internal fun idleStatus(style: TimeLapseStyle) =
+        TimeLapseStatus(style = style, speed = speed, shutterMillis = shutterMillis)
 
     internal fun setStatus(status: TimeLapseStatus?) {
         _status.value = status

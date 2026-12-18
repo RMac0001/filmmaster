@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera
 
+import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.model.ProCaptureOptions
 import android.content.ContentResolver
 import android.location.Location
@@ -288,6 +289,12 @@ interface CameraSystem {
 
     /** FilmMaster: Time Lapse's speed (5, 10, 30 or 120), or 0 for Auto. */
     fun setTimeLapseSpeed(speed: Int) {}
+
+    /** FilmMaster: Time Lapse's style: Standard, Night or Star Trails. */
+    fun setTimeLapseStyle(style: TimeLapseStyle) {}
+
+    /** FilmMaster: the Night and Star Trails shutter in milliseconds, or 0 for Auto. */
+    fun setNightShutter(millis: Int) {}
 
     suspend fun setCaptureMode(captureMode: CaptureMode)
 

@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.feature.preview.tools.TimeLapseChoices
+import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.slowmo.SLOW_MOTION_SUB_MODE_ID
 import com.google.jetpackcamera.model.ManualWhiteBalance
@@ -193,16 +195,26 @@ class PreviewViewModel @Inject constructor(
         viewModelScope.launch { cameraSystemRepository.getCameraSystem().setSlowMotionFps(fps) }
     }
 
-    /** FilmMaster: Time Lapse's speed (0 is Auto) while Time Lapse is the mode, else null. */
-    val timeLapseSpeed: StateFlow<Int?> = cameraSystemRepository.currentSettings
+    /** FilmMaster: Time Lapse's style, speed and shutter while Time Lapse is the mode. */
+    val timeLapseChoices: StateFlow<TimeLapseChoices?> = cameraSystemRepository.currentSettings
         .map { settings ->
-            settings?.takeIf { it.captureSubModeId == TIME_LAPSE_SUB_MODE_ID }?.timeLapseSpeed
+            settings?.takeIf { it.captureSubModeId == TIME_LAPSE_SUB_MODE_ID }?.let {
+                TimeLapseChoices(it.timeLapseStyle, it.timeLapseSpeed, it.nightShutterMillis)
+            }
         }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun setTimeLapseSpeed(speed: Int) {
         viewModelScope.launch { cameraSystemRepository.getCameraSystem().setTimeLapseSpeed(speed) }
+    }
+
+    fun setTimeLapseStyle(style: TimeLapseStyle) {
+        viewModelScope.launch { cameraSystemRepository.getCameraSystem().setTimeLapseStyle(style) }
+    }
+
+    fun setNightShutter(millis: Int) {
+        viewModelScope.launch { cameraSystemRepository.getCameraSystem().setNightShutter(millis) }
     }
 
     /** Video mode: the Flat profile instead of RAW. */

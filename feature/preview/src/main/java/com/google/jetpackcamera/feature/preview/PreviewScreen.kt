@@ -185,7 +185,7 @@ fun PreviewScreen(
     val burst = remember { BurstState() }
     val extras by viewModel.cameraExtras.collectAsState()
     val slowMotionFps by viewModel.slowMotionFps.collectAsState()
-    val timeLapseSpeed by viewModel.timeLapseSpeed.collectAsState()
+    val timeLapseChoices by viewModel.timeLapseChoices.collectAsState()
     val proMode by viewModel.proMode.collectAsState()
     val proVideoMode by viewModel.proVideoMode.collectAsState()
     val hdrVideo by viewModel.hdrVideo.collectAsState()
@@ -215,7 +215,7 @@ fun PreviewScreen(
     CompositionLocalProvider(
         LocalExposureAdjust provides exposureAdjust,
         LocalShowThirdsGrid provides showThirdsGrid,
-        LocalShowMicBadge provides (slowMotionFps == null && timeLapseSpeed == null),
+        LocalShowMicBadge provides (slowMotionFps == null && timeLapseChoices == null),
         LocalCaptureTimer provides captureTimer,
         LocalBurst provides burst,
         LocalFloatingShutter provides floatingShutterEvents.takeIf { extras.floatingShutter },
@@ -343,8 +343,10 @@ fun PreviewScreen(
                     },
                     slowMotionFps = slowMotionFps,
                     onSlowMotionFpsChange = viewModel::setSlowMotionFps,
-                    timeLapseSpeed = timeLapseSpeed,
+                    timeLapse = timeLapseChoices,
                     onTimeLapseSpeedChange = viewModel::setTimeLapseSpeed,
+                    onTimeLapseStyleChange = viewModel::setTimeLapseStyle,
+                    onNightShutterChange = viewModel::setNightShutter,
                     proContent = if (proMode) {
                         {
                             ProDialsSection(

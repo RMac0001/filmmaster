@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.ui.components.capture
 
+import com.google.jetpackcamera.model.TimeLapseStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,13 +46,23 @@ private object TimeLapseBadgeTokens {
 fun TimeLapseBadge(modifier: Modifier = Modifier) {
     val status by TimeLapse.status.collectAsState()
     val current = status ?: return
-    val text = if (current.recording) {
-        "${current.currentSpeed}x · ${clock(current.recordedMillis)} → " +
-            "${clock(current.clipMillis)} clip"
-    } else if (current.speed == TIME_LAPSE_AUTO) {
-        "Time Lapse · Auto speed"
-    } else {
-        "Time Lapse · ${current.speed}x"
+    val name = when (current.style) {
+        TimeLapseStyle.STANDARD -> "Time Lapse"
+        TimeLapseStyle.NIGHT -> "Night Time Lapse"
+        TimeLapseStyle.STAR_TRAILS -> "Star Trails"
+    }
+    val night = current.style != TimeLapseStyle.STANDARD
+    val text = when {
+        current.recording && night ->
+            "${shutter(current.currentShutterMillis)} · ISO ${current.currentIso} · " +
+                "${clock(current.recordedMillis)} → ${clock(current.clipMillis)} clip"
+        current.recording ->
+            "${current.currentSpeed}x · ${clock(current.recordedMillis)} → " +
+                "${clock(current.clipMillis)} clip"
+        night && current.shutterMillis == TIME_LAPSE_AUTO -> "$name · Auto shutter · Use a tripod"
+        night -> "$name · ${shutter(current.shutterMillis)} · Use a tripod"
+        current.speed == TIME_LAPSE_AUTO -> "$name · Auto speed"
+        else -> "$name · ${current.speed}x"
     }
     Text(
         text = text,
@@ -63,6 +74,13 @@ fun TimeLapseBadge(modifier: Modifier = Modifier) {
             .padding(horizontal = 10.dp, vertical = 5.dp)
     )
 }
+
+private fun shutter(millis: Int): String =
+    if (millis % TimeLapseBadgeTokens.MILLIS_PER_SECOND == 0) {
+        "${millis / TimeLapseBadgeTokens.MILLIS_PER_SECOND} s"
+    } else {
+        "%.1f s".format(millis / TimeLapseBadgeTokens.MILLIS_PER_SECOND.toFloat())
+    }
 
 private fun clock(millis: Long): String {
     val seconds = millis / TimeLapseBadgeTokens.MILLIS_PER_SECOND
