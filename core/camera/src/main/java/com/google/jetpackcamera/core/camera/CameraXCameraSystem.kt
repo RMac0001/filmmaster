@@ -106,6 +106,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
@@ -152,6 +153,10 @@ class CameraXCameraSystem(
     private val focusMeteringEvents =
         Channel<CameraEvent.FocusMeteringEvent>(capacity = Channel.CONFLATED)
     private val videoCaptureControlEvents = Channel<VideoCaptureControlEvent>()
+
+    // FilmMaster: true while a video held from Photo mode needs the video stream that a flash
+    // photo session leaves out (see [flashNeedsPhotoOnly]).
+    private val flashVideoHeld = MutableStateFlow(false)
 
     private val currentSettings = MutableStateFlow<CameraAppSettings?>(null)
     private var externalCaptureMode: ExternalCaptureMode = ExternalCaptureMode.Standard
@@ -606,7 +611,9 @@ class CameraXCameraSystem(
         val transientSettings = MutableStateFlow<TransientSessionSettings?>(null)
         currentSettings
             .filterNotNull()
-            .map { currentCameraSettings ->
+            // FilmMaster: a held video rebinds a flash photo session with its video stream.
+            .combine(flashVideoHeld) { settings, videoHeld -> settings to videoHeld }
+            .map { (currentCameraSettings, videoHeld) ->
                 transientSettings.value = TransientSessionSettings(
                     isAudioEnabled = currentCameraSettings.audioEnabled,
                     deviceRotation = currentCameraSettings.deviceRotation,
@@ -675,7 +682,10 @@ class CameraXCameraSystem(
                             currentCameraSettings.proCapture
                         } else {
                             ProCaptureOptions()
-                        }
+                        },
+                        // FilmMaster: the back flash fires only without the video stream.
+                        photoOnlyForFlash = currentCameraSettings.flashNeedsPhotoOnly() &&
+                            !videoHeld
                     )
                 }
             }
@@ -901,16 +911,48 @@ class CameraXCameraSystem(
         location: Location?,
         onVideoRecord: (OnVideoRecordEvent) -> Unit
     ) {
-        videoCaptureControlEvents.send(
-            VideoCaptureControlEvent.StartRecordingEvent(
-                saveLocation = saveLocation,
-                maxVideoDuration = currentSettings.value?.maxVideoDurationMillis
-                    ?: UNLIMITED_VIDEO_DURATION,
-                location = location?.takeIfInBounds(),
-                onVideoRecord = onVideoRecord
+        // FilmMaster: a flash photo session has no video stream, so a held video binds the
+        // camera again with one, and goes back to photo only once the video is saved.
+        val needsVideoStream = currentSettings.value?.flashNeedsPhotoOnly() == true
+        if (needsVideoStream) flashVideoHeld.value = true
+        val onEvent: (OnVideoRecordEvent) -> Unit = if (needsVideoStream) {
+            { event ->
+                onVideoRecord(event)
+                if (event is OnVideoRecordEvent.OnVideoRecorded ||
+                    event is OnVideoRecordEvent.OnVideoRecordError
+                ) {
+                    flashVideoHeld.value = false
+                }
+            }
+        } else {
+            onVideoRecord
+        }
+        try {
+            videoCaptureControlEvents.send(
+                VideoCaptureControlEvent.StartRecordingEvent(
+                    saveLocation = saveLocation,
+                    maxVideoDuration = currentSettings.value?.maxVideoDurationMillis
+                        ?: UNLIMITED_VIDEO_DURATION,
+                    location = location?.takeIfInBounds(),
+                    onVideoRecord = onEvent
+                )
             )
-        )
+        } catch (e: Exception) {
+            if (needsVideoStream) flashVideoHeld.value = false
+            throw e
+        }
     }
+
+    /**
+     * FilmMaster: in Photo mode (photo and video bound together) the camera runs a video session,
+     * where CameraX fakes the back flash with a short torch that doesn't light the photo. With the
+     * back flash on or auto, Photo mode binds only the photo stream so the real flash fires.
+     */
+    private fun CameraAppSettings.flashNeedsPhotoOnly(): Boolean =
+        captureMode == CaptureMode.STANDARD &&
+            cameraLensFacing == LensFacing.BACK &&
+            (flashMode == FlashMode.ON || flashMode == FlashMode.AUTO) &&
+            registeredSubModes[activeCaptureSubModeId] == null
 
     override suspend fun pauseVideoRecording() {
         videoCaptureControlEvents.send(VideoCaptureControlEvent.PauseRecordingEvent)

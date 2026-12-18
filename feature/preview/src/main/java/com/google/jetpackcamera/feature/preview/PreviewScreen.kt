@@ -46,6 +46,10 @@ import com.google.jetpackcamera.feature.preview.recording.BackgroundRecordingEff
 
 import android.util.Log
 import androidx.camera.core.SurfaceRequest
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Alignment
+import com.google.jetpackcamera.ui.components.capture.quicksettings.ui.FlashModeIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -237,9 +241,18 @@ fun PreviewScreen(
                 )
             }
         },
-        // FilmMaster: no status icons across the top; one Camera Tools button holds Burst, Timer,
-        // Grid, Pro's dials and the debug Lab.
-        topBar = { _ -> },
+        // FilmMaster: the only status icon across the top is the flash mode, at the left, shown
+        // when the flash isn't off. One Camera Tools button holds Burst, Timer, Grid, Pro's dials
+        // and the debug Lab.
+        topBar = { slotModifier ->
+            val flashState = remember { derivedStateOf { readyStateProvider().flashModeUiState } }
+            Box(slotModifier.fillMaxWidth()) {
+                FlashModeIndicator(
+                    flashModeUiState = flashState.value,
+                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp)
+                )
+            }
+        },
         topBarTrailingContent = { slotModifier ->
             CameraToolsButton(
                 open = toolsOpen,

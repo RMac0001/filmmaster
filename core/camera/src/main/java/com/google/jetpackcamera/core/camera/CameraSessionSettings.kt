@@ -56,7 +56,9 @@ sealed interface PerpetualSessionSettings {
         val lowLightBoostPriority: LowLightBoostPriority,
         val activeCaptureSubMode: CaptureSubModeFeatureKey? = null,
         // FilmMaster: Pro mode's RAW and lens lock (default outside Pro).
-        val proCapture: ProCaptureOptions = ProCaptureOptions()
+        val proCapture: ProCaptureOptions = ProCaptureOptions(),
+        // FilmMaster: Photo mode without its video stream, so the back flash fires.
+        val photoOnlyForFlash: Boolean = false
     ) : PerpetualSessionSettings
 
     /**
