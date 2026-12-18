@@ -17,6 +17,7 @@
 
 package com.google.jetpackcamera.core.camera
 
+import com.google.jetpackcamera.core.camera.cinematic.CINEMATIC_PAN_FPS
 import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.TimeLapse
 import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SUB_MODE_ID
@@ -665,6 +666,11 @@ class CameraXCameraSystem(
                         cameraConstraints = cameraConstraints
                     )
 
+                    // FilmMaster: Cinematic Pan in plain Video mode: 60 fps, stabilized, SDR.
+                    val cinematicPan = currentCameraSettings.cinematicPan &&
+                        activeSubMode == null &&
+                        currentCameraSettings.captureMode == CaptureMode.VIDEO_ONLY
+
                     val activeCameraEffect = cameraEffectProviders.keys.firstOrNull {
                         it.id == currentCameraSettings.selectedCameraEffect
                     }
@@ -673,9 +679,25 @@ class CameraXCameraSystem(
                         aspectRatio = currentCameraSettings.aspectRatio,
                         captureMode = currentCameraSettings.captureMode,
                         activeCameraEffect = activeCameraEffect,
-                        targetFrameRate = currentCameraSettings.targetFrameRate,
-                        stabilizationMode = resolvedStabilizationMode,
-                        dynamicRange = currentCameraSettings.dynamicRange,
+                        targetFrameRate = if (cinematicPan) {
+                            CINEMATIC_PAN_FPS
+                        } else {
+                            currentCameraSettings.targetFrameRate
+                        },
+                        // FilmMaster: JCA turns stabilization off at 60 fps in general; this
+                        // phone keeps preview stabilization at 60 fps.
+                        stabilizationMode = if (cinematicPan &&
+                            StabilizationMode.ON in cameraConstraints.supportedStabilizationModes
+                        ) {
+                            StabilizationMode.ON
+                        } else {
+                            resolvedStabilizationMode
+                        },
+                        dynamicRange = if (cinematicPan) {
+                            DynamicRange.SDR
+                        } else {
+                            currentCameraSettings.dynamicRange
+                        },
                         videoQuality = currentCameraSettings.videoQuality,
                         mirrorMode = currentCameraSettings.mirrorMode,
                         imageFormat = currentCameraSettings.imageFormat,
@@ -697,7 +719,8 @@ class CameraXCameraSystem(
                         // FilmMaster: Time Lapse records from frame analysis.
                         timeLapseStyle = currentCameraSettings.timeLapseStyle.takeIf {
                             activeSubMode?.key?.id == TIME_LAPSE_SUB_MODE_ID
-                        }
+                        },
+                        cinematicPan = cinematicPan
                     )
                 }
             }
@@ -1008,6 +1031,11 @@ class CameraXCameraSystem(
     // FilmMaster: Time Lapse's style; Night and Star Trails bind a 4K frame stream.
     override fun setTimeLapseStyle(style: TimeLapseStyle) {
         currentSettings.update { old -> old?.copy(timeLapseStyle = style) }
+    }
+
+    // FilmMaster: Cinematic Pan; binds the camera again at 60 fps.
+    override fun setCinematicPan(on: Boolean) {
+        currentSettings.update { old -> old?.copy(cinematicPan = on) }
     }
 
     // FilmMaster: Night and Star Trails shutter; read when a recording starts.

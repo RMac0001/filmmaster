@@ -141,7 +141,10 @@ internal fun CameraToolsPanel(
     timeLapse: TimeLapseChoices? = null,
     onTimeLapseSpeedChange: (Int) -> Unit = {},
     onTimeLapseStyleChange: (TimeLapseStyle) -> Unit = {},
-    onNightShutterChange: (Int) -> Unit = {}
+    onNightShutterChange: (Int) -> Unit = {},
+    // FilmMaster: Video mode's Cinematic Pan; null outside plain Video.
+    cinematicPan: Boolean? = null,
+    onCinematicPanChange: (Boolean) -> Unit = {}
 ) {
     Column(
         modifier
@@ -172,6 +175,12 @@ internal fun CameraToolsPanel(
                 ToolChip("8x", slowMotionFps == SLOW_MOTION_FPS_8X) {
                     onSlowMotionFpsChange(SLOW_MOTION_FPS_8X)
                 }
+            }
+        }
+        if (cinematicPan != null) {
+            OptionRow("Pans") {
+                ToolChip("Normal", !cinematicPan) { onCinematicPanChange(false) }
+                ToolChip("Cinematic", cinematicPan) { onCinematicPanChange(true) }
             }
         }
         if (timeLapse != null) {
