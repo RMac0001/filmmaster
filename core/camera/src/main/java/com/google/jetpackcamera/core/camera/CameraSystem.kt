@@ -283,6 +283,9 @@ interface CameraSystem {
     /** FilmMaster: Pro mode's RAW and lens lock. */
     fun setProCapture(options: ProCaptureOptions) {}
 
+    /** FilmMaster: Slow Motion's capture rate, 120 (4x) or 240 (8x) fps. */
+    fun setSlowMotionFps(fps: Int) {}
+
     suspend fun setCaptureMode(captureMode: CaptureMode)
 
     /**

@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview.tools
 
+import com.google.jetpackcamera.core.camera.slowmo.SLOW_MOTION_FPS_4X
+import com.google.jetpackcamera.core.camera.slowmo.SLOW_MOTION_FPS_8X
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -127,7 +129,10 @@ internal fun CameraToolsPanel(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenLab: (() -> Unit)? = null,
-    proContent: (@Composable () -> Unit)? = null
+    proContent: (@Composable () -> Unit)? = null,
+    // FilmMaster: Slow Motion's capture rate (120 or 240 fps); null outside Slow Motion.
+    slowMotionFps: Int? = null,
+    onSlowMotionFpsChange: (Int) -> Unit = {}
 ) {
     Column(
         modifier
@@ -149,6 +154,16 @@ internal fun CameraToolsPanel(
                 modifier = Modifier.weight(1f)
             )
             TextButton(onClick = onClose) { Text("Done") }
+        }
+        if (slowMotionFps != null) {
+            OptionRow("Speed") {
+                ToolChip("4x", slowMotionFps == SLOW_MOTION_FPS_4X) {
+                    onSlowMotionFpsChange(SLOW_MOTION_FPS_4X)
+                }
+                ToolChip("8x", slowMotionFps == SLOW_MOTION_FPS_8X) {
+                    onSlowMotionFpsChange(SLOW_MOTION_FPS_8X)
+                }
+            }
         }
         OptionRow("Burst") {
             ToolChip("Off", !burstOn) { onBurstChange(false) }

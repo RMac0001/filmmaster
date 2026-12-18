@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.core.camera.slowmo.SLOW_MOTION_SUB_MODE_ID
 import com.google.jetpackcamera.model.ManualWhiteBalance
 import com.google.jetpackcamera.model.ProPreset
 import com.google.jetpackcamera.model.CaptureMode
@@ -178,6 +179,18 @@ class PreviewViewModel @Inject constructor(
     val proMode: StateFlow<Boolean> = proBaseMode
         .map { it != null }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** FilmMaster: Slow Motion's capture rate while Slow Motion is the mode, else null. */
+    val slowMotionFps: StateFlow<Int?> = cameraSystemRepository.currentSettings
+        .map { settings ->
+            settings?.takeIf { it.captureSubModeId == SLOW_MOTION_SUB_MODE_ID }?.slowMotionFps
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setSlowMotionFps(fps: Int) {
+        viewModelScope.launch { cameraSystemRepository.getCameraSystem().setSlowMotionFps(fps) }
+    }
 
     /** Video mode: the Flat profile instead of RAW. */
     val proVideoMode: StateFlow<Boolean> = proBaseMode

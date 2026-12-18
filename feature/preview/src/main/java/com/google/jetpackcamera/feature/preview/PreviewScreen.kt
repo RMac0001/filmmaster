@@ -47,6 +47,7 @@ import com.google.jetpackcamera.feature.preview.recording.BackgroundRecordingEff
 import android.util.Log
 import androidx.camera.core.SurfaceRequest
 import androidx.compose.foundation.layout.Box
+import com.google.jetpackcamera.ui.components.capture.LocalShowMicBadge
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Alignment
 import com.google.jetpackcamera.ui.components.capture.quicksettings.ui.FlashModeIndicator
@@ -183,6 +184,7 @@ fun PreviewScreen(
     val captureTimer = remember { CaptureTimerState() }
     val burst = remember { BurstState() }
     val extras by viewModel.cameraExtras.collectAsState()
+    val slowMotionFps by viewModel.slowMotionFps.collectAsState()
     val proMode by viewModel.proMode.collectAsState()
     val proVideoMode by viewModel.proVideoMode.collectAsState()
     val hdrVideo by viewModel.hdrVideo.collectAsState()
@@ -212,6 +214,7 @@ fun PreviewScreen(
     CompositionLocalProvider(
         LocalExposureAdjust provides exposureAdjust,
         LocalShowThirdsGrid provides showThirdsGrid,
+        LocalShowMicBadge provides (slowMotionFps == null),
         LocalCaptureTimer provides captureTimer,
         LocalBurst provides burst,
         LocalFloatingShutter provides floatingShutterEvents.takeIf { extras.floatingShutter },
@@ -337,6 +340,8 @@ fun PreviewScreen(
                     } else {
                         null
                     },
+                    slowMotionFps = slowMotionFps,
+                    onSlowMotionFpsChange = viewModel::setSlowMotionFps,
                     proContent = if (proMode) {
                         {
                             ProDialsSection(

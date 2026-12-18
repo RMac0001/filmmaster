@@ -107,6 +107,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import com.google.jetpackcamera.core.camera.slowmo.SLOW_MOTION_SUB_MODE_ID
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
@@ -685,7 +686,11 @@ class CameraXCameraSystem(
                         },
                         // FilmMaster: the back flash fires only without the video stream.
                         photoOnlyForFlash = currentCameraSettings.flashNeedsPhotoOnly() &&
-                            !videoHeld
+                            !videoHeld,
+                        // FilmMaster: Slow Motion records through a high-speed session.
+                        highSpeedFps = currentCameraSettings.slowMotionFps.takeIf {
+                            activeSubMode?.key?.id == SLOW_MOTION_SUB_MODE_ID
+                        }
                     )
                 }
             }
@@ -980,6 +985,11 @@ class CameraXCameraSystem(
     // FilmMaster: Pro mode's RAW and lens lock; changing them binds the camera again.
     override fun setProCapture(options: ProCaptureOptions) {
         currentSettings.update { old -> old?.copy(proCapture = options) }
+    }
+
+    // FilmMaster: Slow Motion's speed; changing it binds the camera again.
+    override fun setSlowMotionFps(fps: Int) {
+        currentSettings.update { old -> old?.copy(slowMotionFps = fps) }
     }
 
     override fun setTestPattern(newTestPattern: TestPattern) {

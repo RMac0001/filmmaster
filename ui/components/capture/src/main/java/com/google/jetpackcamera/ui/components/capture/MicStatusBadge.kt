@@ -54,8 +54,13 @@ private val PhoneMicColor = Color(0xFFBDBDBD)
  * Green: a plugged-in mic. Amber: recording fell back to the phone's mic.
  * Grey: the phone's mic.
  */
+/** Whether the mic badge is shown; false in modes that record no sound. */
+val LocalShowMicBadge = androidx.compose.runtime.compositionLocalOf { true }
+
 @Composable
 fun MicStatusBadge(modifier: Modifier = Modifier) {
+    // FilmMaster: no badge in modes that record no sound (Slow Motion).
+    if (!LocalShowMicBadge.current) return
     val context = LocalContext.current
     remember(context) { MicRouter.init(context) }
     val status by MicRouter.status.collectAsState()
