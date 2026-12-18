@@ -190,6 +190,7 @@ fun PreviewScreen(
     val timeLapseChoices by viewModel.timeLapseChoices.collectAsState()
     val cinematicPan by viewModel.cinematicPan.collectAsState()
     val motionStatus by Motion.status.collectAsState()
+    val motionStyle by viewModel.motionStyle.collectAsState()
     val proMode by viewModel.proMode.collectAsState()
     val proVideoMode by viewModel.proVideoMode.collectAsState()
     val hdrVideo by viewModel.hdrVideo.collectAsState()
@@ -361,6 +362,8 @@ fun PreviewScreen(
                     onNightShutterChange = viewModel::setNightShutter,
                     cinematicPan = cinematicPan,
                     onCinematicPanChange = viewModel::setCinematicPan,
+                    motionStyle = motionStyle,
+                    onMotionStyleChange = viewModel::setMotionStyle,
                     proContent = if (proMode) {
                         {
                             ProDialsSection(

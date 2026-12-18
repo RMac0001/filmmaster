@@ -40,6 +40,15 @@ import kotlinx.coroutines.withTimeout
 
 private const val TAG = "Motion"
 
+/** Motion mode's two kinds of photo. */
+enum class MotionStyle(internal val durationNanos: Long, internal val fileSuffix: String) {
+    /** Everything moving blurs; still things stay sharp. 3 s of frames. */
+    LONG_EXPOSURE(3_000_000_000L, "LongExposure"),
+
+    /** The subject stays sharp; the background streaks. 1 s of frames. */
+    ACTION_PAN(1_000_000_000L, "ActionPan")
+}
+
 /** What Motion mode is doing, for the badge on the viewfinder. */
 data class MotionStatus(
     val capturing: Boolean = false,
@@ -56,6 +65,15 @@ object Motion {
 
     /** Null outside Motion mode. */
     val status: StateFlow<MotionStatus?> = _status.asStateFlow()
+
+    private val _style = MutableStateFlow(MotionStyle.LONG_EXPOSURE)
+
+    /** The chosen style; starts on Long Exposure each time the app opens. */
+    val style: StateFlow<MotionStyle> = _style.asStateFlow()
+
+    fun selectStyle(style: MotionStyle) {
+        _style.value = style
+    }
 
     @Volatile
     private var recorder: MotionRecorder? = null
@@ -77,20 +95,23 @@ object Motion {
     }
 
     /**
-     * Takes a Long Exposure photo and saves it to the gallery. Returns its URI. [onCaptureStarted]
-     * runs as the frames start.
+     * Takes a photo in the chosen [style] and saves it to the gallery. Returns its URI.
+     * [onCaptureStarted] runs as the frames start.
      */
-    internal suspend fun takeLongExposure(
+    internal suspend fun takePhoto(
         contentResolver: ContentResolver,
         filePathGenerator: FilePathGenerator,
         onCaptureStarted: () -> Unit
     ): Uri {
         val active = recorder ?: error("Motion mode isn't ready")
+        val chosen = _style.value
         onCaptureStarted()
         try {
-            val timeoutMillis = Tokens.DURATION_NANOS / NANOS_PER_MILLI + Tokens.SLACK_MILLIS
-            val result = withTimeout(timeoutMillis) { active.collect(Tokens.DURATION_NANOS) }
-            Log.d(TAG, "Long exposure from ${result.frames} frames")
+            val timeoutMillis = chosen.durationNanos / NANOS_PER_MILLI + Tokens.SLACK_MILLIS
+            val result = withTimeout(timeoutMillis) {
+                active.collect(chosen.durationNanos, chosen == MotionStyle.ACTION_PAN)
+            }
+            Log.d(TAG, "${chosen.fileSuffix} from ${result.frames} frames")
             return withContext(Dispatchers.Default) {
                 val upright = if (result.rotationDegrees == 0) {
                     result.bitmap
@@ -102,7 +123,7 @@ object Motion {
                     ).also { result.bitmap.recycle() }
                 }
                 try {
-                    save(contentResolver, filePathGenerator) { out ->
+                    save(contentResolver, filePathGenerator, chosen.fileSuffix) { out ->
                         upright.compress(Bitmap.CompressFormat.JPEG, Tokens.JPEG_QUALITY, out)
                     }
                 } finally {
@@ -118,19 +139,20 @@ object Motion {
     private fun save(
         resolver: ContentResolver,
         filePathGenerator: FilePathGenerator,
+        suffix: String,
         write: (java.io.OutputStream) -> Unit
     ): Uri {
         val values = ContentValues().apply {
             put(
                 MediaStore.Images.Media.DISPLAY_NAME,
-                filePathGenerator.generateImageFilename(suffixText = "LongExposure")
+                filePathGenerator.generateImageFilename(suffixText = suffix)
             )
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
             put(MediaStore.Images.Media.RELATIVE_PATH, filePathGenerator.relativeImageOutputPath)
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("MediaStore refused the Long Exposure photo")
+            ?: error("MediaStore refused the Motion photo")
         try {
             resolver.openOutputStream(uri)?.use(write) ?: error("Could not open $uri")
             resolver.update(
@@ -147,7 +169,6 @@ object Motion {
     }
 
     private object Tokens {
-        const val DURATION_NANOS = 3_000_000_000L
         const val SLACK_MILLIS = 5_000L
         const val JPEG_QUALITY = 95
     }
@@ -191,7 +212,7 @@ internal class MotionRecorder {
     private var gl: Gl? = null
     private var live: Job? = null
 
-    private class Job(val durationNanos: Long) {
+    private class Job(val durationNanos: Long, val actionPan: Boolean) {
         val done = CompletableDeferred<LongExposureResult>()
         var startNanos = 0L
         var stack: LongExposure? = null
@@ -210,9 +231,15 @@ internal class MotionRecorder {
         try {
             val timestamp = image.imageInfo.timestamp
             val frames = current.stack
-                ?: LongExposure(gl ?: Gl().also { gl = it }).also { current.stack = it }
+                ?: LongExposure(gl ?: Gl().also { gl = it }, current.actionPan)
+                    .also { current.stack = it }
             if (current.startNanos == 0L) current.startNanos = timestamp
             frames.add(image)
+            // Finding Action Pan's subject takes a moment; the time starts after it.
+            if (current.actionPan && frames.frames == 1) {
+                current.startNanos = 0L
+                return
+            }
             val elapsed = timestamp - current.startNanos
             if (elapsed < current.durationNanos) {
                 val left =
@@ -242,9 +269,9 @@ internal class MotionRecorder {
         if (live === capture) live = null
     }
 
-    /** Stacks [durationNanos] of frames. */
-    suspend fun collect(durationNanos: Long): LongExposureResult {
-        val next = Job(durationNanos)
+    /** Stacks [durationNanos] of frames, lined up on the subject for [actionPan]. */
+    suspend fun collect(durationNanos: Long, actionPan: Boolean): LongExposureResult {
+        val next = Job(durationNanos, actionPan)
         job = next
         Motion.setStatus(
             MotionStatus(capturing = true, secondsLeft = (durationNanos / NANOS_PER_SECOND).toInt())

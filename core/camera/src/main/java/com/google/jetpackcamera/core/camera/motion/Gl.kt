@@ -44,6 +44,9 @@ internal class Gl {
     /** Copies a texture, clamped to 0..1. */
     val copyProgram: Int
 
+    /** Action Pan: the sharp subject from one frame over the blended picture. */
+    val compositeProgram: Int
+
     init {
         val version = IntArray(2)
         check(EGL14.eglInitialize(display, version, 0, version, 1)) { "eglInitialize failed" }
@@ -79,6 +82,7 @@ internal class Gl {
         frameProgram = program(FRAME_SHADER)
         shrinkProgram = program(SHRINK_SHADER)
         copyProgram = program(COPY_SHADER)
+        compositeProgram = program(COMPOSITE_SHADER)
 
         // A triangle strip covering the whole target.
         val vertices = ByteBuffer.allocateDirect(QUAD.size * Float.SIZE_BYTES)
@@ -113,6 +117,7 @@ internal class Gl {
         GLES30.glDeleteProgram(frameProgram)
         GLES30.glDeleteProgram(shrinkProgram)
         GLES30.glDeleteProgram(copyProgram)
+        GLES30.glDeleteProgram(compositeProgram)
         EGL14.eglMakeCurrent(
             display,
             EGL14.EGL_NO_SURFACE,
@@ -202,6 +207,28 @@ void main() {
         }
     }
     color = vec4(vec3(sum / 16.0), 1.0);
+}
+"""
+
+        // The mask's soft edge (confidence 0.35 to 0.65) blends the two.
+        const val COMPOSITE_SHADER = """#version 300 es
+precision highp float;
+in vec2 uv;
+uniform sampler2D src;
+uniform sampler2D yTex;
+uniform sampler2D uvTex;
+uniform sampler2D mask;
+out vec4 color;
+void main() {
+    float y = texture(yTex, uv).r;
+    vec2 c = texture(uvTex, uv).rg - 0.5;
+    vec3 subject = vec3(
+        y + 1.402 * c.y,
+        y - 0.344136 * c.x - 0.714136 * c.y,
+        y + 1.772 * c.x
+    );
+    float a = smoothstep(0.35, 0.65, texture(mask, uv).r);
+    color = vec4(clamp(mix(texture(src, uv).rgb, subject, a), 0.0, 1.0), 1.0);
 }
 """
 

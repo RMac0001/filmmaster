@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.ui.components.capture
 
+import com.google.jetpackcamera.core.camera.motion.Motion
 import android.view.KeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -262,7 +263,10 @@ internal fun CaptureButton(
     fun onLongPress() {
         if (!isLongPressing.value) {
             val idle = currentUiState.value as? CaptureButtonUiState.Enabled.Idle
-            if (idle != null && burst.enabled && idle.captureMode != CaptureMode.VIDEO_ONLY) {
+            // FilmMaster: no burst in Motion mode (Motion.status is set only there).
+            if (idle != null && burst.enabled && idle.captureMode != CaptureMode.VIDEO_ONLY &&
+                Motion.status.value == null
+            ) {
                 // FilmMaster: burst instead of video while held.
                 isLongPressing.value = true
                 burst.start(scope, onImageCapture)

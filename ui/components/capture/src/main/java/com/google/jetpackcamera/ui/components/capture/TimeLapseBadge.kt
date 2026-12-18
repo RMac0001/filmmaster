@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.ui.components.capture
 
+import com.google.jetpackcamera.core.camera.motion.MotionStyle
 import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.model.TimeLapseStyle
 import androidx.compose.foundation.background
@@ -97,17 +98,21 @@ fun ModeNoteBadge(modifier: Modifier = Modifier) {
 }
 
 /**
- * FilmMaster: Motion mode's badge: "Long Exposure · Hold still for 3 s", then a countdown while
- * the frames come in, then "Processing…".
+ * FilmMaster: Motion mode's badge: what to do ("Long Exposure · Hold still for 3 s"), a
+ * countdown while the frames come in, then "Processing…".
  */
 @Composable
 fun MotionBadge(modifier: Modifier = Modifier) {
     val status by Motion.status.collectAsState()
+    val style by Motion.style.collectAsState()
     val current = status ?: return
+    val name = if (style == MotionStyle.ACTION_PAN) "Action Pan" else "Long Exposure"
     val text = when {
-        current.processing -> "Long Exposure · Processing…"
+        current.processing -> "$name · Processing…"
+        current.capturing && style == MotionStyle.ACTION_PAN -> "Follow the subject"
         current.capturing -> "Hold still · ${current.secondsLeft}"
-        else -> "Long Exposure · Hold still for 3 s"
+        style == MotionStyle.ACTION_PAN -> "$name · Follow a moving subject"
+        else -> "$name · Hold still for 3 s"
     }
     Text(
         text = text,

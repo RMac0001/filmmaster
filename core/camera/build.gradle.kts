@@ -132,6 +132,8 @@ dependencies {
     implementation(libs.camera.video)
     // FilmMaster: the capability check asks CameraX which extensions this phone offers.
     implementation(libs.camera.extensions)
+    // FilmMaster: Action Pan finds its subject with ML Kit (model from Play services, free).
+    implementation(libs.mlkit.subject.segmentation)
     // FilmMaster: date/time stamp drawn into video frames.
     implementation(libs.camera.effects)
     // FilmMaster: date/time stamp on photos and HEIF photos.

@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.feature.preview.tools
 
+import com.google.jetpackcamera.core.camera.motion.MotionStyle
 import com.google.jetpackcamera.core.camera.timelapse.NIGHT_SHUTTERS_MILLIS
 import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SPEEDS
@@ -144,7 +145,10 @@ internal fun CameraToolsPanel(
     onNightShutterChange: (Int) -> Unit = {},
     // FilmMaster: Video mode's Cinematic Pan; null outside plain Video.
     cinematicPan: Boolean? = null,
-    onCinematicPanChange: (Boolean) -> Unit = {}
+    onCinematicPanChange: (Boolean) -> Unit = {},
+    // FilmMaster: Motion mode's style; null outside Motion mode.
+    motionStyle: MotionStyle? = null,
+    onMotionStyleChange: (MotionStyle) -> Unit = {}
 ) {
     Column(
         modifier
@@ -174,6 +178,16 @@ internal fun CameraToolsPanel(
                 }
                 ToolChip("8x", slowMotionFps == SLOW_MOTION_FPS_8X) {
                     onSlowMotionFpsChange(SLOW_MOTION_FPS_8X)
+                }
+            }
+        }
+        if (motionStyle != null) {
+            OptionRow("Style") {
+                ToolChip("Long Exposure", motionStyle == MotionStyle.LONG_EXPOSURE) {
+                    onMotionStyleChange(MotionStyle.LONG_EXPOSURE)
+                }
+                ToolChip("Action Pan", motionStyle == MotionStyle.ACTION_PAN) {
+                    onMotionStyleChange(MotionStyle.ACTION_PAN)
                 }
             }
         }
@@ -211,9 +225,12 @@ internal fun CameraToolsPanel(
                 }
             }
         }
-        OptionRow("Burst") {
-            ToolChip("Off", !burstOn) { onBurstChange(false) }
-            ToolChip("On", burstOn) { onBurstChange(true) }
+        // FilmMaster: Motion mode takes one multi-frame photo per press, so no burst.
+        if (motionStyle == null) {
+            OptionRow("Burst") {
+                ToolChip("Off", !burstOn) { onBurstChange(false) }
+                ToolChip("On", burstOn) { onBurstChange(true) }
+            }
         }
         OptionRow("Timer") {
             listOf(0 to "Off", 3 to "3 s", 10 to "10 s").forEach { (seconds, label) ->
