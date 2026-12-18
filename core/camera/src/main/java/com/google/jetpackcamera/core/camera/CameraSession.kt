@@ -157,20 +157,24 @@ internal suspend fun runSingleCameraSession(
         .primaryLensFacing.toCameraSelector()
 
     // only create video use case in standard or video_only
+    // FilmMaster: and not in a flash photo session (see photoOnlyForFlash).
     val videoCaptureUseCase = try {
-        when (sessionSettings.captureMode) {
-            CaptureMode.STANDARD, CaptureMode.VIDEO_ONLY -> withContext(backgroundDispatcher) {
-                createVideoUseCase(
-                    cameraProvider.getCameraInfo(initialCameraSelector),
-                    sessionSettings.aspectRatio,
-                    sessionSettings.targetFrameRate,
-                    sessionSettings.stabilizationMode,
-                    sessionSettings.dynamicRange,
-                    sessionSettings.videoQuality,
-                    sessionSettings.mirrorMode,
-                    backgroundDispatcher
-                )
-            }
+        when {
+            sessionSettings.photoOnlyForFlash -> null
+            sessionSettings.captureMode == CaptureMode.STANDARD ||
+                sessionSettings.captureMode == CaptureMode.VIDEO_ONLY ->
+                withContext(backgroundDispatcher) {
+                    createVideoUseCase(
+                        cameraProvider.getCameraInfo(initialCameraSelector),
+                        sessionSettings.aspectRatio,
+                        sessionSettings.targetFrameRate,
+                        sessionSettings.stabilizationMode,
+                        sessionSettings.dynamicRange,
+                        sessionSettings.videoQuality,
+                        sessionSettings.mirrorMode,
+                        backgroundDispatcher
+                    )
+                }
 
             else -> {
                 null
@@ -191,7 +195,8 @@ internal suspend fun runSingleCameraSession(
         kotlinx.coroutines.awaitCancellation()
     }
 
-    launch {
+    // FilmMaster: a flash photo session leaves video events for the session a held video binds.
+    if (!sessionSettings.photoOnlyForFlash) launch {
         processVideoControlEvents(
             videoCaptureUseCase,
             captureTypeSuffix = if (sessionSettings.activeCameraEffect != null) {

@@ -313,11 +313,31 @@ class PostCaptureViewModel @Inject constructor(
         }
     }
 
-    fun deleteCurrentMedia(onDeleteSuccess: () -> Unit = {}) {
+    /**
+     * Deletes the shown item. FilmMaster: the viewer stays open on the next older item (or the
+     * next newer one at the end of the list); [onNoneLeft] runs only when nothing is left to show.
+     */
+    fun deleteCurrentMedia(onNoneLeft: () -> Unit = {}) {
         viewModelScope.launch {
-            currentMediaDescriptor?.let {
-                if (deleteMedia(mediaDescriptor = it)) {
-                    onDeleteSuccess()
+            currentMediaDescriptor?.let { deleted ->
+                val list = capturedMediaList.value
+                val index = list.indexOfFirst { it.uri == deleted.uri }
+                if (!deleteMedia(mediaDescriptor = deleted)) return@launch
+                val remaining = list.filterNot { it.uri == deleted.uri }
+                capturedMediaList.value = remaining
+                val next = if (index < 0) {
+                    null
+                } else {
+                    remaining.getOrNull(index) ?: remaining.lastOrNull()
+                }
+                if (next == null) {
+                    onNoneLeft()
+                } else {
+                    isDeletingOrDeleted.set(false)
+                    player?.pause()
+                    hasBrowsed = true
+                    pendingBrowseUri = next.uri
+                    mediaRepository.setCurrentMedia(next)
                 }
             }
         }
