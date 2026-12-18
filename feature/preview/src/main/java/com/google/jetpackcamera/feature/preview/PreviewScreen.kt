@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.ui.components.capture.LocalModeNote
 import com.google.jetpackcamera.feature.preview.pro.FlatProfileViewfinder
 import androidx.compose.runtime.setValue
@@ -188,6 +189,7 @@ fun PreviewScreen(
     val slowMotionFps by viewModel.slowMotionFps.collectAsState()
     val timeLapseChoices by viewModel.timeLapseChoices.collectAsState()
     val cinematicPan by viewModel.cinematicPan.collectAsState()
+    val motionStatus by Motion.status.collectAsState()
     val proMode by viewModel.proMode.collectAsState()
     val proVideoMode by viewModel.proVideoMode.collectAsState()
     val hdrVideo by viewModel.hdrVideo.collectAsState()
@@ -218,7 +220,8 @@ fun PreviewScreen(
         LocalExposureAdjust provides exposureAdjust,
         LocalShowThirdsGrid provides showThirdsGrid,
         LocalShowMicBadge provides (
-            slowMotionFps == null && timeLapseChoices == null && cinematicPan != true
+            slowMotionFps == null && timeLapseChoices == null && cinematicPan != true &&
+                motionStatus == null
             ),
         LocalModeNote provides if (cinematicPan == true) {
             "Cinematic Pan · Saved at half speed, no sound"

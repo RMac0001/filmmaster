@@ -1,0 +1,273 @@
+/*
+ * Copyright (C) 2026 Roger MacRae
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.google.jetpackcamera.core.camera.motion
+
+import android.content.ContentResolver
+import android.content.ContentValues
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.net.Uri
+import android.provider.MediaStore
+import android.util.Log
+import android.util.Size
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import com.google.jetpackcamera.core.common.FilePathGenerator
+import java.util.concurrent.Executors
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+
+private const val TAG = "Motion"
+
+/** What Motion mode is doing, for the badge on the viewfinder. */
+data class MotionStatus(
+    val capturing: Boolean = false,
+    val processing: Boolean = false,
+    val secondsLeft: Int = 0
+)
+
+/**
+ * Shared Motion mode state: the session's frame stream while Motion mode is open, and its status.
+ * A photo taken in Motion mode comes here instead of the photo stream ([takeLongExposure]).
+ */
+object Motion {
+    private val _status = MutableStateFlow<MotionStatus?>(null)
+
+    /** Null outside Motion mode. */
+    val status: StateFlow<MotionStatus?> = _status.asStateFlow()
+
+    @Volatile
+    private var recorder: MotionRecorder? = null
+
+    internal fun attach(motionRecorder: MotionRecorder) {
+        recorder = motionRecorder
+        _status.value = MotionStatus()
+    }
+
+    internal fun detach(motionRecorder: MotionRecorder) {
+        if (recorder === motionRecorder) {
+            recorder = null
+            _status.value = null
+        }
+    }
+
+    internal fun setStatus(status: MotionStatus) {
+        if (recorder != null) _status.value = status
+    }
+
+    /**
+     * Takes a Long Exposure photo and saves it to the gallery. Returns its URI. [onCaptureStarted]
+     * runs as the frames start.
+     */
+    internal suspend fun takeLongExposure(
+        contentResolver: ContentResolver,
+        filePathGenerator: FilePathGenerator,
+        onCaptureStarted: () -> Unit
+    ): Uri {
+        val active = recorder ?: error("Motion mode isn't ready")
+        onCaptureStarted()
+        try {
+            val timeoutMillis = Tokens.DURATION_NANOS / NANOS_PER_MILLI + Tokens.SLACK_MILLIS
+            val result = withTimeout(timeoutMillis) { active.collect(Tokens.DURATION_NANOS) }
+            Log.d(TAG, "Long exposure from ${result.frames} frames")
+            return withContext(Dispatchers.Default) {
+                val upright = if (result.rotationDegrees == 0) {
+                    result.bitmap
+                } else {
+                    Bitmap.createBitmap(
+                        result.bitmap, 0, 0, result.bitmap.width, result.bitmap.height,
+                        Matrix().apply { postRotate(result.rotationDegrees.toFloat()) },
+                        true
+                    ).also { result.bitmap.recycle() }
+                }
+                try {
+                    save(contentResolver, filePathGenerator) { out ->
+                        upright.compress(Bitmap.CompressFormat.JPEG, Tokens.JPEG_QUALITY, out)
+                    }
+                } finally {
+                    upright.recycle()
+                }
+            }
+        } finally {
+            active.cancel()
+            setStatus(MotionStatus())
+        }
+    }
+
+    private fun save(
+        resolver: ContentResolver,
+        filePathGenerator: FilePathGenerator,
+        write: (java.io.OutputStream) -> Unit
+    ): Uri {
+        val values = ContentValues().apply {
+            put(
+                MediaStore.Images.Media.DISPLAY_NAME,
+                filePathGenerator.generateImageFilename(suffixText = "LongExposure")
+            )
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, filePathGenerator.relativeImageOutputPath)
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("MediaStore refused the Long Exposure photo")
+        try {
+            resolver.openOutputStream(uri)?.use(write) ?: error("Could not open $uri")
+            resolver.update(
+                uri,
+                ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
+                null,
+                null
+            )
+            return uri
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+    }
+
+    private object Tokens {
+        const val DURATION_NANOS = 3_000_000_000L
+        const val SLACK_MILLIS = 5_000L
+        const val JPEG_QUALITY = 95
+    }
+}
+
+private const val NANOS_PER_MILLI = 1_000_000L
+private const val NANOS_PER_SECOND = 1_000_000_000L
+
+/** A finished Long Exposure, sideways as the sensor sees it. */
+internal class LongExposureResult(val bitmap: Bitmap, val rotationDegrees: Int, val frames: Int)
+
+/**
+ * Motion mode's frame stream (12 MP YUV) and the stack being filled from it. Frames are added on
+ * one thread, which also owns the GPU context the stacking runs in.
+ */
+internal class MotionRecorder {
+    val analysis: ImageAnalysis = ImageAnalysis.Builder()
+        .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
+        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+        .setResolutionSelector(
+            ResolutionSelector.Builder()
+                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                .setResolutionStrategy(
+                    ResolutionStrategy(
+                        FRAME_SIZE,
+                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                    )
+                )
+                .build()
+        )
+        .build()
+
+    private val executor = Executors.newSingleThreadExecutor()
+
+    // Touched only on [executor], apart from being set and cleared.
+    @Volatile
+    private var job: Job? = null
+
+    // Used only on [executor]: the GPU context, made when first needed, and the capture whose
+    // stack holds GPU memory.
+    private var gl: Gl? = null
+    private var live: Job? = null
+
+    private class Job(val durationNanos: Long) {
+        val done = CompletableDeferred<LongExposureResult>()
+        var startNanos = 0L
+        var stack: LongExposure? = null
+    }
+
+    init {
+        analysis.setAnalyzer(executor) { image -> image.use(::onFrame) }
+    }
+
+    private fun onFrame(image: ImageProxy) {
+        val current = job
+        // A cancelled capture leaves its GPU memory behind; free it.
+        live?.takeIf { it !== current }?.let(::drop)
+        if (current == null) return
+        live = current
+        try {
+            val timestamp = image.imageInfo.timestamp
+            val frames = current.stack
+                ?: LongExposure(gl ?: Gl().also { gl = it }).also { current.stack = it }
+            if (current.startNanos == 0L) current.startNanos = timestamp
+            frames.add(image)
+            val elapsed = timestamp - current.startNanos
+            if (elapsed < current.durationNanos) {
+                val left =
+                    (current.durationNanos - elapsed + NANOS_PER_SECOND - 1) / NANOS_PER_SECOND
+                Motion.setStatus(MotionStatus(capturing = true, secondsLeft = left.toInt()))
+                return
+            }
+            job = null
+            current.stack = null
+            live = null
+            Motion.setStatus(MotionStatus(processing = true))
+            val bitmap = frames.finish()
+            current.done.complete(
+                LongExposureResult(bitmap, frames.rotationDegrees, frames.frames)
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Long exposure failed", e)
+            job = null
+            drop(current)
+            current.done.completeExceptionally(e)
+        }
+    }
+
+    private fun drop(capture: Job) {
+        capture.stack?.release()
+        capture.stack = null
+        if (live === capture) live = null
+    }
+
+    /** Stacks [durationNanos] of frames. */
+    suspend fun collect(durationNanos: Long): LongExposureResult {
+        val next = Job(durationNanos)
+        job = next
+        Motion.setStatus(
+            MotionStatus(capturing = true, secondsLeft = (durationNanos / NANOS_PER_SECOND).toInt())
+        )
+        return next.done.await()
+    }
+
+    fun cancel() {
+        job = null
+    }
+
+    fun release() {
+        job = null
+        analysis.clearAnalyzer()
+        executor.execute {
+            live?.let(::drop)
+            gl?.release()
+            gl = null
+        }
+        executor.shutdown()
+    }
+
+    private companion object {
+        val FRAME_SIZE = Size(4032, 3024)
+    }
+}

@@ -66,7 +66,9 @@ sealed interface PerpetualSessionSettings {
         // stream for frame analysis and its own encoder.
         val timeLapseStyle: TimeLapseStyle? = null,
         // FilmMaster: Cinematic Pan: no sound, and the file is slowed to half speed when saved.
-        val cinematicPan: Boolean = false
+        val cinematicPan: Boolean = false,
+        // FilmMaster: Motion mode adds a 12 MP frame stream for Long Exposure.
+        val motion: Boolean = false
     ) : PerpetualSessionSettings
 
     /**
