@@ -20,6 +20,9 @@ enum class TimeLapseStyle {
     /** One frame every speed / 30 seconds at normal exposure. */
     STANDARD,
 
+    /** Standard, steadied for walking: stabilization, and the steadiest frame of each slot. */
+    HYPERLAPSE,
+
     /** Long exposures for dark scenes; every frame is kept. */
     NIGHT,
 

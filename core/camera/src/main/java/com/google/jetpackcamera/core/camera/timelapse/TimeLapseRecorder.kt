@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera.timelapse
 
+import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
@@ -55,12 +56,15 @@ internal class TimeLapseResult(val videoOk: Boolean, val starTrails: StarTrails?
  * Time Lapse's frame source: an [ImageAnalysis] stream in place of the video stream.
  *
  * - [TimeLapseStyle.STANDARD]: 1080p; one frame every `speed / 30` seconds goes to the encoder.
+ * - [TimeLapseStyle.HYPERLAPSE]: as Standard, but of the frames in each slot it keeps the one
+ *   where the phone sat closest to its smoothed path ([GyroPath]); the session also turns on the
+ *   camera's preview stabilization, which steadies this stream too.
  * - [TimeLapseStyle.NIGHT]: 4K; while recording, the camera runs a fixed long exposure
  *   ([NightExposure]) and every frame is kept.
  * - [TimeLapseStyle.STAR_TRAILS]: as Night, with focus at infinity, and each frame is blended into
  *   [StarTrails] so the video shows the trails growing.
  */
-internal class TimeLapseRecorder(val style: TimeLapseStyle) {
+internal class TimeLapseRecorder(val style: TimeLapseStyle, context: Context) {
     private val executor = Executors.newSingleThreadExecutor { Thread(it, "TimeLapse") }
     private val dispatcher = executor.asCoroutineDispatcher()
 
@@ -70,10 +74,10 @@ internal class TimeLapseRecorder(val style: TimeLapseStyle) {
                 .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
                 .setResolutionStrategy(
                     ResolutionStrategy(
-                        if (style == TimeLapseStyle.STANDARD) {
-                            Tokens.STANDARD_SIZE
-                        } else {
+                        if (style.isNight) {
                             Tokens.NIGHT_SIZE
+                        } else {
+                            Tokens.STANDARD_SIZE
                         },
                         ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
                     )
@@ -95,6 +99,10 @@ internal class TimeLapseRecorder(val style: TimeLapseStyle) {
     private var nextFrameNs = 0L
     private var starTrails: StarTrails? = null
     private var nightExposureNs = 0L
+    private val gyro = if (style == TimeLapseStyle.HYPERLAPSE) GyroPath(context) else null
+    private val held = YuvFrame()
+    private var hasHeld = false
+    private var heldShake = 0f
 
     /** The speed in use now (Standard); Auto changes it while recording. */
     @Volatile
@@ -124,6 +132,9 @@ internal class TimeLapseRecorder(val style: TimeLapseStyle) {
                 // least most of its exposure time after it started.
                 val age = SystemClock.elapsedRealtimeNanos() - timestamp
                 if (age < nightExposureNs * Tokens.LONG_FRAME_MIN_AGE_PERCENT / 100) return
+            } else if (gyro != null) {
+                pickSteadiest(enc, image)
+                return
             } else {
                 if (nextFrameNs != 0L && timestamp < nextFrameNs) return
                 val intervalNs = speed * NANOS_PER_SECOND / TIME_LAPSE_OUTPUT_FPS
@@ -145,6 +156,42 @@ internal class TimeLapseRecorder(val style: TimeLapseStyle) {
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to encode a time lapse frame", e)
             }
+        }
+    }
+
+    /**
+     * Hyperlapse: [nextFrameNs] is the end of the current slot. Holds the steadiest frame seen in
+     * it, and writes that frame when the next slot starts.
+     */
+    private fun pickSteadiest(enc: TimeLapseEncoder, image: ImageProxy) {
+        val timestamp = image.imageInfo.timestamp
+        val intervalNs = speed * NANOS_PER_SECOND / TIME_LAPSE_OUTPUT_FPS
+        if (nextFrameNs == 0L) nextFrameNs = timestamp + intervalNs
+        if (timestamp >= nextFrameNs) {
+            writeHeld(enc)
+            nextFrameNs = if (timestamp - nextFrameNs > intervalNs) {
+                timestamp + intervalNs
+            } else {
+                nextFrameNs + intervalNs
+            }
+        }
+        // Without a sensor reading every frame scores 0, so the first of each slot is kept.
+        val shake = gyro?.shakeAt(timestamp) ?: 0f
+        if (!hasHeld || shake < heldShake) {
+            held.copyFrom(image)
+            heldShake = shake
+            hasHeld = true
+        }
+    }
+
+    private fun writeHeld(enc: TimeLapseEncoder) {
+        if (!hasHeld) return
+        hasHeld = false
+        try {
+            enc.encode(held.width, held.height, held.rotationDegrees, held::writeTo)
+            frames = enc.frames
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to encode a hyperlapse frame", e)
         }
     }
 
@@ -222,6 +269,8 @@ internal class TimeLapseRecorder(val style: TimeLapseStyle) {
         nextFrameNs = 0L
         nightExposureNs = night?.exposureNanos ?: 0L
         starTrails = if (style == TimeLapseStyle.STAR_TRAILS) StarTrails() else null
+        hasHeld = false
+        gyro?.start()
         applyNightExposure(night)
         encoder = newEncoder
     }
@@ -230,6 +279,8 @@ internal class TimeLapseRecorder(val style: TimeLapseStyle) {
     suspend fun stop(): TimeLapseResult = withContext(dispatcher) {
         val enc = encoder
         encoder = null
+        gyro?.stop()
+        enc?.let { writeHeld(it) }
         if (nightExposureNs > 0) applyNightExposure(null)
         nightExposureNs = 0L
         val trails = starTrails?.takeIf { it.frames > 0 }
@@ -239,6 +290,7 @@ internal class TimeLapseRecorder(val style: TimeLapseStyle) {
 
     fun release() {
         analysis.clearAnalyzer()
+        gyro?.stop()
         executor.execute {
             encoder?.release()
             encoder = null

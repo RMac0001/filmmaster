@@ -29,6 +29,10 @@ val TIME_LAPSE_SPEEDS: List<Int> = listOf(TIME_LAPSE_AUTO, 5, 10, 30, 120)
 val NIGHT_SHUTTERS_MILLIS: List<Int> =
     listOf(TIME_LAPSE_AUTO, 1_000, 2_000, 4_000, 8_000, 16_000)
 
+/** Night and Star Trails: long exposures, 4K, every frame kept. */
+internal val TimeLapseStyle.isNight: Boolean
+    get() = this == TimeLapseStyle.NIGHT || this == TimeLapseStyle.STAR_TRAILS
+
 /** Frame rate of the finished clip. */
 internal const val TIME_LAPSE_OUTPUT_FPS = 30
 

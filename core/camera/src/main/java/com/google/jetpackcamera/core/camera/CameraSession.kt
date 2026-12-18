@@ -17,6 +17,7 @@
 
 package com.google.jetpackcamera.core.camera
 
+import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.processTimeLapseControlEvents
 import com.google.jetpackcamera.core.camera.timelapse.TimeLapseRecorder
 import androidx.camera.core.UseCase
@@ -203,7 +204,7 @@ internal suspend fun runSingleCameraSession(
     }
 
     // FilmMaster: Time Lapse records from frame analysis with its own encoder.
-    val timeLapseRecorder = sessionSettings.timeLapseStyle?.let { TimeLapseRecorder(it) }
+    val timeLapseRecorder = sessionSettings.timeLapseStyle?.let { TimeLapseRecorder(it, context) }
     if (timeLapseRecorder != null) {
         launch { processTimeLapseControlEvents(timeLapseRecorder) }
     } else if (!sessionSettings.photoOnlyForFlash) {
@@ -337,10 +338,12 @@ internal suspend fun runSingleCameraSession(
                             videoCaptureUseCase = videoCaptureUseCase,
                             initialTransientSettings = currentTransientSettings,
                             // FilmMaster: preview stabilization doesn't allow a RAW stream.
-                            stabilizationMode = if (sessionSettings.proCapture.raw) {
-                                StabilizationMode.OFF
-                            } else {
-                                sessionSettings.stabilizationMode
+                            stabilizationMode = when {
+                                sessionSettings.proCapture.raw -> StabilizationMode.OFF
+                                // FilmMaster: Hyperlapse steadies every stream, its frames too.
+                                sessionSettings.timeLapseStyle == TimeLapseStyle.HYPERLAPSE ->
+                                    StabilizationMode.ON
+                                else -> sessionSettings.stabilizationMode
                             },
                             aspectRatio = sessionSettings.aspectRatio,
                             imageFormat = sessionSettings.imageFormat,

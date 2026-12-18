@@ -182,7 +182,9 @@ internal fun CameraToolsPanel(
                     }
                 }
             }
-            if (timeLapse.style == TimeLapseStyle.STANDARD) {
+            if (timeLapse.style == TimeLapseStyle.STANDARD ||
+                timeLapse.style == TimeLapseStyle.HYPERLAPSE
+            ) {
                 OptionRow("Speed") {
                     TIME_LAPSE_SPEEDS.forEach { speed ->
                         val label = if (speed == TIME_LAPSE_AUTO) "Auto" else "${speed}x"
@@ -228,6 +230,7 @@ data class TimeLapseChoices(val style: TimeLapseStyle, val speed: Int, val shutt
 
 private fun TimeLapseStyle.label(): String = when (this) {
     TimeLapseStyle.STANDARD -> "Standard"
+    TimeLapseStyle.HYPERLAPSE -> "Hyperlapse"
     TimeLapseStyle.NIGHT -> "Night"
     TimeLapseStyle.STAR_TRAILS -> "Star Trails"
 }

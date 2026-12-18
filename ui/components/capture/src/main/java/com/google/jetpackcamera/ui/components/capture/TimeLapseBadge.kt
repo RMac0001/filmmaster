@@ -48,10 +48,12 @@ fun TimeLapseBadge(modifier: Modifier = Modifier) {
     val current = status ?: return
     val name = when (current.style) {
         TimeLapseStyle.STANDARD -> "Time Lapse"
+        TimeLapseStyle.HYPERLAPSE -> "Hyperlapse"
         TimeLapseStyle.NIGHT -> "Night Time Lapse"
         TimeLapseStyle.STAR_TRAILS -> "Star Trails"
     }
-    val night = current.style != TimeLapseStyle.STANDARD
+    val night = current.style == TimeLapseStyle.NIGHT ||
+        current.style == TimeLapseStyle.STAR_TRAILS
     val text = when {
         current.recording && night ->
             "${shutter(current.currentShutterMillis)} · ISO ${current.currentIso} · " +
