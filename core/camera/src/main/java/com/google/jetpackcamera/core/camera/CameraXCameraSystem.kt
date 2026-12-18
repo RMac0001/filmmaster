@@ -838,7 +838,7 @@ class CameraXCameraSystem(
         currentSettings.value?.activeCaptureSubModeId == MOTION_SUB_MODE_ID &&
         saveLocation is SaveLocation.Default
     ) {
-        val saved = Motion.takeLongExposure(contentResolver, filePathGenerator, onCaptureStarted)
+        val saved = Motion.takePhoto(contentResolver, filePathGenerator, onCaptureStarted)
         ImageCapture.OutputFileResults(FilmMasterPhoto.process(contentResolver, saved)).also {
             Log.d(TAG, "Saved image to ${it.savedUri}")
         }

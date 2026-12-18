@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.core.camera.motion.MotionStyle
+import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.feature.preview.tools.TimeLapseChoices
 import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SUB_MODE_ID
@@ -221,6 +223,13 @@ class PreviewViewModel @Inject constructor(
     val proVideoMode: StateFlow<Boolean> = proBaseMode
         .map { it == CaptureMode.VIDEO_ONLY }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** FilmMaster: Motion mode's style, or null outside Motion mode. */
+    val motionStyle: StateFlow<MotionStyle?> =
+        combine(Motion.status, Motion.style) { status, style -> style.takeIf { status != null } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setMotionStyle(style: MotionStyle) = Motion.selectStyle(style)
 
     /** FilmMaster: Cinematic Pan on or off in plain Video mode, else null. */
     val cinematicPan: StateFlow<Boolean?> = cameraSystemRepository.currentSettings

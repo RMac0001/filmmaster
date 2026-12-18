@@ -17,6 +17,7 @@ package com.google.jetpackcamera.core.camera.motion
 
 import android.graphics.Bitmap
 import android.opengl.GLES30
+import android.util.Log
 import androidx.camera.core.ImageProxy
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -32,8 +33,13 @@ import kotlin.math.roundToInt
  * half-float running average, sampled at the frame's shift (a fraction of a pixel is fine). The
  * shift is found on the CPU from a 1/8-size copy of the brightness, coarse to fine against the
  * first frame. Every call must be on the thread that made [gl].
+ *
+ * Action Pan ([actionPan]) asks ML Kit for the main subject of the first frame and lines the
+ * frames up on the subject alone, so the subject stays put while the background streaks (whether
+ * the phone followed the subject or stood still). The first frame's sharp subject is then laid
+ * over the result. Without a subject it works as Long Exposure.
  */
-internal class LongExposure(private val gl: Gl) {
+internal class LongExposure(private val gl: Gl, private val actionPan: Boolean = false) {
     var frames = 0
         private set
     var rotationDegrees = 0
@@ -50,6 +56,14 @@ internal class LongExposure(private val gl: Gl) {
     private var smallFramebuffer = 0
     private var chroma: ByteBuffer? = null
     private var smallPixels: ByteBuffer? = null
+
+    // Action Pan: the first frame, its subject mask (1/4 size) and where the subject is on the
+    // 1/8 and 1/16 grids. Zero and null without a subject.
+    private var refYTexture = 0
+    private var refUvTexture = 0
+    private var maskTexture = 0
+    private var subject8: BooleanArray? = null
+    private var subject16: BooleanArray? = null
 
     // 1/8 and 1/16 size brightness of the first frame and of the current one.
     private var w8 = 0
@@ -74,7 +88,8 @@ internal class LongExposure(private val gl: Gl) {
         } else if (w != width || h != height) {
             return
         }
-        upload(image)
+        upload(image, yTexture, uvTexture)
+        if (frames == 0 && actionPan) findSubject(image)
         shrink()
         if (frames == 0) {
             cur8.copyInto(ref8)
@@ -93,9 +108,19 @@ internal class LongExposure(private val gl: Gl) {
         )
         val outFramebuffer = glFramebuffer(outTexture)
         GLES30.glViewport(0, 0, width, height)
-        GLES30.glUseProgram(gl.copyProgram)
-        glBindSampler(gl.copyProgram, "src", 0, sumTexture)
-        gl.draw(gl.copyProgram)
+        if (maskTexture != 0) {
+            val program = gl.compositeProgram
+            GLES30.glUseProgram(program)
+            glBindSampler(program, "src", 0, sumTexture)
+            glBindSampler(program, "yTex", 1, refYTexture)
+            glBindSampler(program, "uvTex", 2, refUvTexture)
+            glBindSampler(program, "mask", 3, maskTexture)
+            gl.draw(program)
+        } else {
+            GLES30.glUseProgram(gl.copyProgram)
+            glBindSampler(gl.copyProgram, "src", 0, sumTexture)
+            gl.draw(gl.copyProgram)
+        }
         val pixels = ByteBuffer.allocateDirect(width * height * RGBA).order(ByteOrder.nativeOrder())
         GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 1)
         GLES30.glReadPixels(0, 0, width, height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
@@ -120,6 +145,69 @@ internal class LongExposure(private val gl: Gl) {
         yTexture = 0
         chroma = null
         smallPixels = null
+        val extra = intArrayOf(refYTexture, refUvTexture, maskTexture).filter { it != 0 }
+        if (extra.isNotEmpty()) GLES30.glDeleteTextures(extra.size, extra.toIntArray(), 0)
+        refYTexture = 0
+        refUvTexture = 0
+        maskTexture = 0
+    }
+
+    /**
+     * Action Pan: keeps the first frame, asks ML Kit for its subject (from a 1/4-size copy) and
+     * marks the subject on the alignment grids. Leaves things as Long Exposure if there's none.
+     */
+    private fun findSubject(image: ImageProxy) {
+        refYTexture = glTexture(GLES30.GL_R8, width, height, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE)
+        refUvTexture = glTexture(
+            GLES30.GL_RG8, width / 2, height / 2, GLES30.GL_RG, GLES30.GL_UNSIGNED_BYTE
+        )
+        upload(image, refYTexture, refUvTexture)
+
+        // A 1/4-size color copy for ML Kit.
+        val qw = width / QUARTER
+        val qh = height / QUARTER
+        val quarterTexture = glTexture(
+            GLES30.GL_RGBA8, qw, qh, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE
+        )
+        val quarterFramebuffer = glFramebuffer(quarterTexture)
+        GLES30.glViewport(0, 0, qw, qh)
+        GLES30.glUseProgram(gl.frameProgram)
+        glBindSampler(gl.frameProgram, "yTex", 0, yTexture)
+        glBindSampler(gl.frameProgram, "uvTex", 1, uvTexture)
+        GLES30.glUniform2f(GLES30.glGetUniformLocation(gl.frameProgram, "shift"), 0f, 0f)
+        gl.draw(gl.frameProgram)
+        val pixels = ByteBuffer.allocateDirect(qw * qh * RGBA).order(ByteOrder.nativeOrder())
+        GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 1)
+        GLES30.glReadPixels(0, 0, qw, qh, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
+        GLES30.glDeleteFramebuffers(1, intArrayOf(quarterFramebuffer), 0)
+        GLES30.glDeleteTextures(1, intArrayOf(quarterTexture), 0)
+        pixels.rewind()
+        val quarter = Bitmap.createBitmap(qw, qh, Bitmap.Config.ARGB_8888)
+        quarter.copyPixelsFromBuffer(pixels)
+        val mask = subjectMask(quarter, rotationDegrees)
+        quarter.recycle()
+        if (mask == null) return
+
+        val marked8 = BooleanArray(w8 * h8) { i ->
+            mask[((i / w8) * 2 + 1).coerceAtMost(qh - 1) * qw + ((i % w8) * 2 + 1)] > HALF
+        }
+        val area = marked8.count { it }
+        if (area < marked8.size / MIN_SUBJECT_SHARE) {
+            Log.d(TAG, "No clear subject ($area of ${marked8.size}); blending as Long Exposure")
+            return
+        }
+        subject8 = marked8
+        subject16 = BooleanArray(w16 * h16) { i -> marked8[(i / w16) * 2 * w8 + (i % w16) * 2] }
+
+        val bytes = ByteBuffer.allocateDirect(qw * qh)
+        for (value in mask) bytes.put((value.coerceIn(0f, 1f) * BYTE).toInt().toByte())
+        bytes.rewind()
+        maskTexture = glTexture(GLES30.GL_R8, qw, qh, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE)
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
+        GLES30.glTexSubImage2D(
+            GLES30.GL_TEXTURE_2D, 0, 0, 0, qw, qh, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, bytes
+        )
+        Log.d(TAG, "Subject covers ${area * 100 / marked8.size}% of the frame")
     }
 
     private fun setUp(w: Int, h: Int) {
@@ -142,13 +230,13 @@ internal class LongExposure(private val gl: Gl) {
         cur16 = IntArray(w16 * h16)
     }
 
-    private fun upload(image: ImageProxy) {
+    private fun upload(image: ImageProxy, yTarget: Int, uvTarget: Int) {
         val planes = image.planes
         GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
 
         val yPlane = planes[0]
         GLES30.glPixelStorei(GLES30.GL_UNPACK_ROW_LENGTH, yPlane.rowStride)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, yTexture)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, yTarget)
         GLES30.glTexSubImage2D(
             GLES30.GL_TEXTURE_2D, 0, 0, 0, width, height,
             GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, yPlane.buffer.rewind()
@@ -183,7 +271,7 @@ internal class LongExposure(private val gl: Gl) {
         }
         buffer.rewind()
         GLES30.glPixelStorei(GLES30.GL_UNPACK_ROW_LENGTH, rowLength)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, uvTexture)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, uvTarget)
         GLES30.glTexSubImage2D(
             GLES30.GL_TEXTURE_2D, 0, 0, 0, cw, ch,
             GLES30.GL_RG, GLES30.GL_UNSIGNED_BYTE, buffer
@@ -229,15 +317,18 @@ internal class LongExposure(private val gl: Gl) {
 
     /** Finds where the current frame sits against the first, into [lastDx] and [lastDy]. */
     private fun findShift() {
+        // A moving subject can be far from where it was; look wider for it.
         val coarse = search(
             ref16, cur16, w16, h16,
             (lastDx / (SMALL * 2)).roundToInt(), (lastDy / (SMALL * 2)).roundToInt(),
-            COARSE_RADIUS
+            if (subject16 != null) SUBJECT_RADIUS else COARSE_RADIUS,
+            subject16
         )
         val fine = search(
             ref8, cur8, w8, h8,
             coarse.x * 2, coarse.y * 2,
-            FINE_RADIUS
+            FINE_RADIUS,
+            subject8
         )
         lastDx = (fine.x + fine.subX) * SMALL
         lastDy = (fine.y + fine.subY) * SMALL
@@ -246,8 +337,9 @@ internal class LongExposure(private val gl: Gl) {
     private class Match(val x: Int, val y: Int, val subX: Float, val subY: Float)
 
     /**
-     * The shift within [radius] of ([cx], [cy]) with the smallest sum of absolute differences,
-     * with a sub-pixel correction from a parabola through its neighbors.
+     * The shift within [radius] of ([cx], [cy]) with the smallest sum of absolute differences
+     * (over the pixels marked in [only], if given), with a sub-pixel correction from a parabola
+     * through its neighbors.
      */
     private fun search(
         ref: IntArray,
@@ -256,7 +348,8 @@ internal class LongExposure(private val gl: Gl) {
         h: Int,
         cx: Int,
         cy: Int,
-        radius: Int
+        radius: Int,
+        only: BooleanArray? = null
     ): Match {
         val reach = w / MARGIN_DIVISOR + abs(cx) + abs(cy) + radius
         if (reach * 2 >= minOf(w, h)) return Match(cx, cy, 0f, 0f)
@@ -272,7 +365,7 @@ internal class LongExposure(private val gl: Gl) {
                 val c = (y + dy) * w + dx
                 var x = reach
                 while (x < w - reach) {
-                    sad += abs(ref[r + x] - cur[c + x])
+                    if (only == null || only[r + x]) sad += abs(ref[r + x] - cur[c + x])
                     x += SAMPLE
                 }
                 y += SAMPLE
@@ -323,7 +416,11 @@ internal class LongExposure(private val gl: Gl) {
     }
 
     private companion object {
+        const val TAG = "Motion"
         const val SMALL = 8
+        const val QUARTER = 4
+        const val SUBJECT_RADIUS = 10
+        const val MIN_SUBJECT_SHARE = 100
         const val RGBA = 4
         const val BYTE = 0xFF
         const val COARSE_RADIUS = 4
