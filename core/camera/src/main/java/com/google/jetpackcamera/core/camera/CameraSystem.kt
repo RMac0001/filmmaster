@@ -286,6 +286,9 @@ interface CameraSystem {
     /** FilmMaster: Slow Motion's capture rate, 120 (4x) or 240 (8x) fps. */
     fun setSlowMotionFps(fps: Int) {}
 
+    /** FilmMaster: Time Lapse's speed (5, 10, 30 or 120), or 0 for Auto. */
+    fun setTimeLapseSpeed(speed: Int) {}
+
     suspend fun setCaptureMode(captureMode: CaptureMode)
 
     /**

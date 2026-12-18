@@ -92,7 +92,9 @@ data class CameraAppSettings(
     // FilmMaster: Pro mode's RAW and lens lock.
     val proCapture: ProCaptureOptions = ProCaptureOptions(),
     // FilmMaster: Slow Motion's capture rate, 120 (4x) or 240 (8x) fps.
-    val slowMotionFps: Int = 240
+    val slowMotionFps: Int = 240,
+    // FilmMaster: Time Lapse's speed (5, 10, 30 or 120); 0 is Auto.
+    val timeLapseSpeed: Int = 0
 )
 
 fun CameraSystemConstraints.forCurrentLens(

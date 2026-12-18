@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.di
 
+import com.google.jetpackcamera.core.camera.timelapse.TimeLapseSubModeProvider
+import com.google.jetpackcamera.core.camera.timelapse.TimeLapseSubModeKey
 import com.google.jetpackcamera.core.camera.slowmo.SlowMotionSubModeKey
 import com.google.jetpackcamera.core.camera.slowmo.SlowMotionSubModeProvider
 import com.google.jetpackcamera.core.camera.submode.CaptureSubModeFeatureKey
@@ -40,5 +42,16 @@ internal object FilmMasterModesModule {
         AbstractMap.SimpleImmutableEntry(
             SlowMotionSubModeKey,
             Provider { SlowMotionSubModeProvider() }
+        )
+
+    @Provides
+    @IntoSet
+    fun provideTimeLapseEntry(): Map.Entry<
+        CaptureSubModeFeatureKey,
+        @JvmSuppressWildcards Provider<CaptureSubModeProvider>
+        > =
+        AbstractMap.SimpleImmutableEntry(
+            TimeLapseSubModeKey,
+            Provider { TimeLapseSubModeProvider() }
         )
 }

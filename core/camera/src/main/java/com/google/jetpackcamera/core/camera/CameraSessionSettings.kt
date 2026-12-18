@@ -60,7 +60,9 @@ sealed interface PerpetualSessionSettings {
         // FilmMaster: Photo mode without its video stream, so the back flash fires.
         val photoOnlyForFlash: Boolean = false,
         // FilmMaster: Slow Motion's capture rate (120 or 240), or null for normal video.
-        val highSpeedFps: Int? = null
+        val highSpeedFps: Int? = null,
+        // FilmMaster: Time Lapse swaps the video stream for frame analysis and its own encoder.
+        val timeLapse: Boolean = false
     ) : PerpetualSessionSettings
 
     /**
