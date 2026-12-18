@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.ui.components.capture
 
+import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.model.TimeLapseStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
@@ -86,6 +87,30 @@ fun ModeNoteBadge(modifier: Modifier = Modifier) {
     val note = LocalModeNote.current ?: return
     Text(
         text = note,
+        color = Color.White,
+        style = MaterialTheme.typography.labelMedium,
+        modifier = modifier
+            .clip(TimeLapseBadgeTokens.Shape)
+            .background(TimeLapseBadgeTokens.Background)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+    )
+}
+
+/**
+ * FilmMaster: Motion mode's badge: "Long Exposure · Hold still for 3 s", then a countdown while
+ * the frames come in, then "Processing…".
+ */
+@Composable
+fun MotionBadge(modifier: Modifier = Modifier) {
+    val status by Motion.status.collectAsState()
+    val current = status ?: return
+    val text = when {
+        current.processing -> "Long Exposure · Processing…"
+        current.capturing -> "Hold still · ${current.secondsLeft}"
+        else -> "Long Exposure · Hold still for 3 s"
+    }
+    Text(
+        text = text,
         color = Color.White,
         style = MaterialTheme.typography.labelMedium,
         modifier = modifier

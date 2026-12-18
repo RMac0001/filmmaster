@@ -17,6 +17,8 @@
 
 package com.google.jetpackcamera.core.camera
 
+import com.google.jetpackcamera.core.camera.motion.MotionRecorder
+import com.google.jetpackcamera.core.camera.motion.Motion
 import kotlinx.coroutines.NonCancellable
 import com.google.jetpackcamera.core.camera.cinematic.slowToHalfSpeed
 import com.google.jetpackcamera.model.TimeLapseStyle
@@ -205,6 +207,20 @@ internal suspend fun runSingleCameraSession(
         kotlinx.coroutines.awaitCancellation()
     }
 
+    // FilmMaster: Motion mode takes its photos from a frame stream.
+    val motionRecorder = if (sessionSettings.motion) MotionRecorder() else null
+    if (motionRecorder != null) {
+        launch {
+            try {
+                Motion.attach(motionRecorder)
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                Motion.detach(motionRecorder)
+                motionRecorder.release()
+            }
+        }
+    }
+
     // FilmMaster: Time Lapse records from frame analysis with its own encoder.
     val timeLapseRecorder = sessionSettings.timeLapseStyle?.let { TimeLapseRecorder(it, context) }
     if (timeLapseRecorder != null) {
@@ -356,7 +372,8 @@ internal suspend fun runSingleCameraSession(
                             captureResults = captureResults,
                             raw = sessionSettings.proCapture.raw,
                             highSpeed = sessionSettings.highSpeedFps != null,
-                            extraUseCase = timeLapseRecorder?.analysis
+                            extraUseCase = timeLapseRecorder?.analysis ?: motionRecorder?.analysis,
+                            withImageCapture = motionRecorder == null
                         )
                     }.apply {
                         attachPreviewSurfaceProvider(useCaseGroup = this)
@@ -850,8 +867,10 @@ fun createUseCaseGroup(
     raw: Boolean = false,
     // FilmMaster: Slow Motion's high-speed session.
     highSpeed: Boolean = false,
-    // FilmMaster: Time Lapse's frame analysis.
-    extraUseCase: UseCase? = null
+    // FilmMaster: Time Lapse's and Motion mode's frame analysis.
+    extraUseCase: UseCase? = null,
+    // FilmMaster: Motion mode leaves the photo stream out, so its frames can be full size.
+    withImageCapture: Boolean = true
 ): UseCaseGroup {
     val previewUseCase =
         createPreviewUseCase(
@@ -864,7 +883,7 @@ fun createUseCaseGroup(
         )
 
     // only create image use case in image or standard
-    val imageCaptureUseCase = if (captureMode != CaptureMode.VIDEO_ONLY) {
+    val imageCaptureUseCase = if (captureMode != CaptureMode.VIDEO_ONLY && withImageCapture) {
         createImageUseCase(cameraInfo, aspectRatio, imageFormat, raw)
     } else {
         null

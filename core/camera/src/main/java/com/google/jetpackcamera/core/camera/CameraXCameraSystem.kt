@@ -17,6 +17,8 @@
 
 package com.google.jetpackcamera.core.camera
 
+import com.google.jetpackcamera.core.camera.motion.Motion
+import com.google.jetpackcamera.core.camera.motion.MOTION_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.cinematic.CINEMATIC_PAN_FPS
 import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.TimeLapse
@@ -720,6 +722,7 @@ class CameraXCameraSystem(
                         timeLapseStyle = currentCameraSettings.timeLapseStyle.takeIf {
                             activeSubMode?.key?.id == TIME_LAPSE_SUB_MODE_ID
                         },
+                        motion = activeSubMode?.key?.id == MOTION_SUB_MODE_ID,
                         cinematicPan = cinematicPan
                     )
                 }
@@ -826,6 +829,24 @@ class CameraXCameraSystem(
 
     // TODO(b/319733374): Return bitmap for external mediastore capture without URI
     override suspend fun takePicture(
+        contentResolver: ContentResolver,
+        saveLocation: SaveLocation,
+        location: Location?,
+        onCaptureStarted: (() -> Unit)
+    ): ImageCapture.OutputFileResults = if (
+        // FilmMaster: Motion mode builds its photo from a few seconds of frames.
+        currentSettings.value?.activeCaptureSubModeId == MOTION_SUB_MODE_ID &&
+        saveLocation is SaveLocation.Default
+    ) {
+        val saved = Motion.takeLongExposure(contentResolver, filePathGenerator, onCaptureStarted)
+        ImageCapture.OutputFileResults(FilmMasterPhoto.process(contentResolver, saved)).also {
+            Log.d(TAG, "Saved image to ${it.savedUri}")
+        }
+    } else {
+        takeStillPicture(contentResolver, saveLocation, location, onCaptureStarted)
+    }
+
+    private suspend fun takeStillPicture(
         contentResolver: ContentResolver,
         saveLocation: SaveLocation,
         location: Location?,

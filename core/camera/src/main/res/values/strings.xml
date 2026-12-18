@@ -19,5 +19,7 @@
     <string name="capture_mode_slow_motion">Slow Motion</string>
     <string name="quick_settings_title_slow_motion">Slow Motion settings</string>
     <string name="capture_mode_time_lapse">Time Lapse</string>
+    <string name="capture_mode_motion">Motion</string>
+    <string name="quick_settings_title_motion">Motion settings</string>
     <string name="quick_settings_title_time_lapse">Time Lapse settings</string>
 </resources>
