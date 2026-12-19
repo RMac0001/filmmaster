@@ -330,6 +330,8 @@
     <string name="extras_tracking_af_title">Tracking Autofocus</string>
     <string name="extras_tracking_af_description">In Photo and Video, tap a subject and focus follows it as it moves, also while recording. Tap it again to stop</string>
     <string name="extras_guided_frame_title">Guided Frame</string>
+    <string name="extras_motion_photos_title">Motion Photos and Top Shot</string>
+    <string name="extras_motion_photos_description">In Photo, each JPEG photo keeps about 3 seconds of motion around the shutter press (Google Photos plays it). Top Shot also saves a better moment from the clip when someone blinked</string>
     <string name="extras_guided_frame_description">In Photo, spoken and vibration hints help you frame a face or a group, and the photo is taken by itself once it\'s centered. Works with either camera</string>
     <string name="extras_heif_title">HEIF Photos</string>
     <string name="extras_heif_description">Saves photos as smaller HEIF files instead of JPEG</string>

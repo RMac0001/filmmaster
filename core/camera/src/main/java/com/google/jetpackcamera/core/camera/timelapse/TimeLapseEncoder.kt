@@ -37,7 +37,10 @@ internal class TimeLapseEncoder(
     private val output: FileDescriptor,
     private val location: Location?,
     private val hevc: Boolean,
-    private val highBitrate: Boolean
+    private val highBitrate: Boolean,
+    // FilmMaster: Motion Photos writes its short clip at its own rate.
+    private val outputFps: Int = TIME_LAPSE_OUTPUT_FPS,
+    private val bitrateOverride: Int? = null
 ) {
     private var codec: MediaCodec? = null
     private var muxer: MediaMuxer? = null
@@ -112,7 +115,7 @@ internal class TimeLapseEncoder(
         muxer = null
     }
 
-    private fun ptsUs(): Long = frames * 1_000_000L / TIME_LAPSE_OUTPUT_FPS
+    private fun ptsUs(): Long = frames * 1_000_000L / outputFps
 
     private fun start(frameWidth: Int, frameHeight: Int, rotation: Int): MediaCodec {
         // Encoders want even sizes.
@@ -121,7 +124,7 @@ internal class TimeLapseEncoder(
         // Scaled from the 1080p rate by frame size, so 4K gets about four times as much.
         val pixels = width.toLong() * height
         val baseRate = if (highBitrate) Tokens.HIGH_BITRATE else Tokens.BITRATE
-        val bitrate = (baseRate * pixels / Tokens.PIXELS_1080P)
+        val bitrate = bitrateOverride ?: (baseRate * pixels / Tokens.PIXELS_1080P)
             .coerceIn(baseRate.toLong(), Tokens.MAX_BITRATE).toInt()
         val mime = if (hevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
         val format = MediaFormat.createVideoFormat(mime, width, height).apply {
@@ -130,7 +133,7 @@ internal class TimeLapseEncoder(
                 MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
             )
             setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-            setInteger(MediaFormat.KEY_FRAME_RATE, TIME_LAPSE_OUTPUT_FPS)
+            setInteger(MediaFormat.KEY_FRAME_RATE, outputFps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
         }
         val c = MediaCodec.createEncoderByType(mime)

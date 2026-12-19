@@ -1327,6 +1327,10 @@ fun CaptureScaffold(
                 SceneOptimizer(
                     enabled = qrScanState.value && !blocksPreview && LocalSceneOptimizer.current
                 )
+                // FilmMaster: Motion Photos keeps a few seconds of viewfinder frames.
+                MotionPhotoFeeder(
+                    enabled = qrScanState.value && !blocksPreview && LocalMotionPhotos.current
+                )
                 // FilmMaster: the palm timer (Camera Tools > Timer > Palm).
                 PalmTimer(enabled = handsFreeState.value && !blocksPreview)
                 // FilmMaster: Guided Frame (Settings > Camera Extras), Photo only.

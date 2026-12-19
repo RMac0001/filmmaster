@@ -20,6 +20,7 @@ package com.google.jetpackcamera.core.camera
 import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.core.camera.motion.MOTION_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_SUB_MODE_ID
+import com.google.jetpackcamera.core.camera.motionphoto.MotionPhoto
 import com.google.jetpackcamera.core.camera.portrait.Portrait
 import com.google.jetpackcamera.core.camera.cinematic.CINEMATIC_PAN_FPS
 import com.google.jetpackcamera.model.TimeLapseStyle
@@ -880,6 +881,8 @@ class CameraXCameraSystem(
         }
         // FilmMaster: the JPEG's name, reused for a RAW photo's DNG.
         var jpegFileName: String? = null
+        // FilmMaster: Motion Photos marks the shutter press, to cut the clip around it.
+        val motionShutter = if (saveLocation is SaveLocation.Default) MotionPhoto.shutter() else null
         val (outputFileOptions, closeable) = when (saveLocation) {
             is SaveLocation.Default -> {
                 val filename = filePathGenerator.generateImageFilename()
@@ -980,6 +983,15 @@ class CameraXCameraSystem(
                 results
             }
         }.also { outputFileResults ->
+            // FilmMaster: the motion clip is joined to the saved photo in the background.
+            if (motionShutter != null) {
+                val uri = outputFileResults.savedUri
+                if (uri != null) {
+                    MotionPhoto.finishLater(contentResolver, uri, motionShutter)
+                } else {
+                    MotionPhoto.cancel(motionShutter)
+                }
+            }
             outputFileResults.savedUri?.let {
                 for ((key, value) in imagePostProcessors) {
                     value.get().postProcessImage(it)
