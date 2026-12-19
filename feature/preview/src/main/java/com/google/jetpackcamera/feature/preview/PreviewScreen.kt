@@ -17,6 +17,10 @@ package com.google.jetpackcamera.feature.preview
 
 import com.google.jetpackcamera.core.camera.panorama.Panorama
 import com.google.jetpackcamera.feature.preview.smart.PanoramaGuide
+import com.google.jetpackcamera.core.camera.group.AddMe
+import com.google.jetpackcamera.core.camera.group.Group
+import com.google.jetpackcamera.core.camera.group.GroupShot
+import com.google.jetpackcamera.feature.preview.smart.AddMeGuide
 import com.google.jetpackcamera.core.camera.fancam.FanCam
 import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.ui.components.capture.LocalModeNote
@@ -207,6 +211,9 @@ fun PreviewScreen(
     val cinematicBlur by viewModel.cinematicBlur.collectAsState()
     val singleTake by viewModel.singleTake.collectAsState()
     val panoramaStatus by Panorama.status.collectAsState()
+    val photoMode by viewModel.photoMode.collectAsState()
+    val groupShot by Group.shot.collectAsState()
+    val addMeGhost by AddMe.ghost.collectAsState()
     val fanCamWorking by FanCam.working.collectAsState()
     val motionStatus by Motion.status.collectAsState()
     val motionStyle by viewModel.motionStyle.collectAsState()
@@ -317,7 +324,7 @@ fun PreviewScreen(
         topBarTrailingContent = { slotModifier ->
             CameraToolsButton(
                 open = toolsOpen,
-                active = burst.enabled || captureTimer.seconds > 0 || underwater ||
+                active = burst.enabled || (photoMode && groupShot != GroupShot.OFF) || captureTimer.seconds > 0 || underwater ||
                     (proMode && !proUiState.controls.isAllAuto),
                 onClick = { toolsOpen = !toolsOpen },
                 modifier = slotModifier
@@ -391,6 +398,12 @@ fun PreviewScreen(
                 onDone = Panorama::finish,
                 modifier = slotModifier
             )
+            // FilmMaster: Add Me's first photo, to line up the second.
+            AddMeGuide(
+                ghost = addMeGhost.takeIf { photoMode && groupShot == GroupShot.ADD_ME && !toolsOpen },
+                onRestart = AddMe::reset,
+                modifier = slotModifier
+            )
             // FilmMaster: floating shutter, when on in Camera Extras.
             if (extras.floatingShutter) {
                 FloatingShutter(slotModifier.fillMaxSize())
@@ -434,6 +447,7 @@ fun PreviewScreen(
                     onCinematicBlurChange = viewModel::setCinematicBlur,
                     singleTake = singleTake,
                     onSingleTakeChange = viewModel::setSingleTake,
+                    groupShot = groupShot.takeIf { photoMode },
                     blurFNumber = portraitSettings.fNumber,
                     motionStyle = motionStyle,
                     onMotionStyleChange = viewModel::setMotionStyle,
