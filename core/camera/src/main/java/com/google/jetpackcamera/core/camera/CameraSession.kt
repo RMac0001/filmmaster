@@ -59,6 +59,7 @@ import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraEffect
+import com.google.jetpackcamera.core.camera.portrait.PortraitEffect
 import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraState as CXCameraState
 import androidx.camera.core.ImageCapture
@@ -347,6 +348,10 @@ internal suspend fun runSingleCameraSession(
                                 }
                             )
                         }
+                    }
+                    // FilmMaster: Portrait mode's live background blur.
+                    if (cameraEffect == null && sessionSettings.portrait) {
+                        cameraEffect = PortraitEffect.create(CameraEffect.PREVIEW)
                     }
                     if (cameraEffect == null) {
                         sessionSettings.activeCameraEffect?.let { key ->

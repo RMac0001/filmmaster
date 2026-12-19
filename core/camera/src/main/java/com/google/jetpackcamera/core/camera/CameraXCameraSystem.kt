@@ -19,6 +19,8 @@ package com.google.jetpackcamera.core.camera
 
 import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.core.camera.motion.MOTION_SUB_MODE_ID
+import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_SUB_MODE_ID
+import com.google.jetpackcamera.core.camera.portrait.Portrait
 import com.google.jetpackcamera.core.camera.cinematic.CINEMATIC_PAN_FPS
 import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.TimeLapse
@@ -735,6 +737,7 @@ class CameraXCameraSystem(
                             activeSubMode?.key?.id == TIME_LAPSE_SUB_MODE_ID
                         },
                         motion = activeSubMode?.key?.id == MOTION_SUB_MODE_ID,
+                        portrait = activeSubMode?.key?.id == PORTRAIT_SUB_MODE_ID,
                         cinematicPan = cinematicPan,
                         fanCam = fanCam
                     )
@@ -959,7 +962,14 @@ class CameraXCameraSystem(
             val saved = results.savedUri
             if (saveLocation is SaveLocation.Default && saved != null) {
                 ImageCapture.OutputFileResults(
-                    FilmMasterPhoto.process(contentResolver, saved)
+                    FilmMasterPhoto.process(
+                        contentResolver,
+                        saved,
+                        // FilmMaster: Portrait mode finishes each photo with the blur.
+                        portrait = Portrait.settings.value.takeIf {
+                            currentSettings.value?.activeCaptureSubModeId == PORTRAIT_SUB_MODE_ID
+                        }
+                    )
                 )
             } else {
                 results
