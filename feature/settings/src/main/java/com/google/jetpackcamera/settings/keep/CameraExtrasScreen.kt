@@ -98,6 +98,14 @@ fun CameraExtrasScreen(onNavigateBack: () -> Unit) {
                 enabled = true
             )
             SwitchSettingUI(
+                title = stringResource(R.string.extras_scene_optimizer_title),
+                description = stringResource(R.string.extras_scene_optimizer_description),
+                leadingIcon = null,
+                onSwitchChanged = { on -> viewModel.update { it.copy(sceneOptimizer = on) } },
+                settingValue = current.sceneOptimizer,
+                enabled = true
+            )
+            SwitchSettingUI(
                 title = stringResource(R.string.extras_timestamp_title),
                 description = stringResource(R.string.extras_timestamp_description),
                 leadingIcon = null,

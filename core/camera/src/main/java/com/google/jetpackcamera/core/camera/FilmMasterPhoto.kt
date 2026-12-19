@@ -44,8 +44,8 @@ import kotlinx.coroutines.withContext
 private const val TAG = "FilmMasterPhoto"
 
 /**
- * FilmMaster: optional changes to a saved photo, from Settings > Camera Extras: a date/time stamp
- * drawn in the corner, and saving as HEIF instead of JPEG. Photos are handled one at a time after
+ * FilmMaster: optional changes to a saved photo, from Settings > Camera Extras: Scene Optimizer's
+ * color look, a date/time stamp drawn in the corner, and saving as HEIF instead of JPEG. Photos are handled one at a time after
  * capture; if anything fails the original JPEG is kept.
  */
 object FilmMasterPhoto {
@@ -55,6 +55,10 @@ object FilmMasterPhoto {
     @Volatile
     var heif: Boolean = false
 
+    /** The look for the scene Scene Optimizer sees in Photo mode right now, or null. */
+    @Volatile
+    var sceneLook: SceneLook? = null
+
     // One photo at a time keeps memory in check during a burst.
     private val mutex = Mutex()
 
@@ -62,11 +66,12 @@ object FilmMasterPhoto {
     internal suspend fun process(resolver: ContentResolver, uri: Uri): Uri {
         val stamp = timestamp
         val toHeif = heif && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-        if (!stamp && !toHeif) return uri
+        val look = sceneLook
+        if (!stamp && !toHeif && look == null) return uri
         return mutex.withLock {
             withContext(Dispatchers.IO) {
                 try {
-                    processLocked(resolver, uri, stamp, toHeif)
+                    processLocked(resolver, uri, stamp, toHeif, look)
                 } catch (e: Exception) {
                     Log.w(TAG, "Couldn't finish the photo; keeping the JPEG", e)
                     uri
@@ -79,11 +84,12 @@ object FilmMasterPhoto {
         resolver: ContentResolver,
         uri: Uri,
         stamp: Boolean,
-        toHeif: Boolean
+        toHeif: Boolean,
+        look: SceneLook?
     ): Uri {
         val jpeg = resolver.openInputStream(uri)!!.use { it.readBytes() }
         val exif = ExifInterface(ByteArrayInputStream(jpeg))
-        val bitmap = uprightBitmap(jpeg, exif)
+        val bitmap = uprightBitmap(jpeg, exif).let { look?.applyTo(it) ?: it }
         if (stamp) drawStamp(bitmap, captureDate(exif))
 
         // The pixels are now upright, so the copied EXIF says so too.
