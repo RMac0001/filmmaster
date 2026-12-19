@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.ui
 
+import com.google.jetpackcamera.feature.preview.directors.DirectorsViewScreen
+import com.google.jetpackcamera.ui.Routes.DIRECTORS_VIEW_ROUTE
 import android.net.Uri
 import android.os.Build
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -164,6 +166,7 @@ private fun JetpackCameraNavHost(
             onRequestWindowColorMode = onRequestWindowColorMode,
             onFirstFrameCaptureCompleted = onFirstFrameCaptureCompleted,
             onNavigateToSettings = { navController.navigate(SETTINGS_ROUTE) },
+            onNavigateToDirectorsView = { navController.navigate(DIRECTORS_VIEW_ROUTE) },
             onNavigateToPostCapture = { navController.navigate(POST_CAPTURE_ROUTE) },
             onCaptureEvent = onCaptureEvent,
             onCloseCamera = onCloseCamera,
@@ -232,6 +235,11 @@ private fun JetpackCameraNavHost(
             composable(HIRES_LAB_ROUTE) {
                 HiResLabScreen(onNavigateBack = { navController.popBackStack() })
             }
+        }
+
+        // FilmMaster: Director's View runs its own Camera2 session.
+        composable(DIRECTORS_VIEW_ROUTE) {
+            DirectorsViewScreen(onNavigateBack = { navController.popBackStack() })
         }
 
         composable(

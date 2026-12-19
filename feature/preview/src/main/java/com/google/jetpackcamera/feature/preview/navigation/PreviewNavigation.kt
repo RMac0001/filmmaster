@@ -106,6 +106,8 @@ fun NavGraphBuilder.previewScreen(
     onRequestWindowColorMode: (Int) -> Unit,
     onFirstFrameCaptureCompleted: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    // FilmMaster: opens Director's View.
+    onNavigateToDirectorsView: () -> Unit = {},
     onNavigateToPostCapture: () -> Unit,
     onCaptureEvent: (CaptureEvent) -> Unit,
     onCloseCamera: () -> Unit = {},
@@ -135,6 +137,7 @@ fun NavGraphBuilder.previewScreen(
     ) {
         PreviewScreen(
             onNavigateToSettings = onNavigateToSettings,
+            onNavigateToDirectorsView = onNavigateToDirectorsView,
             onNavigateToPostCapture = onNavigateToPostCapture,
             onRequestWindowColorMode = onRequestWindowColorMode,
             onFirstFrameCaptureCompleted = onFirstFrameCaptureCompleted,

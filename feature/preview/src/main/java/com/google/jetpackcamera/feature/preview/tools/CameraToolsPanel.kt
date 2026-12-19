@@ -170,6 +170,8 @@ internal fun CameraToolsPanel(
     groupShot: GroupShot? = null,
     // FilmMaster: Video mode's Horizon Lock; null outside plain Video.
     horizonLock: Boolean? = null,
+    // FilmMaster: opens Director's View; null outside plain Video.
+    onOpenDirectorsView: (() -> Unit)? = null,
     // FilmMaster: Video mode's Single Take; null outside plain Video.
     singleTake: Boolean? = null,
     onSingleTakeChange: (Boolean) -> Unit = {},
@@ -298,6 +300,11 @@ internal fun CameraToolsPanel(
                         }
                     }
                 }
+            }
+        }
+        if (onOpenDirectorsView != null) {
+            OptionRow("Director's View") {
+                ToolChip("Open", false) { onOpenDirectorsView() }
             }
         }
         if (horizonLock != null) {
