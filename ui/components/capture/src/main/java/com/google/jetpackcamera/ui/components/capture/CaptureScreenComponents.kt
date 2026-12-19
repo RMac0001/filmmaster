@@ -830,6 +830,7 @@ private fun DetectWindowColorModeChanges(
  * @param focusMeteringUiState the [FocusMeteringUiState] for this component.
  * @param modifier the modifier for this component.
  * @param qrViewfinder FilmMaster: in Photo mode; draw the viewfinder so the QR reader can read it.
+ * @param shotSuggestions FilmMaster: draw Shot Suggestions' framing guide and the level.
  */
 @Composable
 fun PreviewDisplay(
@@ -841,7 +842,8 @@ fun PreviewDisplay(
     surfaceRequest: SurfaceRequest?,
     focusMeteringUiState: FocusMeteringUiState,
     modifier: Modifier = Modifier,
-    qrViewfinder: Boolean = false
+    qrViewfinder: Boolean = false,
+    shotSuggestions: Boolean = false
 ) {
     val aspectRatio =
         (previewDisplayUiState.aspectRatioUiState as? AspectRatioUiState.Available)
@@ -1004,6 +1006,13 @@ fun PreviewDisplay(
                 if (LocalShowThirdsGrid.current) {
                     ThirdsGrid(Modifier.fillMaxSize())
                     LevelIndicator(Modifier.align(Alignment.Center))
+                }
+                // FilmMaster: Shot Suggestions, with the level when the grid is off.
+                if (shotSuggestions) {
+                    ShotSuggestions(Modifier.fillMaxSize())
+                    if (!LocalShowThirdsGrid.current) {
+                        LevelIndicator(Modifier.align(Alignment.Center))
+                    }
                 }
                 CaptureCountdown(Modifier.align(Alignment.Center))
                 BurstCounter(Modifier.align(Alignment.Center).padding(bottom = 220.dp))
