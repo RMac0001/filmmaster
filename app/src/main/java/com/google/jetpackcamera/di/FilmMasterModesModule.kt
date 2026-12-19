@@ -17,6 +17,8 @@ package com.google.jetpackcamera.di
 
 import com.google.jetpackcamera.core.camera.motion.MotionSubModeProvider
 import com.google.jetpackcamera.core.camera.motion.MotionSubModeKey
+import com.google.jetpackcamera.core.camera.scan.ScanSubModeKey
+import com.google.jetpackcamera.core.camera.scan.ScanSubModeProvider
 import com.google.jetpackcamera.core.camera.timelapse.TimeLapseSubModeProvider
 import com.google.jetpackcamera.core.camera.timelapse.TimeLapseSubModeKey
 import com.google.jetpackcamera.core.camera.slowmo.SlowMotionSubModeKey
@@ -31,7 +33,7 @@ import dagger.multibindings.IntoSet
 import java.util.AbstractMap
 import javax.inject.Provider
 
-/** FilmMaster's own capture modes for the mode strip (Phase 3 motion modes). */
+/** FilmMaster's own capture modes for the mode strip (Phase 3 motion modes, Phase 4 Scan). */
 @Module
 @InstallIn(SingletonComponent::class)
 internal object FilmMasterModesModule {
@@ -66,5 +68,16 @@ internal object FilmMasterModesModule {
         AbstractMap.SimpleImmutableEntry(
             TimeLapseSubModeKey,
             Provider { TimeLapseSubModeProvider() }
+        )
+
+    @Provides
+    @IntoSet
+    fun provideScanEntry(): Map.Entry<
+        CaptureSubModeFeatureKey,
+        @JvmSuppressWildcards Provider<CaptureSubModeProvider>
+        > =
+        AbstractMap.SimpleImmutableEntry(
+            ScanSubModeKey,
+            Provider { ScanSubModeProvider() }
         )
 }
