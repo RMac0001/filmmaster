@@ -242,6 +242,21 @@ class PreviewViewModel @Inject constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** FilmMaster: FanCam on or off in plain Video mode, else null. */
+    val fanCam: StateFlow<Boolean?> = cameraSystemRepository.currentSettings
+        .map { settings ->
+            settings?.takeIf {
+                it.captureSubModeId == CaptureSubModeId.DEFAULT &&
+                    it.captureMode == CaptureMode.VIDEO_ONLY
+            }?.fanCam
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setFanCam(on: Boolean) {
+        viewModelScope.launch { cameraSystemRepository.getCameraSystem().setFanCam(on) }
+    }
+
     fun setCinematicPan(on: Boolean) {
         viewModelScope.launch { cameraSystemRepository.getCameraSystem().setCinematicPan(on) }
     }

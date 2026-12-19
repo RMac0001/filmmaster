@@ -21,6 +21,8 @@ import com.google.jetpackcamera.core.camera.motion.MotionRecorder
 import com.google.jetpackcamera.core.camera.motion.Motion
 import kotlinx.coroutines.NonCancellable
 import com.google.jetpackcamera.core.camera.cinematic.slowToHalfSpeed
+import com.google.jetpackcamera.core.camera.fancam.FanCam
+import com.google.jetpackcamera.core.camera.fancam.makeFanCam
 import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.processTimeLapseControlEvents
 import com.google.jetpackcamera.core.camera.timelapse.TimeLapseRecorder
@@ -239,7 +241,8 @@ internal suspend fun runSingleCameraSession(
                     else -> "MultiStream"
                 },
                 withAudio = sessionSettings.highSpeedFps == null && !sessionSettings.cinematicPan,
-                halfSpeed = sessionSettings.cinematicPan
+                halfSpeed = sessionSettings.cinematicPan,
+                fanCam = sessionSettings.fanCam
             )
         }
     }
@@ -1411,6 +1414,7 @@ private suspend fun startVideoRecordingInternal(
             )?.asExecutor() ?: ContextCompat.getMainExecutor(context)
     return pendingRecord.start(callbackExecutor) { onVideoRecordEvent ->
         Log.d(TAG, onVideoRecordEvent.toString())
+        FanCam.onRecordEvent(onVideoRecordEvent)
         when (onVideoRecordEvent) {
             is VideoRecordEvent.Start -> {
                 currentCameraState.update { old ->
@@ -1621,7 +1625,9 @@ suspend fun processVideoControlEvents(
     // FilmMaster: false for Slow Motion, which can't record sound.
     withAudio: Boolean = true,
     // FilmMaster: Cinematic Pan slows the saved file to half speed.
-    halfSpeed: Boolean = false
+    halfSpeed: Boolean = false,
+    // FilmMaster: FanCam makes a copy that follows the tracked subject once the video is saved.
+    fanCam: Boolean = false
 ): Unit = coroutineScope {
     for (event in videoCaptureControlEvents) {
         when (event) {
@@ -1631,6 +1637,7 @@ suspend fun processVideoControlEvents(
                         "Attempted video recording with null videoCapture"
                     )
                 }
+                if (fanCam) FanCam.begin(videoCapture.targetRotation)
                 runVideoRecording(
                     videoCapture,
                     captureTypeSuffix,
@@ -1656,6 +1663,28 @@ suspend fun processVideoControlEvents(
                             } else {
                                 event.onVideoRecord(recordEvent)
                             }
+                        }
+                    } else if (fanCam) {
+                        { recordEvent: OnVideoRecordEvent ->
+                            // FilmMaster: FanCam shows the original at once and adds the copy.
+                            event.onVideoRecord(recordEvent)
+                            val path = FanCam.finish()
+                            if (recordEvent is OnVideoRecordEvent.OnVideoRecorded && path != null) {
+                                launch(backgroundDispatcher + NonCancellable) {
+                                    FanCam.setWorking(true)
+                                    try {
+                                        makeFanCam(
+                                            context,
+                                            filePathGenerator,
+                                            recordEvent.savedUri,
+                                            path
+                                        )
+                                    } finally {
+                                        FanCam.setWorking(false)
+                                    }
+                                }
+                            }
+                            Unit
                         }
                     } else {
                         event.onVideoRecord

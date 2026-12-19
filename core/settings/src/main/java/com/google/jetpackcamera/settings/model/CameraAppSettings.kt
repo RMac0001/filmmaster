@@ -100,7 +100,9 @@ data class CameraAppSettings(
     val timeLapseStyle: TimeLapseStyle = TimeLapseStyle.STANDARD,
     val nightShutterMillis: Int = 0,
     // FilmMaster: Video mode's Cinematic Pan (60 fps, stabilized, saved at half speed).
-    val cinematicPan: Boolean = false
+    val cinematicPan: Boolean = false,
+    // FilmMaster: Video mode's FanCam (4K, then a 1080p copy that follows the tapped subject).
+    val fanCam: Boolean = false
 )
 
 fun CameraSystemConstraints.forCurrentLens(

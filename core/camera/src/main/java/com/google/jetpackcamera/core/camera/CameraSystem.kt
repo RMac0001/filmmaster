@@ -305,6 +305,9 @@ interface CameraSystem {
     /** FilmMaster: Video mode's Cinematic Pan on or off. */
     fun setCinematicPan(on: Boolean) {}
 
+    /** FilmMaster: Video mode's FanCam on or off. */
+    fun setFanCam(on: Boolean) {}
+
     suspend fun setCaptureMode(captureMode: CaptureMode)
 
     /**
