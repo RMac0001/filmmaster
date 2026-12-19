@@ -323,6 +323,8 @@
     <string name="extras_timestamp_description">Prints the date and time in the corner of photos and standard (non-HDR) videos</string>
     <string name="extras_scene_optimizer_title">Scene Optimizer</string>
     <string name="extras_scene_optimizer_description">In Photo, recognizes food, sky, plants, sunsets and more, and gives the saved photo a matching color look (Food also softens the edges)</string>
+    <string name="extras_shot_suggestions_title">Shot Suggestions</string>
+    <string name="extras_shot_suggestions_description">In Photo, shows where to place the main subject (a face or object) and a level; the guide turns green when the shot is lined up</string>
     <string name="extras_heif_title">HEIF Photos</string>
     <string name="extras_heif_description">Saves photos as smaller HEIF files instead of JPEG</string>
     <string name="keep_title">Settings to keep</string>

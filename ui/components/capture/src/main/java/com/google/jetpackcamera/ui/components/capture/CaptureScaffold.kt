@@ -1100,7 +1100,8 @@ fun CaptureScaffold(
                     surfaceRequest = surfaceRequest,
                     onRequestWindowColorMode = onRequestWindowColorMode,
                     focusMeteringUiState = focusMeteringState.value,
-                    qrViewfinder = qrViewfinderState.value
+                    qrViewfinder = qrViewfinderState.value,
+                    shotSuggestions = qrScanState.value && LocalShotSuggestions.current
                 )
             }
         }

@@ -108,6 +108,8 @@ dependencies {
     implementation(libs.mlkit.language.id)
     implementation(libs.mlkit.image.labeling)
     implementation(libs.mlkit.document.scanner)
+    implementation(libs.mlkit.face.detection)
+    implementation(libs.mlkit.objectdetection)
     implementation(libs.kotlinx.coroutines.play.services)
 
     // Compose - Testing

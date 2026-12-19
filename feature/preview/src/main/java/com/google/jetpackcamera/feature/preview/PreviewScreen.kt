@@ -43,6 +43,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import com.google.jetpackcamera.ui.components.capture.LocalSceneOptimizer
+import com.google.jetpackcamera.ui.components.capture.LocalShotSuggestions
 import com.google.jetpackcamera.ui.components.capture.LocalShowThirdsGrid
 import com.google.jetpackcamera.feature.preview.lab.ManualControlsLab
 import com.google.jetpackcamera.feature.preview.recording.BackgroundRecordingEffect
@@ -222,6 +223,7 @@ fun PreviewScreen(
         LocalExposureAdjust provides exposureAdjust,
         LocalShowThirdsGrid provides showThirdsGrid,
         LocalSceneOptimizer provides extras.sceneOptimizer,
+        LocalShotSuggestions provides extras.shotSuggestions,
         LocalShowMicBadge provides (
             slowMotionFps == null && timeLapseChoices == null && cinematicPan != true &&
                 motionStatus == null
