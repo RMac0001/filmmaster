@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.core.camera.panorama.Panorama
+import com.google.jetpackcamera.feature.preview.smart.PanoramaGuide
 import com.google.jetpackcamera.core.camera.group.AddMe
 import com.google.jetpackcamera.core.camera.group.Group
 import com.google.jetpackcamera.core.camera.group.GroupShot
@@ -208,6 +210,7 @@ fun PreviewScreen(
     val fanCam by viewModel.fanCam.collectAsState()
     val cinematicBlur by viewModel.cinematicBlur.collectAsState()
     val singleTake by viewModel.singleTake.collectAsState()
+    val panoramaStatus by Panorama.status.collectAsState()
     val photoMode by viewModel.photoMode.collectAsState()
     val groupShot by Group.shot.collectAsState()
     val addMeGhost by AddMe.ghost.collectAsState()
@@ -389,6 +392,12 @@ fun PreviewScreen(
                 modifier = slotModifier
             )
             MacroChip(active = macroActive, onTurnOff = viewModel::turnOffMacro, modifier = slotModifier)
+            // FilmMaster: Panorama's sweep guide.
+            PanoramaGuide(
+                status = panoramaStatus.takeIf { !toolsOpen },
+                onDone = Panorama::finish,
+                modifier = slotModifier
+            )
             // FilmMaster: Add Me's first photo, to line up the second.
             AddMeGuide(
                 ghost = addMeGhost.takeIf { photoMode && groupShot == GroupShot.ADD_ME && !toolsOpen },

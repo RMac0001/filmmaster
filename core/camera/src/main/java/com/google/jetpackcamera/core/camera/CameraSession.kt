@@ -19,6 +19,8 @@ package com.google.jetpackcamera.core.camera
 
 import com.google.jetpackcamera.core.camera.motion.MotionRecorder
 import com.google.jetpackcamera.core.camera.motion.Motion
+import com.google.jetpackcamera.core.camera.panorama.Panorama
+import com.google.jetpackcamera.core.camera.panorama.PanoramaRecorder
 import kotlinx.coroutines.NonCancellable
 import com.google.jetpackcamera.core.camera.cinematic.slowToHalfSpeed
 import com.google.jetpackcamera.core.camera.fancam.FanCam
@@ -226,6 +228,20 @@ internal suspend fun runSingleCameraSession(
         }
     }
 
+    // FilmMaster: Panorama mode stitches frames from a stream picked by the gyroscope.
+    val panoramaRecorder = if (sessionSettings.panorama) PanoramaRecorder(context) else null
+    if (panoramaRecorder != null) {
+        launch {
+            try {
+                Panorama.attach(panoramaRecorder)
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                Panorama.detach(panoramaRecorder)
+                panoramaRecorder.release()
+            }
+        }
+    }
+
     // FilmMaster: Time Lapse records from frame analysis with its own encoder.
     val timeLapseRecorder = sessionSettings.timeLapseStyle?.let { TimeLapseRecorder(it, context) }
     if (timeLapseRecorder != null) {
@@ -390,8 +406,9 @@ internal suspend fun runSingleCameraSession(
                             captureResults = captureResults,
                             raw = sessionSettings.proCapture.raw,
                             highSpeed = sessionSettings.highSpeedFps != null,
-                            extraUseCase = timeLapseRecorder?.analysis ?: motionRecorder?.analysis,
-                            withImageCapture = motionRecorder == null
+                            extraUseCase = timeLapseRecorder?.analysis ?: motionRecorder?.analysis
+                                ?: panoramaRecorder?.analysis,
+                            withImageCapture = motionRecorder == null && panoramaRecorder == null
                         )
                     }.apply {
                         attachPreviewSurfaceProvider(useCaseGroup = this)

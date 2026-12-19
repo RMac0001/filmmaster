@@ -16,6 +16,8 @@
 package com.google.jetpackcamera.di
 
 import com.google.jetpackcamera.core.camera.motion.MotionSubModeProvider
+import com.google.jetpackcamera.core.camera.panorama.PanoramaSubModeKey
+import com.google.jetpackcamera.core.camera.panorama.PanoramaSubModeProvider
 import com.google.jetpackcamera.core.camera.motion.MotionSubModeKey
 import com.google.jetpackcamera.core.camera.scan.ScanSubModeKey
 import com.google.jetpackcamera.core.camera.portrait.PortraitSubModeKey
@@ -59,6 +61,17 @@ internal object FilmMasterModesModule {
         AbstractMap.SimpleImmutableEntry(
             MotionSubModeKey,
             Provider { MotionSubModeProvider() }
+        )
+
+    @Provides
+    @IntoSet
+    fun providePanoramaEntry(): Map.Entry<
+        CaptureSubModeFeatureKey,
+        @JvmSuppressWildcards Provider<CaptureSubModeProvider>
+        > =
+        AbstractMap.SimpleImmutableEntry(
+            PanoramaSubModeKey,
+            Provider { PanoramaSubModeProvider() }
         )
 
     @Provides

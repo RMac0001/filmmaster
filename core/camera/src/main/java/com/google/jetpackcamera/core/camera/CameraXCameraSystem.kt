@@ -19,6 +19,8 @@ package com.google.jetpackcamera.core.camera
 
 import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.core.camera.motion.MOTION_SUB_MODE_ID
+import com.google.jetpackcamera.core.camera.panorama.PANORAMA_SUB_MODE_ID
+import com.google.jetpackcamera.core.camera.panorama.Panorama
 import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.motionphoto.MotionPhoto
 import com.google.jetpackcamera.core.camera.group.AddMe
@@ -785,6 +787,7 @@ class CameraXCameraSystem(
                             activeSubMode?.key?.id == TIME_LAPSE_SUB_MODE_ID
                         },
                         motion = activeSubMode?.key?.id == MOTION_SUB_MODE_ID,
+                        panorama = activeSubMode?.key?.id == PANORAMA_SUB_MODE_ID,
                         portrait = activeSubMode?.key?.id == PORTRAIT_SUB_MODE_ID,
                         cinematicPan = cinematicPan,
                         fanCam = fanCam,
@@ -910,6 +913,13 @@ class CameraXCameraSystem(
         ImageCapture.OutputFileResults(FilmMasterPhoto.process(contentResolver, saved)).also {
             Log.d(TAG, "Saved image to ${it.savedUri}")
         }
+    } else if (
+        // FilmMaster: Panorama mode stitches its photo from a sweep.
+        currentSettings.value?.activeCaptureSubModeId == PANORAMA_SUB_MODE_ID &&
+        saveLocation is SaveLocation.Default
+    ) {
+        val saved = Panorama.takePhoto(contentResolver, filePathGenerator, onCaptureStarted)
+        ImageCapture.OutputFileResults(saved).also { Log.d(TAG, "Saved image to ${it.savedUri}") }
     } else {
         takeStillPicture(contentResolver, saveLocation, location, onCaptureStarted)
     }
