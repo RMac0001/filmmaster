@@ -61,16 +61,19 @@ internal class PortraitEffect private constructor(
     companion object {
         private var current: PortraitEffect? = null
 
-        /** A new effect for [targets]; the previous one is released once its session is gone. */
+        /**
+         * A new effect for [targets]; the previous one is released once its session is gone.
+         * [looks] applies Portrait's light looks; without it the blur alone.
+         */
         @Synchronized
-        fun create(targets: Int): PortraitEffect {
+        fun create(targets: Int, looks: Boolean): PortraitEffect {
             current?.processor?.releaseLater()
-            return PortraitEffect(targets, PortraitProcessor()).also { current = it }
+            return PortraitEffect(targets, PortraitProcessor(looks)).also { current = it }
         }
     }
 }
 
-private class PortraitProcessor : SurfaceProcessor {
+private class PortraitProcessor(private val looks: Boolean) : SurfaceProcessor {
     private val thread = HandlerThread("FilmMasterPortrait").apply { start() }
     private val handler = Handler(thread.looper)
     val executor = Executor { handler.post(it) }
@@ -251,7 +254,8 @@ private class PortraitProcessor : SurfaceProcessor {
                 GLES30.glGetUniformLocation(compositeProgram, "bToQ"), 1, false, bToQ, 0
             )
             GLES30.glUniform1i(
-                GLES30.glGetUniformLocation(compositeProgram, "light"), settings.light.ordinal
+                GLES30.glGetUniformLocation(compositeProgram, "light"),
+                if (looks) settings.light.ordinal else PortraitLight.NATURAL.ordinal
             )
             core.draw(compositeProgram)
             core.swap(target.surface, st.timestamp)

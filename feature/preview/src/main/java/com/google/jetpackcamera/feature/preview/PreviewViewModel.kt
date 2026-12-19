@@ -266,6 +266,21 @@ class PreviewViewModel @Inject constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** FilmMaster: Cinematic Blur on or off in plain Video mode, else null. */
+    val cinematicBlur: StateFlow<Boolean?> = cameraSystemRepository.currentSettings
+        .map { settings ->
+            settings?.takeIf {
+                it.captureSubModeId == CaptureSubModeId.DEFAULT &&
+                    it.captureMode == CaptureMode.VIDEO_ONLY
+            }?.cinematicBlur
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setCinematicBlur(on: Boolean) {
+        viewModelScope.launch { cameraSystemRepository.getCameraSystem().setCinematicBlur(on) }
+    }
+
     fun setFanCam(on: Boolean) {
         viewModelScope.launch { cameraSystemRepository.getCameraSystem().setFanCam(on) }
     }
