@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.core.camera.panorama.Panorama
+import com.google.jetpackcamera.feature.preview.smart.PanoramaGuide
 import com.google.jetpackcamera.core.camera.fancam.FanCam
 import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.ui.components.capture.LocalModeNote
@@ -204,6 +206,7 @@ fun PreviewScreen(
     val fanCam by viewModel.fanCam.collectAsState()
     val cinematicBlur by viewModel.cinematicBlur.collectAsState()
     val singleTake by viewModel.singleTake.collectAsState()
+    val panoramaStatus by Panorama.status.collectAsState()
     val fanCamWorking by FanCam.working.collectAsState()
     val motionStatus by Motion.status.collectAsState()
     val motionStyle by viewModel.motionStyle.collectAsState()
@@ -382,6 +385,12 @@ fun PreviewScreen(
                 modifier = slotModifier
             )
             MacroChip(active = macroActive, onTurnOff = viewModel::turnOffMacro, modifier = slotModifier)
+            // FilmMaster: Panorama's sweep guide.
+            PanoramaGuide(
+                status = panoramaStatus.takeIf { !toolsOpen },
+                onDone = Panorama::finish,
+                modifier = slotModifier
+            )
             // FilmMaster: floating shutter, when on in Camera Extras.
             if (extras.floatingShutter) {
                 FloatingShutter(slotModifier.fillMaxSize())

@@ -21,6 +21,9 @@
     <string name="capture_mode_time_lapse">Time Lapse</string>
     <string name="capture_mode_motion">Motion</string>
     <string name="quick_settings_title_motion">Motion settings</string>
+    <!-- FilmMaster: mode strip label for Panorama. -->
+    <string name="capture_mode_panorama">Panorama</string>
+    <string name="quick_settings_title_panorama">Panorama settings</string>
     <string name="capture_mode_scan">Scan</string>
     <string name="capture_mode_portrait">Portrait</string>
     <string name="quick_settings_title_portrait">Portrait settings</string>
