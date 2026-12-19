@@ -845,7 +845,9 @@ fun PreviewDisplay(
     modifier: Modifier = Modifier,
     qrViewfinder: Boolean = false,
     shotSuggestions: Boolean = false,
-    trackingFocus: Boolean = false
+    trackingFocus: Boolean = false,
+    // FilmMaster: Zoom Stabilization reads the zoom when laying out the viewfinder.
+    zoomRatio: () -> Float = { 1f }
 ) {
     val aspectRatio =
         (previewDisplayUiState.aspectRatioUiState as? AspectRatioUiState.Available)
@@ -966,6 +968,8 @@ fun PreviewDisplay(
                 CameraXViewfinder(
                     modifier = Modifier
                         .fillMaxSize()
+                        // FilmMaster: steadies the viewfinder when zoomed far in.
+                        .zoomStabilized(LocalZoomStabilization.current, zoomRatio)
                         .semantics { contentDescription = viewfinderDescription }
                         .pointerInput(onFlipCamera) {
                             detectTapGestures(

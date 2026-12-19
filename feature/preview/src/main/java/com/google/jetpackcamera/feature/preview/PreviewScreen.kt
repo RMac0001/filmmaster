@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.core.camera.horizon.HorizonLock
+import com.google.jetpackcamera.ui.components.capture.LocalZoomStabilization
 import com.google.jetpackcamera.feature.preview.smart.SkyGuide
 import com.google.jetpackcamera.feature.preview.smart.SkyGuideOverlay
 import com.google.jetpackcamera.core.camera.motion.MotionStyle
@@ -215,6 +217,7 @@ fun PreviewScreen(
     val singleTake by viewModel.singleTake.collectAsState()
     val panoramaStatus by Panorama.status.collectAsState()
     val skyGuideOn by SkyGuide.on.collectAsState()
+    val horizonLockOn by HorizonLock.on.collectAsState()
     val photoMode by viewModel.photoMode.collectAsState()
     val groupShot by Group.shot.collectAsState()
     val addMeGhost by AddMe.ghost.collectAsState()
@@ -267,6 +270,7 @@ fun PreviewScreen(
         LocalVoiceCommands provides extras.voiceCommands,
         LocalGuidedFrame provides extras.guidedFrame,
         LocalMotionPhotos provides extras.motionPhotos,
+        LocalZoomStabilization provides extras.zoomStabilization,
         // FilmMaster: FanCam follows the tapped subject with the tracker too.
         LocalTrackFocus provides viewModel::trackFocus.takeIf {
             extras.trackingAutofocus || fanCam == true
@@ -455,6 +459,7 @@ fun PreviewScreen(
                     onCinematicBlurChange = viewModel::setCinematicBlur,
                     singleTake = singleTake,
                     onSingleTakeChange = viewModel::setSingleTake,
+                    horizonLock = horizonLockOn.takeIf { singleTake != null },
                     groupShot = groupShot.takeIf { photoMode },
                     blurFNumber = portraitSettings.fNumber,
                     motionStyle = motionStyle,

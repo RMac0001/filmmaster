@@ -1098,6 +1098,13 @@ fun CaptureScaffold(
                 currentCaptureUiStateProvider().videoRecordingState is VideoRecordingState.Inactive
         }
     }
+    // FilmMaster: Zoom Stabilization steadies the viewfinder by the current zoom.
+    val viewfinderZoomState = remember {
+        derivedStateOf {
+            (currentCaptureUiStateProvider().zoomUiState as? ZoomUiState.Enabled)
+                ?.primaryZoomRatio ?: 1f
+        }
+    }
     val viewfinderLambda = remember(
         onFlipCamera,
         onTapToFocusLambda,
@@ -1118,7 +1125,8 @@ fun CaptureScaffold(
                     focusMeteringUiState = focusMeteringState.value,
                     qrViewfinder = qrViewfinderState.value,
                     shotSuggestions = qrScanState.value && LocalShotSuggestions.current,
-                    trackingFocus = photoModeState.value || videoModeState.value
+                    trackingFocus = photoModeState.value || videoModeState.value,
+                    zoomRatio = { viewfinderZoomState.value }
                 )
             }
         }
