@@ -43,6 +43,17 @@ Phase 0's capability check decides what later phases can use. If the phone doesn
 - Lessons: `gh pr checks` exits nonzero while CI is pending, so never chain a merge on it. Heavy per-pixel work at 12 MP belongs on the GPU; the CPU cores throttle and parallel streams barely help. Not yet tried by Roger in the field: Star Trails under a real night sky, and walking with Hyperlapse.
 - Next: Phase 4, smart scanning, starting with the Jetpack update check that was skipped for Phase 3.
 
+**Status (Dec 18, 2026):** Phase 4 is done (PRs #31–#40). Mode strip: Scan | Motion | Night | Photo | Video | Slow Motion | Time Lapse | Dual.
+- Deps: CameraX 1.7.0 stable (was a nightly snapshot; the androidx.dev repo is gone from `settings.gradle.kts`). Compose BOM and other AndroidX upgrades, and the upstream JCA merge (41 commits, mostly a layout rework), were put off for a separate pass.
+- Scan mode (`core/camera/.../scan/`, `ui/components/capture/.../scan/`): Document (Play services document scanner; pages to DCIM, PDF to Documents/FilmMaster), Text (ML Kit text recognition; copy, share, translate with ML Kit Translate, about 30 MB per language on first use) and Identify (image labeling). The shutter goes to `ShutterOverride.handler`. Photo mode shows a Scan Document chip when a page fills the frame (`DocumentChip.kt`).
+- Camera Extras switches, all off by default: Scene Optimizer (`SceneOptimizer.kt`; the look, `core/camera/.../SceneLook.kt`, is applied to the saved photo by `FilmMasterPhoto`), Shot Suggestions (`ShotSuggestions.kt`), Voice Commands (`VoiceCommands.kt`, on-device SpeechRecognizer; can't stop a recording because the recorder holds the mic), Tracking Autofocus (`TrackingFocus.kt`; ML Kit object tracking, focus moved with `FocusMeteringAction` locking mode 0 so continuous AF keeps running) and Guided Frame (`GuidedFrame.kt`, TextToSpeech hints, either camera).
+- Palm timer: Camera Tools > Timer > Palm (`PalmTimer.kt`), ML Kit pose detection; the gesture is a hand raised above the head (works across a room). Hands-free shutters press through `LocalRemoteShutter`, so the self-timer still applies.
+- FanCam (`core/camera/.../fancam/`): Video's Camera Tools Style row (Normal | Cinematic Pan | FanCam). Records 4K SDR; the tracker's boxes are timed against `VideoRecordEvent` recorded durations; after saving, Media3 Transformer (`media3-transformer`/`-effect`, same version as the project's Media3) makes a 1080p copy with a time-varying crop matrix. The original is kept and shown first.
+- 16 KB pages: ML Kit pose detection 17.0.0 bundled a 4 KB-aligned `libxeno_native.so`; 18.0.0-beta5 (Roger's OK) fixed it. Check every new native dependency: each `.so` LOAD segment must be 16 KB aligned.
+- Lessons: CI can fail on outside hiccups (a corrupted NDK download, Maven Central HTTP 429); read the log and re-run the failed job before changing code. Don't drive the phone with adb taps while Roger may be holding it.
+- Not yet tried by Roger in the field: FanCam at a real performance, Guided Frame outdoors.
+- Next: Phase 5, computational photos and video, starting with the Jetpack update check.
+
 ## Roadmap doc upkeep
 
 When a phase (or a big piece of one) is done, update the roadmap doc (https://claude.ai/artifact/1finNT3Kb6L9gDpxCdzTPW, doc id `05680331-d4b2-4c0b-8b42-0175da878109`) with the Claude Docs tools, all four places:
@@ -138,7 +149,7 @@ set ANDROID_HOME=C:\Users\roger\AppData\Local\Android\Sdk
 - New files get the Apache 2.0 header with `Copyright (C) 2026 Roger MacRae` (copy it from `MicStatusBadge.kt`). Mark changes inside JCA code with a `// FilmMaster:` comment.
 - Dependencies go through `gradle/libs.versions.toml`.
 - `.gemini/styleguide.md` holds JCA's code rules: tight visibility, `Tokens` objects instead of magic numbers, deferred reads of high-frequency state.
-- Mode strip (`CaptureSubModeUiStateAdapter.kt`): Night | Photo | Video | Dual.
+- Mode strip (`CaptureSubModeUiStateAdapter.kt`): Scan | Motion | Night | Photo | Video | Slow Motion | Time Lapse | Dual.
   - Photo = `CaptureMode.STANDARD` (tap for photo, hold for video), id `FILMMASTER_PHOTO_SUBMODE_ID`.
   - Video = `VIDEO_ONLY` (tap to record).
   - Night = CameraX Night extension under `IMAGE_ONLY`.
