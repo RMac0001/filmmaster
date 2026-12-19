@@ -228,11 +228,8 @@ internal fun CameraToolsPanel(
         }
         if (motionStyle != null) {
             OptionRow("Style") {
-                ToolChip("Long Exposure", motionStyle == MotionStyle.LONG_EXPOSURE) {
-                    onMotionStyleChange(MotionStyle.LONG_EXPOSURE)
-                }
-                ToolChip("Action Pan", motionStyle == MotionStyle.ACTION_PAN) {
-                    onMotionStyleChange(MotionStyle.ACTION_PAN)
+                MotionStyle.entries.forEach { style ->
+                    ToolChip(style.label, motionStyle == style) { onMotionStyleChange(style) }
                 }
             }
         }

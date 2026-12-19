@@ -106,13 +106,12 @@ fun MotionBadge(modifier: Modifier = Modifier) {
     val status by Motion.status.collectAsState()
     val style by Motion.style.collectAsState()
     val current = status ?: return
-    val name = if (style == MotionStyle.ACTION_PAN) "Action Pan" else "Long Exposure"
+    val name = style.label
     val text = when {
         current.processing -> "$name · Processing…"
         current.capturing && style == MotionStyle.ACTION_PAN -> "Follow the subject"
         current.capturing -> "Hold still · ${current.secondsLeft}"
-        style == MotionStyle.ACTION_PAN -> "$name · Follow a moving subject"
-        else -> "$name · Hold still for 3 s"
+        else -> "$name · ${style.hint}"
     }
     Text(
         text = text,

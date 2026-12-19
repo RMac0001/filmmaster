@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview.pro
 
+import com.google.jetpackcamera.core.camera.RawStack
+import androidx.compose.runtime.collectAsState
 import com.google.jetpackcamera.model.ProPreset
 import androidx.compose.foundation.layout.width
 import com.google.jetpackcamera.model.ProCaptureOptions
@@ -208,6 +210,15 @@ internal fun ProDialsSection(
             LabeledChips("RAW") {
                 PanelChip("Off", !capture.raw) { onCaptureChange(capture.copy(raw = false)) }
                 PanelChip("On", capture.raw) { onCaptureChange(capture.copy(raw = true)) }
+            }
+            // FilmMaster: multi-frame RAW merges several DNGs into one with less noise.
+            if (capture.raw) {
+                val rawFrames by RawStack.frames.collectAsState()
+                LabeledChips("RAW Frames") {
+                    RawStack.choices.forEach { n ->
+                        PanelChip("$n", rawFrames == n) { RawStack.setFrames(n) }
+                    }
+                }
             }
         }
         PresetsRow(
