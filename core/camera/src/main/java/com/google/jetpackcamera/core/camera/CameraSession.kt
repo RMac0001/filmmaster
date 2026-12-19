@@ -429,6 +429,8 @@ internal suspend fun runSingleCameraSession(
                         Log.d(TAG, "Camera session started")
                         // FilmMaster: Night and Star Trails set the exposure on this camera.
                         timeLapseRecorder?.attach(camera, captureResults)
+                        // FilmMaster: Motion's Astro style sets its long exposure the same way.
+                        motionRecorder?.attach(camera, captureResults)
                         launch {
                             processFocusMeteringEvents(
                                 camera.cameraInfo,

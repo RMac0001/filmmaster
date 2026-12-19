@@ -15,6 +15,9 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.feature.preview.smart.SkyGuide
+import com.google.jetpackcamera.feature.preview.smart.SkyGuideOverlay
+import com.google.jetpackcamera.core.camera.motion.MotionStyle
 import com.google.jetpackcamera.core.camera.panorama.Panorama
 import com.google.jetpackcamera.feature.preview.smart.PanoramaGuide
 import com.google.jetpackcamera.core.camera.group.AddMe
@@ -211,6 +214,7 @@ fun PreviewScreen(
     val cinematicBlur by viewModel.cinematicBlur.collectAsState()
     val singleTake by viewModel.singleTake.collectAsState()
     val panoramaStatus by Panorama.status.collectAsState()
+    val skyGuideOn by SkyGuide.on.collectAsState()
     val photoMode by viewModel.photoMode.collectAsState()
     val groupShot by Group.shot.collectAsState()
     val addMeGhost by AddMe.ghost.collectAsState()
@@ -392,6 +396,10 @@ fun PreviewScreen(
                 modifier = slotModifier
             )
             MacroChip(active = macroActive, onTurnOff = viewModel::turnOffMacro, modifier = slotModifier)
+            // FilmMaster: Sky Guide's constellations, in Motion's Astro style.
+            if (skyGuideOn && motionStyle == MotionStyle.ASTRO && !toolsOpen) {
+                SkyGuideOverlay(modifier = slotModifier)
+            }
             // FilmMaster: Panorama's sweep guide.
             PanoramaGuide(
                 status = panoramaStatus.takeIf { !toolsOpen },
