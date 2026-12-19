@@ -149,6 +149,17 @@ the phone's log, so test while it's plugged in when you can.
    named `JCA-recording-HorizonLock-…` appears with the horizon staying level and the picture
    slightly zoomed in.
 
+## Director's View
+
+1. Video mode, open Camera Tools, Director's View: Open.
+2. Expected: a full-screen camera with "Director's View" at the top and three tiles at the
+   bottom (.5x, 1x, 5x). The .5x and 5x tiles show live pictures; 1x has a yellow border.
+3. Tap the .5x tile: the main picture switches to the ultrawide. Tap 5x: telephoto. Tap 1x: back.
+4. Tap the red button to record. The timer at the top counts. Switch tiles while recording.
+5. Tap the button again to stop. Expected: "Saved to Photos", and a video named
+   `JCA-recording-DirectorsView-…` that changes lens where you tapped, with sound.
+6. Tap ‹ Back: you're back in Video mode and its camera works normally.
+
 ## Lab: Multi-Lens Test (for Director's View)
 
 1. Settings, scroll to the bottom, Phone Check, Lab: High-Resolution Test.
