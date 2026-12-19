@@ -149,6 +149,9 @@ internal fun CameraToolsPanel(
     // FilmMaster: Video mode's Cinematic Pan; null outside plain Video.
     cinematicPan: Boolean? = null,
     onCinematicPanChange: (Boolean) -> Unit = {},
+    // FilmMaster: Video mode's FanCam; null outside plain Video.
+    fanCam: Boolean? = null,
+    onFanCamChange: (Boolean) -> Unit = {},
     // FilmMaster: Motion mode's style; null outside Motion mode.
     motionStyle: MotionStyle? = null,
     onMotionStyleChange: (MotionStyle) -> Unit = {}
@@ -195,9 +198,14 @@ internal fun CameraToolsPanel(
             }
         }
         if (cinematicPan != null) {
-            OptionRow("Pans") {
-                ToolChip("Normal", !cinematicPan) { onCinematicPanChange(false) }
-                ToolChip("Cinematic", cinematicPan) { onCinematicPanChange(true) }
+            val fan = fanCam == true
+            OptionRow("Style") {
+                ToolChip("Normal", !cinematicPan && !fan) {
+                    onCinematicPanChange(false)
+                    onFanCamChange(false)
+                }
+                ToolChip("Cinematic Pan", cinematicPan) { onCinematicPanChange(true) }
+                ToolChip("FanCam", fan) { onFanCamChange(true) }
             }
         }
         if (timeLapse != null) {

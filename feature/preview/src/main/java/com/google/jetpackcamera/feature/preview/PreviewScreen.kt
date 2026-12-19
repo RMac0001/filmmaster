@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.core.camera.fancam.FanCam
 import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.ui.components.capture.LocalModeNote
 import com.google.jetpackcamera.feature.preview.pro.FlatProfileViewfinder
@@ -194,6 +195,8 @@ fun PreviewScreen(
     val slowMotionFps by viewModel.slowMotionFps.collectAsState()
     val timeLapseChoices by viewModel.timeLapseChoices.collectAsState()
     val cinematicPan by viewModel.cinematicPan.collectAsState()
+    val fanCam by viewModel.fanCam.collectAsState()
+    val fanCamWorking by FanCam.working.collectAsState()
     val motionStatus by Motion.status.collectAsState()
     val motionStyle by viewModel.motionStyle.collectAsState()
     val proMode by viewModel.proMode.collectAsState()
@@ -232,15 +235,19 @@ fun PreviewScreen(
         LocalSceneOptimizer provides extras.sceneOptimizer,
         LocalShotSuggestions provides extras.shotSuggestions,
         LocalVoiceCommands provides extras.voiceCommands,
-        LocalTrackFocus provides viewModel::trackFocus.takeIf { extras.trackingAutofocus },
+        // FilmMaster: FanCam follows the tapped subject with the tracker too.
+        LocalTrackFocus provides viewModel::trackFocus.takeIf {
+            extras.trackingAutofocus || fanCam == true
+        },
         LocalShowMicBadge provides (
             slowMotionFps == null && timeLapseChoices == null && cinematicPan != true &&
                 motionStatus == null
             ),
-        LocalModeNote provides if (cinematicPan == true) {
-            "Cinematic Pan · Saved at half speed, no sound"
-        } else {
-            null
+        LocalModeNote provides when {
+            fanCamWorking -> "Making FanCam copy…"
+            cinematicPan == true -> "Cinematic Pan · Saved at half speed, no sound"
+            fanCam == true -> "FanCam · Tap a person, then record"
+            else -> null
         },
         LocalCaptureTimer provides captureTimer,
         LocalBurst provides burst,
@@ -378,6 +385,8 @@ fun PreviewScreen(
                     onNightShutterChange = viewModel::setNightShutter,
                     cinematicPan = cinematicPan,
                     onCinematicPanChange = viewModel::setCinematicPan,
+                    fanCam = fanCam,
+                    onFanCamChange = viewModel::setFanCam,
                     motionStyle = motionStyle,
                     onMotionStyleChange = viewModel::setMotionStyle,
                     proContent = if (proMode) {

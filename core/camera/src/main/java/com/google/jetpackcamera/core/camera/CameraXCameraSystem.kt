@@ -673,6 +673,14 @@ class CameraXCameraSystem(
                         activeSubMode == null &&
                         currentCameraSettings.captureMode == CaptureMode.VIDEO_ONLY
 
+                    // FilmMaster: FanCam in plain Video mode: 4K (when the lens has it), SDR.
+                    val fanCam = currentCameraSettings.fanCam && !cinematicPan &&
+                        activeSubMode == null &&
+                        currentCameraSettings.captureMode == CaptureMode.VIDEO_ONLY
+                    val fanCam4k = fanCam && cameraConstraints.supportedVideoQualitiesMap[
+                        DynamicRange.SDR
+                    ]?.contains(VideoQuality.UHD) == true
+
                     val activeCameraEffect = cameraEffectProviders.keys.firstOrNull {
                         it.id == currentCameraSettings.selectedCameraEffect
                     }
@@ -695,12 +703,16 @@ class CameraXCameraSystem(
                         } else {
                             resolvedStabilizationMode
                         },
-                        dynamicRange = if (cinematicPan) {
+                        dynamicRange = if (cinematicPan || fanCam) {
                             DynamicRange.SDR
                         } else {
                             currentCameraSettings.dynamicRange
                         },
-                        videoQuality = currentCameraSettings.videoQuality,
+                        videoQuality = if (fanCam4k) {
+                            VideoQuality.UHD
+                        } else {
+                            currentCameraSettings.videoQuality
+                        },
                         mirrorMode = currentCameraSettings.mirrorMode,
                         imageFormat = currentCameraSettings.imageFormat,
                         lowLightBoostPriority = currentCameraSettings.lowLightBoostPriority,
@@ -723,7 +735,8 @@ class CameraXCameraSystem(
                             activeSubMode?.key?.id == TIME_LAPSE_SUB_MODE_ID
                         },
                         motion = activeSubMode?.key?.id == MOTION_SUB_MODE_ID,
-                        cinematicPan = cinematicPan
+                        cinematicPan = cinematicPan,
+                        fanCam = fanCam
                     )
                 }
             }
@@ -1056,7 +1069,12 @@ class CameraXCameraSystem(
 
     // FilmMaster: Cinematic Pan; binds the camera again at 60 fps.
     override fun setCinematicPan(on: Boolean) {
-        currentSettings.update { old -> old?.copy(cinematicPan = on) }
+        currentSettings.update { old -> old?.copy(cinematicPan = on, fanCam = false) }
+    }
+
+    // FilmMaster: FanCam; binds the camera again in 4K standard range.
+    override fun setFanCam(on: Boolean) {
+        currentSettings.update { old -> old?.copy(fanCam = on, cinematicPan = false) }
     }
 
     // FilmMaster: Night and Star Trails shutter; read when a recording starts.

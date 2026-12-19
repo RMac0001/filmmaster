@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import com.google.jetpackcamera.core.camera.fancam.FanCam
 import com.google.jetpackcamera.ui.components.capture.scan.Pill
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.objects.DetectedObject
@@ -187,6 +188,8 @@ internal fun TrackingFocus(
             lastSeen = now
             trackingId = match.first.trackingId ?: trackingId
             state.box = match.second
+            // FilmMaster: FanCam keeps the subject's path while it records.
+            FanCam.track(match.second)
             if (now - lastFocus >= TrackingFocusTokens.FOCUS_INTERVAL_MS && viewSize != Size.Zero) {
                 lastFocus = now
                 currentOnFocus(

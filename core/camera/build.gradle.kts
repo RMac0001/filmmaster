@@ -129,6 +129,9 @@ dependencies {
     implementation(libs.camera.core)
     implementation(libs.camera.camera2)
     implementation(libs.camera.lifecycle)
+    // FilmMaster: FanCam crops the recorded video with Media3 Transformer.
+    implementation(libs.androidx.media3.transformer)
+    implementation(libs.androidx.media3.effect)
     implementation(libs.camera.video)
     // FilmMaster: the capability check asks CameraX which extensions this phone offers.
     implementation(libs.camera.extensions)

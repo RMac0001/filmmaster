@@ -67,6 +67,8 @@ sealed interface PerpetualSessionSettings {
         val timeLapseStyle: TimeLapseStyle? = null,
         // FilmMaster: Cinematic Pan: no sound, and the file is slowed to half speed when saved.
         val cinematicPan: Boolean = false,
+        // FilmMaster: FanCam: a 1080p copy following the tracked subject is made when saved.
+        val fanCam: Boolean = false,
         // FilmMaster: Motion mode adds a 12 MP frame stream for Long Exposure.
         val motion: Boolean = false
     ) : PerpetualSessionSettings
