@@ -102,6 +102,13 @@ dependencies {
 
     // FilmMaster: on-device QR code reader (bundled model, works offline)
     implementation(libs.mlkit.barcode.scanning)
+    // FilmMaster: Scan mode (Phase 4). All on-device and free.
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.mlkit.translate)
+    implementation(libs.mlkit.language.id)
+    implementation(libs.mlkit.image.labeling)
+    implementation(libs.mlkit.document.scanner)
+    implementation(libs.kotlinx.coroutines.play.services)
 
     // Compose - Testing
     androidTestImplementation(libs.compose.junit)

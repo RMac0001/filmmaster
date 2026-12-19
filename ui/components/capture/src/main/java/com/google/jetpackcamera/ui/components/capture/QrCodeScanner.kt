@@ -28,9 +28,6 @@ import android.os.SystemClock
 import android.provider.ContactsContract
 import android.provider.Settings
 import android.util.Log
-import android.view.TextureView
-import android.view.View
-import android.view.ViewGroup
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -143,7 +140,7 @@ internal fun QrCodeScanner(enabled: Boolean, modifier: Modifier = Modifier) {
         while (true) {
             delay(SCAN_INTERVAL_MS)
             val viewfinder = findViewfinder(view) ?: continue
-            val frame = copyFrame(viewfinder) ?: continue
+            val frame = copyFrame(viewfinder, SCAN_MAX_SIDE) ?: continue
             // Not recycled if this is cancelled mid-scan: ML Kit may still be reading it.
             val barcode = decode(frame) { image -> scanner.process(image) }
             frame.recycle()
@@ -363,38 +360,6 @@ private fun Barcode.toQrResult(): QrResult? {
         QrResult(raw, QrKind.URL, raw, url = raw)
     } else {
         QrResult(raw, QrKind.TEXT, raw)
-    }
-}
-
-/** The camera viewfinder's TextureView: the largest ready one in this window. */
-private fun findViewfinder(root: View): TextureView? {
-    var best: TextureView? = null
-    fun visit(v: View) {
-        if (v is TextureView) {
-            if (v.isShown && v.isAvailable && v.width > 0 && v.height > 0 &&
-                v.width * v.height > (best?.let { it.width * it.height } ?: 0)
-            ) {
-                best = v
-            }
-        } else if (v is ViewGroup) {
-            for (i in 0 until v.childCount) visit(v.getChildAt(i))
-        }
-    }
-    visit(root.rootView)
-    return best
-}
-
-/** Copies the current viewfinder picture, shrunk so its long side is at most 1024 px. */
-private fun copyFrame(textureView: TextureView): Bitmap? {
-    val scale = minOf(1f, SCAN_MAX_SIDE.toFloat() / maxOf(textureView.width, textureView.height))
-    return try {
-        textureView.getBitmap(
-            (textureView.width * scale).toInt().coerceAtLeast(1),
-            (textureView.height * scale).toInt().coerceAtLeast(1)
-        )
-    } catch (e: RuntimeException) {
-        // The surface went away (camera switching, app closing).
-        null
     }
 }
 

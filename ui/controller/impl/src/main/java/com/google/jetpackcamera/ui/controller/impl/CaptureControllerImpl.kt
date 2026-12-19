@@ -32,6 +32,7 @@ import com.google.jetpackcamera.model.SaveMode
 import com.google.jetpackcamera.model.VideoCaptureEvent
 import com.google.jetpackcamera.ui.controller.CaptureController
 import com.google.jetpackcamera.ui.controller.impl.Utils.nextSaveLocation
+import com.google.jetpackcamera.ui.uistate.capture.ShutterOverride
 import com.google.jetpackcamera.ui.uistate.capture.TrackedCaptureUiState
 import kotlin.coroutines.CoroutineContext
 import kotlinx.atomicfu.atomic
@@ -95,6 +96,11 @@ class CaptureControllerImpl(
     override fun captureImage(contentResolver: ContentResolver) {
         if (externalCaptureMode == ExternalCaptureMode.VideoCapture) {
             captureEvents.trySend(ImageCaptureEvent.ImageCaptureExternalUnsupported)
+            return
+        }
+        // FilmMaster: a mode screen (Scan) may handle the shutter itself.
+        ShutterOverride.handler?.let {
+            it()
             return
         }
         Log.d(TAG, "captureImage")

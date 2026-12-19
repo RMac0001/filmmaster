@@ -15,6 +15,9 @@
  */
 package com.google.jetpackcamera.ui.components.capture
 
+import com.google.jetpackcamera.core.camera.scan.SCAN_SUB_MODE_ID
+import com.google.jetpackcamera.ui.components.capture.scan.DocumentChip
+import com.google.jetpackcamera.ui.components.capture.scan.ScanMode
 import com.google.jetpackcamera.ui.uistate.capture.FILMMASTER_VIDEO_SUBMODE_ID
 import android.util.Range
 import androidx.activity.compose.BackHandler
@@ -1057,11 +1060,20 @@ fun CaptureScaffold(
             subMode?.selectedSubMode == FILMMASTER_PHOTO_SUBMODE_ID
         }
     }
+    // FilmMaster: Scan mode reads the viewfinder too.
+    val scanModeState = remember {
+        derivedStateOf {
+            val subMode = currentCaptureUiStateProvider().captureSubModeUiState
+                as? CaptureSubModeUiState.Available
+            subMode?.selectedSubMode == SCAN_SUB_MODE_ID
+        }
+    }
     val qrViewfinderState = remember {
         derivedStateOf {
             val subMode = currentCaptureUiStateProvider().captureSubModeUiState
                 as? CaptureSubModeUiState.Available
-            photoModeState.value || subMode?.selectedSubMode == FILMMASTER_VIDEO_SUBMODE_ID
+            photoModeState.value || subMode?.selectedSubMode == FILMMASTER_VIDEO_SUBMODE_ID ||
+                scanModeState.value
         }
     }
     val qrScanState = remember {
@@ -1291,6 +1303,10 @@ fun CaptureScaffold(
                     enabled = qrScanState.value && !blocksPreview,
                     modifier = Modifier.align(Alignment.Center)
                 )
+                // FilmMaster: "Scan document" when a page fills the frame in Photo mode.
+                DocumentChip(enabled = qrScanState.value && !blocksPreview)
+                // FilmMaster: Scan mode's tools and results (Phase 4).
+                ScanMode(active = scanModeState.value && !blocksPreview)
             }
             if (overlay != null) {
                 val slotScope = rememberCaptureSlotScope(
