@@ -54,6 +54,19 @@ Phase 0's capability check decides what later phases can use. If the phone doesn
 - Not yet tried by Roger in the field: FanCam at a real performance, Guided Frame outdoors.
 - Next: Phase 5, computational photos and video, starting with the Jetpack update check.
 
+**Status (Dec 19, 2026):** Phase 5 is done (PRs #42–#54). Mode strip: Scan | Motion | Night | Portrait | Photo | Video | Slow Motion | Time Lapse | Dual | Panorama.
+- Deps: Media3 1.11.1 (was 1.9.0-alpha01). New: ML Kit selfie segmentation 16.0.0-beta6 (only version; 16 KB aligned). `android:largeHeap="true"` (512 MB instead of 256 MB) for 12 MP multi-frame work.
+- Photo: Night chip when it's dark, Macro chip, Underwater (Camera Tools); Camera Tools > Group (Off | Best Take | Add Me, `core/camera/.../group/`); Multiple Exposure (Off | Average | Bright | Dark, `MultiExposure.kt`, Done saves `JCA-multiexposure`); Motion Photos and Top Shot (Camera Extras switch); RAW Frames 1/4/8 when RAW is on (`RawStack.kt` merges into one DNG). Group and Multiple Exposure reset to Off outside Photo.
+- Portrait mode (`portrait/`): live GPU blur from selfie segmentation, Light (Natural | Studio | Stage | High-Key Mono | Reflector), virtual aperture f/1.4–f/16, Retouch.
+- Video Camera Tools: Style (Normal | Cinematic Pan | FanCam | Cinematic Blur | Single Take), Horizon Lock (saves a leveled copy, `horizon/HorizonLock.kt`), Director's View (Open).
+- Motion styles: Long Exposure | ND Filter (8 s) | Action Pan | High Res (about 24 MP from 0.6 s of frames) | Astro (about 1 min of 4 s exposures, with Sky Guide overlay).
+- Panorama (`panorama/`): gyro-picked frames, cylindrical warp, FilmMaster's own stitcher; no OpenCV.
+- Zoom Stabilization (Camera Extras, on by default): steadies the viewfinder past 5x by moving it with the gyro.
+- Director's View (`directors/DirectorsCamera.kt`, `feature/preview/.../directors/`): its own Camera2 screen, because CameraX can't stream separate lenses. The Lab multi-lens test showed the back logical camera streams two physical lenses beside the logical stream (about 28 fps), but not three (lens-only streams of three abort the camera driver, which restarts). A lens must never stream its own tile while it is also the main picture (driver abort `arcore_feature_extractor` size check, camera error 4), so each switch rebuilds the session with tiles only for the other lenses; the selected tile mirrors the main picture.
+- Lessons: the phone runs a beta build (DP21) and its camera driver aborts rather than refusing some stream setups; a crash shows as camera error 4 or "unknown device 0" for a few seconds, so Camera2 code should wait and reopen. Keep TIFF/DNG merges in the camera's own header (copy the first DNG, replace pixels).
+- Not yet tried by Roger in the field: Best Take, Add Me, Top Shot, Portrait with a person, High Res, ND Filter, RAW Frames, Astro and Sky Guide under a real sky, Zoom Stabilization, Horizon Lock, Reflector, Multiple Exposure. Test steps: `docs/filmmaster/phase5-test-steps.md`.
+- Next: Phase 6, AI and polish, starting with the Jetpack update check.
+
 ## Roadmap doc upkeep
 
 When a phase (or a big piece of one) is done, update the roadmap doc (https://claude.ai/artifact/1finNT3Kb6L9gDpxCdzTPW, doc id `05680331-d4b2-4c0b-8b42-0175da878109`) with the Claude Docs tools, all four places:
@@ -149,7 +162,7 @@ set ANDROID_HOME=C:\Users\roger\AppData\Local\Android\Sdk
 - New files get the Apache 2.0 header with `Copyright (C) 2026 Roger MacRae` (copy it from `MicStatusBadge.kt`). Mark changes inside JCA code with a `// FilmMaster:` comment.
 - Dependencies go through `gradle/libs.versions.toml`.
 - `.gemini/styleguide.md` holds JCA's code rules: tight visibility, `Tokens` objects instead of magic numbers, deferred reads of high-frequency state.
-- Mode strip (`CaptureSubModeUiStateAdapter.kt`): Scan | Motion | Night | Photo | Video | Slow Motion | Time Lapse | Dual.
+- Mode strip (`CaptureSubModeUiStateAdapter.kt`): Scan | Motion | Night | Portrait | Photo | Video | Slow Motion | Time Lapse | Dual | Panorama.
   - Photo = `CaptureMode.STANDARD` (tap for photo, hold for video), id `FILMMASTER_PHOTO_SUBMODE_ID`.
   - Video = `VIDEO_ONLY` (tap to record).
   - Night = CameraX Night extension under `IMAGE_ONLY`.
