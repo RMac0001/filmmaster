@@ -1506,6 +1506,11 @@ class CameraXCameraSystem(
         focusMeteringEvents.send(CameraEvent.FocusMeteringEvent(x, y, lock = true))
     }
 
+    // FilmMaster: tracking autofocus.
+    override suspend fun trackFocus(x: Float, y: Float) {
+        focusMeteringEvents.trySend(CameraEvent.FocusMeteringEvent(x, y, track = true))
+    }
+
     override fun getScreenFlashEvents() = screenFlashEvents
     override fun getCurrentSettings() = currentSettings.asStateFlow()
 

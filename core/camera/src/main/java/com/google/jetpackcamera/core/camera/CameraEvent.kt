@@ -25,6 +25,12 @@ sealed interface CameraEvent {
      * Represents a focus metering event, that the camera can act on.
      */
     // FilmMaster: lock keeps focus until the next tap (AE/AF lock).
-    data class FocusMeteringEvent(val x: Float, val y: Float, val lock: Boolean = false) :
+    // FilmMaster: lock = AE/AF lock; track = tracking autofocus (moves the focus area, no lock).
+    data class FocusMeteringEvent(
+        val x: Float,
+        val y: Float,
+        val lock: Boolean = false,
+        val track: Boolean = false
+    ) :
         CameraEvent
 }

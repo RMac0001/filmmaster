@@ -303,6 +303,11 @@ class PreviewViewModel @Inject constructor(
         setExposure(ManualExposure.Auto(steps, locked = true))
     }
 
+    // FilmMaster: tracking autofocus moves the focus area with the subject.
+    fun trackFocus(x: Float, y: Float) {
+        viewModelScope.launch { cameraSystemRepository.getCameraSystem().trackFocus(x, y) }
+    }
+
     // FilmMaster: rule-of-thirds grid, switched from the top bar.
     val showThirdsGrid: StateFlow<Boolean> =
         (settingsToKeep?.showGrid ?: kotlinx.coroutines.flow.flowOf(false))

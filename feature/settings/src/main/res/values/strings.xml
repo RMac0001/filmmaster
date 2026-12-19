@@ -327,6 +327,8 @@
     <string name="extras_shot_suggestions_description">In Photo, shows where to place the main subject (a face or object) and a level; the guide turns green when the shot is lined up</string>
     <string name="extras_voice_commands_title">Voice Commands</string>
     <string name="extras_voice_commands_description">Say "Cheese", "Smile", "Capture" or "Shoot" in Photo, or "Record video" in Video. Listens on the phone while the camera is open; stop a recording with the button or a volume key</string>
+    <string name="extras_tracking_af_title">Tracking Autofocus</string>
+    <string name="extras_tracking_af_description">In Photo and Video, tap a subject and focus follows it as it moves, also while recording. Tap it again to stop</string>
     <string name="extras_heif_title">HEIF Photos</string>
     <string name="extras_heif_description">Saves photos as smaller HEIF files instead of JPEG</string>
     <string name="keep_title">Settings to keep</string>

@@ -1068,6 +1068,13 @@ fun CaptureScaffold(
             subMode?.selectedSubMode == SCAN_SUB_MODE_ID
         }
     }
+    val videoModeState = remember {
+        derivedStateOf {
+            val subMode = currentCaptureUiStateProvider().captureSubModeUiState
+                as? CaptureSubModeUiState.Available
+            subMode?.selectedSubMode == FILMMASTER_VIDEO_SUBMODE_ID
+        }
+    }
     val qrViewfinderState = remember {
         derivedStateOf {
             val subMode = currentCaptureUiStateProvider().captureSubModeUiState
@@ -1110,7 +1117,8 @@ fun CaptureScaffold(
                     onRequestWindowColorMode = onRequestWindowColorMode,
                     focusMeteringUiState = focusMeteringState.value,
                     qrViewfinder = qrViewfinderState.value,
-                    shotSuggestions = qrScanState.value && LocalShotSuggestions.current
+                    shotSuggestions = qrScanState.value && LocalShotSuggestions.current,
+                    trackingFocus = photoModeState.value || videoModeState.value
                 )
             }
         }
