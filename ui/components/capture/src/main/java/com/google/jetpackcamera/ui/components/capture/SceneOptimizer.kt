@@ -103,7 +103,9 @@ fun SceneOptimizer(enabled: Boolean, modifier: Modifier = Modifier) {
     val view = LocalView.current
     var scene by remember { mutableStateOf<SceneLook?>(null) }
     var turnedOff by remember { mutableStateOf<SceneLook?>(null) }
-    val labeler = remember {
+    // Made only while switched on, so the ML Kit model isn't loaded for nothing.
+    val labeler = remember(enabled) {
+        if (!enabled) return@remember null
         ImageLabeling.getClient(
             ImageLabelerOptions.Builder()
                 .setConfidenceThreshold(SceneOptimizerTokens.MIN_CONFIDENCE)
@@ -112,7 +114,7 @@ fun SceneOptimizer(enabled: Boolean, modifier: Modifier = Modifier) {
     }
     DisposableEffect(labeler) {
         onDispose {
-            labeler.close()
+            labeler?.close()
             FilmMasterPhoto.sceneLook = null
         }
     }
@@ -120,7 +122,7 @@ fun SceneOptimizer(enabled: Boolean, modifier: Modifier = Modifier) {
     LaunchedEffect(enabled) {
         scene = null
         turnedOff = null
-        if (!enabled) return@LaunchedEffect
+        if (!enabled || labeler == null) return@LaunchedEffect
         var candidate: SceneLook? = null
         var count = 0
         while (true) {

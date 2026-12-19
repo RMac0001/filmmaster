@@ -63,19 +63,21 @@ fun PalmTimer(enabled: Boolean, modifier: Modifier = Modifier) {
     val remote = LocalRemoteShutter.current
     val timer = LocalCaptureTimer.current
     var handSeen by remember { mutableStateOf(false) }
-    val detector = remember {
+    val armed = enabled && timer.palm && remote != null
+    // Made only while switched on, so the ML Kit model isn't loaded for nothing.
+    val detector = remember(armed) {
+        if (!armed) return@remember null
         PoseDetection.getClient(
             PoseDetectorOptions.Builder()
                 .setDetectorMode(PoseDetectorOptions.STREAM_MODE)
                 .build()
         )
     }
-    DisposableEffect(detector) { onDispose { detector.close() } }
+    DisposableEffect(detector) { onDispose { detector?.close() } }
 
-    val armed = enabled && timer.palm && remote != null
     LaunchedEffect(armed) {
         handSeen = false
-        if (!armed) return@LaunchedEffect
+        if (!armed || detector == null) return@LaunchedEffect
         var streak = 0
         var waitForHandDown = false
         while (true) {

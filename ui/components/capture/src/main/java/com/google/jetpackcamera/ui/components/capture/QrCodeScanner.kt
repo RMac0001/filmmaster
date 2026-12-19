@@ -123,19 +123,21 @@ internal fun QrCodeScanner(enabled: Boolean, modifier: Modifier = Modifier) {
     var lastResult by remember { mutableStateOf<QrResult?>(null) }
     // A code the user closed stays hidden until it leaves the frame.
     var dismissedRaw by remember { mutableStateOf<String?>(null) }
-    val scanner = remember {
+    // Made only while scanning is on, so ML Kit isn't started for nothing (or in tests).
+    val scanner = remember(enabled) {
+        if (!enabled) return@remember null
         BarcodeScanning.getClient(
             BarcodeScannerOptions.Builder()
                 .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
                 .build()
         )
     }
-    DisposableEffect(scanner) { onDispose { scanner.close() } }
+    DisposableEffect(scanner) { onDispose { scanner?.close() } }
 
-    LaunchedEffect(enabled) {
+    LaunchedEffect(scanner) {
         result = null
         dismissedRaw = null
-        if (!enabled) return@LaunchedEffect
+        if (scanner == null) return@LaunchedEffect
         var lastSeen = 0L
         while (true) {
             delay(SCAN_INTERVAL_MS)

@@ -70,13 +70,16 @@ fun DocumentChip(enabled: Boolean, modifier: Modifier = Modifier) {
     val scanDocument = rememberDocumentScanner(status)
     var showing by remember { mutableStateOf(false) }
     var dismissed by remember { mutableStateOf(false) }
-    val recognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
-    DisposableEffect(recognizer) { onDispose { recognizer.close() } }
+    // Made only while switched on, so the ML Kit model isn't loaded for nothing.
+    val recognizer = remember(enabled) {
+        if (enabled) TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) else null
+    }
+    DisposableEffect(recognizer) { onDispose { recognizer?.close() } }
 
-    LaunchedEffect(enabled) {
+    LaunchedEffect(recognizer) {
         showing = false
         dismissed = false
-        if (!enabled) return@LaunchedEffect
+        if (recognizer == null) return@LaunchedEffect
         var lastSeen = 0L
         while (true) {
             delay(CHECK_INTERVAL_MS)

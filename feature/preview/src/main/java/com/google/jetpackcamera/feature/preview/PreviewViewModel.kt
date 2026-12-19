@@ -34,6 +34,8 @@ import com.google.jetpackcamera.feature.preview.smart.SmartTokens
 import com.google.jetpackcamera.feature.preview.smart.lightValue
 import android.os.SystemClock
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import com.google.jetpackcamera.model.ProPreset
 import com.google.jetpackcamera.model.CaptureMode
 import com.google.jetpackcamera.model.DynamicRange
@@ -414,11 +416,18 @@ class PreviewViewModel @Inject constructor(
         )
     }
 
+    /**
+     * The Night chip and Macro switch check the scene four times a second. The wait runs on a
+     * background dispatcher so it counts real time even in tests, where a never-ending loop on
+     * the test dispatcher would keep advanceUntilIdle() from ever returning.
+     */
+    private suspend fun smartTick() = withContext(Dispatchers.Default) { delay(SMART_TICK_MS) }
+
     private suspend fun runNightSuggestion() {
         var darkSince = 0L
         var litSince = 0L
         while (true) {
-            delay(SMART_TICK_MS)
+            smartTick()
             val recording = cameraSystemRepository.currentCameraState.value.videoRecordingState
             val photo = proBaseMode.value == CaptureMode.STANDARD &&
                 recording is VideoRecordingState.Inactive
@@ -472,7 +481,7 @@ class PreviewViewModel @Inject constructor(
     private suspend fun runMacroSwitch() {
         var since = 0L
         while (true) {
-            delay(SMART_TICK_MS)
+            smartTick()
             val state = cameraSystemRepository.currentCameraState.value
             val settings = cameraSystemRepository.currentSettings.value
             val pro = proUiState.value
@@ -778,16 +787,19 @@ class PreviewViewModel @Inject constructor(
                 }
             }
         }
-        // If a recording ends while the app is in the background, release the camera.
+        // If a recording ends while the app is in the background, release the camera. Only the
+        // moment a recording stops counts, so a camera that starts before the viewfinder is
+        // marked visible isn't stopped.
         viewModelScope.launch {
-            combine(isPreviewActive, isRecordingFlow) { active, recording -> !active && !recording }
-                .distinctUntilChanged()
-                .collect { shouldRelease ->
-                    if (shouldRelease && cameraController.isCameraRunning) {
-                        Log.d(TAG, "Recording ended in background, stopping camera")
-                        cameraController.stopCamera()
-                    }
+            var wasRecording = false
+            isRecordingFlow.collect { recording ->
+                val ended = wasRecording && !recording
+                wasRecording = recording
+                if (ended && !isPreviewActive.value && cameraController.isCameraRunning) {
+                    Log.d(TAG, "Recording ended in background, stopping camera")
+                    cameraController.stopCamera()
                 }
+            }
         }
     }
 

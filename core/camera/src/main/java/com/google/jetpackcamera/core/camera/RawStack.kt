@@ -84,7 +84,6 @@ object RawStack {
             if (other == null || other.width != w || other.height != h) continue
             val px = readPixels(bytes, other)
             val (dx, dy) = findShift(ref, px, w, h)
-            Log.d(TAG, "Frame ${used + 1}: shift $dx, $dy")
             for (y in 0 until h) {
                 val sy = y + dy
                 val row = y * w

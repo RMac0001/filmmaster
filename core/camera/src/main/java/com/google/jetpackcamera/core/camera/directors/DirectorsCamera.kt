@@ -256,7 +256,6 @@ class DirectorsCamera(private val context: Context) {
             val isMain = id == main.first
             DirectorsLens(label = zoomLabel(zoom), physicalId = id, zoomRatio = if (isMain) 1f else zoom, live = !isMain)
         }
-        Log.d(TAG, "Lenses: $lenses")
         _state.value = _state.value.copy(lenses = lenses, selected = lenses.indexOfFirst { it.zoomRatio == 1f }.coerceAtLeast(0))
     }
 
