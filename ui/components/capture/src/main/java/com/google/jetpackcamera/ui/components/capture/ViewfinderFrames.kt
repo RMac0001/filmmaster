@@ -19,6 +19,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RectF
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
@@ -66,16 +67,47 @@ internal fun copyFrame(textureView: TextureView, maxSide: Int): Bitmap? {
  * upright), so the transform is applied here. For text and labels, which care about rotation.
  */
 internal fun copyFrameAsShown(textureView: TextureView, maxSide: Int): Bitmap? {
-    val raw = copyFrame(textureView, maxSide) ?: return null
     val transform = textureView.getTransform(null)
-    if (transform.isIdentity) return raw
+    if (transform.isIdentity) {
+        // The Compose viewfinder turns a landscape-sized view upright on screen while its
+        // picture is already upright, so getBitmap() at the view's size squashes it. Ask for
+        // the window's shape instead.
+        val root = textureView.rootView
+        val viewWide = textureView.width > textureView.height
+        val windowWide = root.width > root.height
+        if (viewWide != windowWide) {
+            val scale = minOf(1f, maxSide.toFloat() / maxOf(textureView.width, textureView.height))
+            return try {
+                textureView.getBitmap(
+                    (textureView.height * scale).toInt().coerceAtLeast(1),
+                    (textureView.width * scale).toInt().coerceAtLeast(1)
+                )
+            } catch (e: RuntimeException) {
+                null
+            }
+        }
+        return copyFrame(textureView, maxSide)
+    }
+    val raw = copyFrame(textureView, maxSide) ?: return null
     val scale = raw.width.toFloat() / textureView.width
+    // The part of the turned picture that lies inside the view: its size can differ from the
+    // view's own, as when a landscape-sized view is turned upright by its transform.
+    val shown = RectF(0f, 0f, textureView.width.toFloat(), textureView.height.toFloat())
+    transform.mapRect(shown)
+    if (!shown.intersect(0f, 0f, textureView.width.toFloat(), textureView.height.toFloat())) {
+        return raw
+    }
     val matrix = Matrix().apply {
         setScale(1f / scale, 1f / scale)
         postConcat(transform)
+        postTranslate(-shown.left, -shown.top)
         postScale(scale, scale)
     }
-    val upright = Bitmap.createBitmap(raw.width, raw.height, Bitmap.Config.ARGB_8888)
+    val upright = Bitmap.createBitmap(
+        (shown.width() * scale).toInt().coerceAtLeast(1),
+        (shown.height() * scale).toInt().coerceAtLeast(1),
+        Bitmap.Config.ARGB_8888
+    )
     Canvas(upright).drawBitmap(raw, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
     raw.recycle()
     return upright

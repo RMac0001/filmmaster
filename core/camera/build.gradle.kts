@@ -132,6 +132,8 @@ dependencies {
     // FilmMaster: FanCam crops the recorded video with Media3 Transformer.
     implementation(libs.androidx.media3.transformer)
     implementation(libs.androidx.media3.effect)
+    // FilmMaster: Top Shot awaits ML Kit face detection.
+    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.camera.video)
     // FilmMaster: the capability check asks CameraX which extensions this phone offers.
     implementation(libs.camera.extensions)
