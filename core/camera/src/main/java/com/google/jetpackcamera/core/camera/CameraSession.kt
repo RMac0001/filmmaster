@@ -351,7 +351,14 @@ internal suspend fun runSingleCameraSession(
                     }
                     // FilmMaster: Portrait mode's live background blur.
                     if (cameraEffect == null && sessionSettings.portrait) {
-                        cameraEffect = PortraitEffect.create(CameraEffect.PREVIEW)
+                        cameraEffect = PortraitEffect.create(CameraEffect.PREVIEW, looks = true)
+                    }
+                    // FilmMaster: Cinematic Blur records the same blur (no light looks).
+                    if (cameraEffect == null && sessionSettings.cinematicBlur) {
+                        cameraEffect = PortraitEffect.create(
+                            CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE,
+                            looks = false
+                        )
                     }
                     if (cameraEffect == null) {
                         sessionSettings.activeCameraEffect?.let { key ->

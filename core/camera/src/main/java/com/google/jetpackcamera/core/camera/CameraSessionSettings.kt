@@ -72,7 +72,9 @@ sealed interface PerpetualSessionSettings {
         // FilmMaster: Motion mode adds a 12 MP frame stream for Long Exposure.
         val motion: Boolean = false,
         // FilmMaster: Portrait mode's live background blur on the viewfinder.
-        val portrait: Boolean = false
+        val portrait: Boolean = false,
+        // FilmMaster: Video mode's Cinematic Blur, drawn into the viewfinder and the video.
+        val cinematicBlur: Boolean = false
     ) : PerpetualSessionSettings
 
     /**

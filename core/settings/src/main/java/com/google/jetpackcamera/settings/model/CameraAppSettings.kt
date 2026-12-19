@@ -102,7 +102,9 @@ data class CameraAppSettings(
     // FilmMaster: Video mode's Cinematic Pan (60 fps, stabilized, saved at half speed).
     val cinematicPan: Boolean = false,
     // FilmMaster: Video mode's FanCam (4K, then a 1080p copy that follows the tapped subject).
-    val fanCam: Boolean = false
+    val fanCam: Boolean = false,
+    // FilmMaster: Video mode's Cinematic Blur (the background blurred behind people).
+    val cinematicBlur: Boolean = false
 )
 
 fun CameraSystemConstraints.forCurrentLens(

@@ -679,6 +679,10 @@ class CameraXCameraSystem(
                     val fanCam = currentCameraSettings.fanCam && !cinematicPan &&
                         activeSubMode == null &&
                         currentCameraSettings.captureMode == CaptureMode.VIDEO_ONLY
+                    // FilmMaster: Cinematic Blur in plain Video mode: SDR, with the blur effect.
+                    val cinematicBlur = currentCameraSettings.cinematicBlur && !cinematicPan &&
+                        !fanCam && activeSubMode == null &&
+                        currentCameraSettings.captureMode == CaptureMode.VIDEO_ONLY
                     val fanCam4k = fanCam && cameraConstraints.supportedVideoQualitiesMap[
                         DynamicRange.SDR
                     ]?.contains(VideoQuality.UHD) == true
@@ -705,7 +709,7 @@ class CameraXCameraSystem(
                         } else {
                             resolvedStabilizationMode
                         },
-                        dynamicRange = if (cinematicPan || fanCam) {
+                        dynamicRange = if (cinematicPan || fanCam || cinematicBlur) {
                             DynamicRange.SDR
                         } else {
                             currentCameraSettings.dynamicRange
@@ -739,7 +743,8 @@ class CameraXCameraSystem(
                         motion = activeSubMode?.key?.id == MOTION_SUB_MODE_ID,
                         portrait = activeSubMode?.key?.id == PORTRAIT_SUB_MODE_ID,
                         cinematicPan = cinematicPan,
-                        fanCam = fanCam
+                        fanCam = fanCam,
+                        cinematicBlur = cinematicBlur
                     )
                 }
             }
@@ -1079,12 +1084,23 @@ class CameraXCameraSystem(
 
     // FilmMaster: Cinematic Pan; binds the camera again at 60 fps.
     override fun setCinematicPan(on: Boolean) {
-        currentSettings.update { old -> old?.copy(cinematicPan = on, fanCam = false) }
+        currentSettings.update { old ->
+            old?.copy(cinematicPan = on, fanCam = false, cinematicBlur = false)
+        }
     }
 
     // FilmMaster: FanCam; binds the camera again in 4K standard range.
     override fun setFanCam(on: Boolean) {
-        currentSettings.update { old -> old?.copy(fanCam = on, cinematicPan = false) }
+        currentSettings.update { old ->
+            old?.copy(fanCam = on, cinematicPan = false, cinematicBlur = false)
+        }
+    }
+
+    // FilmMaster: Cinematic Blur; binds the camera again with the blur effect.
+    override fun setCinematicBlur(on: Boolean) {
+        currentSettings.update { old ->
+            old?.copy(cinematicBlur = on, cinematicPan = false, fanCam = false)
+        }
     }
 
     // FilmMaster: Night and Star Trails shutter; read when a recording starts.

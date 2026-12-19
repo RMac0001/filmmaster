@@ -201,6 +201,7 @@ fun PreviewScreen(
     val timeLapseChoices by viewModel.timeLapseChoices.collectAsState()
     val cinematicPan by viewModel.cinematicPan.collectAsState()
     val fanCam by viewModel.fanCam.collectAsState()
+    val cinematicBlur by viewModel.cinematicBlur.collectAsState()
     val fanCamWorking by FanCam.working.collectAsState()
     val motionStatus by Motion.status.collectAsState()
     val motionStyle by viewModel.motionStyle.collectAsState()
@@ -261,6 +262,7 @@ fun PreviewScreen(
             fanCamWorking -> "Making FanCam copy…"
             cinematicPan == true -> "Cinematic Pan · Saved at half speed, no sound"
             fanCam == true -> "FanCam · Tap a person, then record"
+            cinematicBlur == true -> "Cinematic Blur · Background blurred behind people"
             else -> null
         },
         LocalCaptureTimer provides captureTimer,
@@ -415,6 +417,9 @@ fun PreviewScreen(
                     onCinematicPanChange = viewModel::setCinematicPan,
                     fanCam = fanCam,
                     onFanCamChange = viewModel::setFanCam,
+                    cinematicBlur = cinematicBlur,
+                    onCinematicBlurChange = viewModel::setCinematicBlur,
+                    blurFNumber = portraitSettings.fNumber,
                     motionStyle = motionStyle,
                     onMotionStyleChange = viewModel::setMotionStyle,
                     underwater = underwater.takeIf { proMode },

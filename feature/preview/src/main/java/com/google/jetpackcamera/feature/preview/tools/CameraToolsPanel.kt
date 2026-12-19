@@ -17,6 +17,7 @@ package com.google.jetpackcamera.feature.preview.tools
 
 import com.google.jetpackcamera.core.camera.motion.MotionStyle
 import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_F_NUMBERS
+import com.google.jetpackcamera.core.camera.portrait.DEFAULT_F_NUMBER
 import com.google.jetpackcamera.core.camera.portrait.Portrait
 import com.google.jetpackcamera.core.camera.portrait.PortraitLight
 import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
@@ -156,6 +157,11 @@ internal fun CameraToolsPanel(
     // FilmMaster: Video mode's FanCam; null outside plain Video.
     fanCam: Boolean? = null,
     onFanCamChange: (Boolean) -> Unit = {},
+    // FilmMaster: Video mode's Cinematic Blur; null outside plain Video.
+    cinematicBlur: Boolean? = null,
+    onCinematicBlurChange: (Boolean) -> Unit = {},
+    /** FilmMaster: the shared virtual aperture, for Cinematic Blur. */
+    blurFNumber: Float = DEFAULT_F_NUMBER,
     // FilmMaster: Motion mode's style; null outside Motion mode.
     motionStyle: MotionStyle? = null,
     onMotionStyleChange: (MotionStyle) -> Unit = {},
@@ -225,13 +231,24 @@ internal fun CameraToolsPanel(
         }
         if (cinematicPan != null) {
             val fan = fanCam == true
+            val blur = cinematicBlur == true
             OptionRow("Style") {
-                ToolChip("Normal", !cinematicPan && !fan) {
+                ToolChip("Normal", !cinematicPan && !fan && !blur) {
                     onCinematicPanChange(false)
                     onFanCamChange(false)
+                    onCinematicBlurChange(false)
                 }
+                ToolChip("Cinematic Blur", blur) { onCinematicBlurChange(true) }
                 ToolChip("Cinematic Pan", cinematicPan) { onCinematicPanChange(true) }
                 ToolChip("FanCam", fan) { onFanCamChange(true) }
+            }
+            if (blur) {
+                OptionRow("Aperture") {
+                    PORTRAIT_F_NUMBERS.forEach { f ->
+                        val label = if (f % 1f == 0f) "f/${f.toInt()}" else "f/$f"
+                        ToolChip(label, blurFNumber == f) { Portrait.setFNumber(f) }
+                    }
+                }
             }
         }
         if (timeLapse != null) {

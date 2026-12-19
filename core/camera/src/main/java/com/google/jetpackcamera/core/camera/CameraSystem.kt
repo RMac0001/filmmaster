@@ -308,6 +308,9 @@ interface CameraSystem {
     /** FilmMaster: Video mode's FanCam on or off. */
     fun setFanCam(on: Boolean) {}
 
+    /** FilmMaster: Video mode's Cinematic Blur on or off. */
+    fun setCinematicBlur(on: Boolean) {}
+
     suspend fun setCaptureMode(captureMode: CaptureMode)
 
     /**
