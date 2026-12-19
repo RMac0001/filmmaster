@@ -126,6 +126,14 @@ vec3 portrait(vec3 sharp, vec3 blurred, float m, vec2 upright) {
         l = clamp((l - 0.5) * 1.3 + 0.55, 0.0, 1.0);
         return mix(vec3(1.0), vec3(l), m);
     }
+    if (light == 4) {
+        // A virtual reflector: soft fill light that lifts the subject's shadows, a touch warm,
+        // and leaves the highlights alone.
+        float l = dot(sharp, vec3(0.299, 0.587, 0.114));
+        vec3 fill = (1.0 - sharp) * 0.32 * (1.0 - smoothstep(0.15, 0.75, l));
+        vec3 s = clamp(sharp + fill * vec3(1.04, 1.0, 0.94), 0.0, 1.0);
+        return mix(blurred, s, m);
+    }
     return mix(blurred, sharp, m);
 }
 """

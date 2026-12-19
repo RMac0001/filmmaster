@@ -35,7 +35,10 @@ enum class PortraitLight(val label: String) {
     STAGE("Stage"),
 
     /** The subject in crisp black and white on a white background. */
-    HIGH_KEY_MONO("High-Key Mono")
+    HIGH_KEY_MONO("High-Key Mono"),
+
+    /** Samsung Expert RAW's Virtual Reflector: soft fill light that lifts shadows on the subject. */
+    REFLECTOR("Reflector")
 }
 
 /**

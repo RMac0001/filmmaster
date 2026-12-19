@@ -21,6 +21,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.google.jetpackcamera.core.camera.group.Group
 import com.google.jetpackcamera.core.camera.group.GroupShot
+import com.google.jetpackcamera.core.camera.group.ExposureBlend
+import com.google.jetpackcamera.core.camera.group.MultiExposure
 import com.google.jetpackcamera.core.camera.motion.MotionStyle
 import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_F_NUMBERS
 import com.google.jetpackcamera.core.camera.portrait.DEFAULT_F_NUMBER
@@ -317,6 +319,12 @@ internal fun CameraToolsPanel(
             OptionRow("Group") {
                 GroupShot.entries.forEach { shot ->
                     ToolChip(shot.label, groupShot == shot) { Group.set(shot) }
+                }
+            }
+            val blend by MultiExposure.blend.collectAsState()
+            OptionRow("Multiple Exposure") {
+                ExposureBlend.entries.forEach { b ->
+                    ToolChip(b.label, blend == b) { MultiExposure.setBlend(b) }
                 }
             }
         }
