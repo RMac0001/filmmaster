@@ -15,6 +15,9 @@
  */
 package com.google.jetpackcamera.feature.preview.tools
 
+import com.google.jetpackcamera.feature.preview.smart.SkyGuide
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.google.jetpackcamera.core.camera.group.Group
 import com.google.jetpackcamera.core.camera.group.GroupShot
 import com.google.jetpackcamera.core.camera.motion.MotionStyle
@@ -230,6 +233,14 @@ internal fun CameraToolsPanel(
             OptionRow("Style") {
                 MotionStyle.entries.forEach { style ->
                     ToolChip(style.label, motionStyle == style) { onMotionStyleChange(style) }
+                }
+            }
+            // FilmMaster: Sky Guide draws the constellations over the viewfinder for Astro.
+            if (motionStyle == MotionStyle.ASTRO) {
+                val sky by SkyGuide.on.collectAsState()
+                OptionRow("Sky Guide") {
+                    ToolChip("Off", !sky) { SkyGuide.set(false) }
+                    ToolChip("On", sky) { SkyGuide.set(true) }
                 }
             }
         }

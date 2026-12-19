@@ -23,6 +23,17 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.util.Log
 import android.util.Size
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraMetadata
+import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.CaptureResult
+import android.hardware.camera2.TotalCaptureResult
+import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2CameraControl
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.CaptureRequestOptions
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.camera.core.Camera
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
@@ -65,7 +76,13 @@ enum class MotionStyle(
      * grid at its own sub-pixel shift (hand shake supplies the shifts), which recovers some
      * detail and averages away noise.
      */
-    HIGH_RES(600_000_000L, "HighRes", "High Res", "Hold still · 24 MP", 1.42f)
+    HIGH_RES(600_000_000L, "HighRes", "High Res", "Hold still · 24 MP", 1.42f),
+
+    /**
+     * FilmMaster: Astro. About a minute of 4 s exposures, focused at infinity, lined up and
+     * averaged: stars and the Milky Way without the noise of one long, high-ISO shot.
+     */
+    ASTRO(60_000_000_000L, "Astro", "Astro", "Use a tripod or prop the phone · about 1 min")
 }
 
 /** What Motion mode is doing, for the badge on the viewfinder. */
@@ -126,9 +143,15 @@ object Motion {
         val chosen = _style.value
         onCaptureStarted()
         try {
-            val timeoutMillis = chosen.durationNanos / NANOS_PER_MILLI + Tokens.SLACK_MILLIS
+            val timeoutMillis = chosen.durationNanos / NANOS_PER_MILLI + Tokens.SLACK_MILLIS +
+                if (chosen == MotionStyle.ASTRO) Tokens.ASTRO_SLACK_MILLIS else 0L
             val result = withTimeout(timeoutMillis) {
-                active.collect(chosen.durationNanos, chosen == MotionStyle.ACTION_PAN, chosen.scale)
+                active.collect(
+                    chosen.durationNanos,
+                    chosen == MotionStyle.ACTION_PAN,
+                    chosen.scale,
+                    astro = chosen == MotionStyle.ASTRO
+                )
             }
             Log.d(TAG, "${chosen.fileSuffix} from ${result.frames} frames")
             return withContext(Dispatchers.Default) {
@@ -189,6 +212,7 @@ object Motion {
 
     private object Tokens {
         const val SLACK_MILLIS = 5_000L
+        const val ASTRO_SLACK_MILLIS = 15_000L
         const val JPEG_QUALITY = 95
     }
 }
@@ -231,8 +255,15 @@ internal class MotionRecorder {
     private var gl: Gl? = null
     private var live: Job? = null
 
-    private class Job(val durationNanos: Long, val actionPan: Boolean, val scale: Float) {
+    private class Job(
+        val durationNanos: Long,
+        val actionPan: Boolean,
+        val scale: Float,
+        val astro: Boolean
+    ) {
         val done = CompletableDeferred<LongExposureResult>()
+        // Astro: frames still exposed the old way, before the long exposure took hold.
+        var skip = if (astro) ASTRO_SKIP_FRAMES else 0
         var startNanos = 0L
         var stack: LongExposure? = null
     }
@@ -247,6 +278,10 @@ internal class MotionRecorder {
         live?.takeIf { it !== current }?.let(::drop)
         if (current == null) return
         live = current
+        if (current.skip > 0) {
+            current.skip--
+            return
+        }
         try {
             val timestamp = image.imageInfo.timestamp
             val frames = current.stack
@@ -269,6 +304,7 @@ internal class MotionRecorder {
             job = null
             current.stack = null
             live = null
+            if (current.astro) clearExposure()
             Motion.setStatus(MotionStatus(processing = true))
             val bitmap = frames.finish()
             current.done.complete(
@@ -276,6 +312,7 @@ internal class MotionRecorder {
             )
         } catch (e: Exception) {
             Log.e(TAG, "Long exposure failed", e)
+            if (current.astro) clearExposure()
             job = null
             drop(current)
             current.done.completeExceptionally(e)
@@ -289,8 +326,14 @@ internal class MotionRecorder {
     }
 
     /** Stacks [durationNanos] of frames, lined up on the subject for [actionPan]. */
-    suspend fun collect(durationNanos: Long, actionPan: Boolean, scale: Float = 1f): LongExposureResult {
-        val next = Job(durationNanos, actionPan, scale)
+    suspend fun collect(
+        durationNanos: Long,
+        actionPan: Boolean,
+        scale: Float = 1f,
+        astro: Boolean = false
+    ): LongExposureResult {
+        val next = Job(durationNanos, actionPan, scale, astro)
+        if (astro) applyAstroExposure()
         job = next
         Motion.setStatus(
             MotionStatus(capturing = true, secondsLeft = (durationNanos / NANOS_PER_SECOND).toInt())
@@ -299,7 +342,55 @@ internal class MotionRecorder {
     }
 
     fun cancel() {
+        if (job?.astro == true) clearExposure()
         job = null
+    }
+
+    // FilmMaster: Astro sets its long exposure on the camera this stream is bound to.
+    private var camera: Camera? = null
+    private var captureResults: StateFlow<TotalCaptureResult?>? = null
+
+    fun attach(boundCamera: Camera, results: StateFlow<TotalCaptureResult?>) {
+        camera = boundCamera
+        captureResults = results
+    }
+
+    /**
+     * 4 s (or the sensor's longest) at an ISO worked out from what auto exposure uses now, two
+     * stops brighter, kept between [ASTRO_MIN_ISO] and [ASTRO_MAX_ISO]; focus at infinity.
+     */
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun applyAstroExposure() {
+        val cam = camera ?: return
+        val info = Camera2CameraInfo.from(cam.cameraInfo)
+        val maxNs = info.getCameraCharacteristic(
+            CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE
+        )?.upper ?: ASTRO_EXPOSURE_NS
+        val shutterNs = minOf(ASTRO_EXPOSURE_NS, maxNs)
+        val isoRange = info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+        val result = captureResults?.value
+        val meteredNs = result?.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: ASTRO_FALLBACK_NS
+        val meteredIso = result?.get(CaptureResult.SENSOR_SENSITIVITY) ?: ASTRO_MAX_ISO
+        val isoSeconds = meteredNs.toDouble() / NANOS_PER_SECOND * meteredIso * ASTRO_BOOST
+        val iso = (isoSeconds * NANOS_PER_SECOND / shutterNs).toInt()
+            .coerceIn(maxOf(ASTRO_MIN_ISO, isoRange?.lower ?: 0), minOf(ASTRO_MAX_ISO, isoRange?.upper ?: ASTRO_MAX_ISO))
+        Log.d(TAG, "Astro: ${shutterNs / NANOS_PER_MILLI} ms ISO $iso")
+        val options = CaptureRequestOptions.Builder()
+            .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF)
+            .setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, iso)
+            .setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, shutterNs)
+            .setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, shutterNs)
+            .setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_OFF)
+            .setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, 0f)
+            .build()
+        Camera2CameraControl.from(cam.cameraControl).setCaptureRequestOptions(options)
+    }
+
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun clearExposure() {
+        val cam = camera ?: return
+        // Motion mode has no other Camera2 options of its own.
+        Camera2CameraControl.from(cam.cameraControl).clearCaptureRequestOptions()
     }
 
     fun release() {
@@ -315,5 +406,11 @@ internal class MotionRecorder {
 
     private companion object {
         val FRAME_SIZE = Size(4032, 3024)
+        const val ASTRO_SKIP_FRAMES = 2
+        const val ASTRO_EXPOSURE_NS = 4_000_000_000L
+        const val ASTRO_FALLBACK_NS = 66_000_000L
+        const val ASTRO_BOOST = 4.0
+        const val ASTRO_MIN_ISO = 400
+        const val ASTRO_MAX_ISO = 3200
     }
 }
