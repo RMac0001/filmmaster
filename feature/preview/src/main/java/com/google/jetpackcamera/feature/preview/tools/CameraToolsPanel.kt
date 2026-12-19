@@ -129,6 +129,9 @@ internal fun CameraToolsPanel(
     onBurstChange: (Boolean) -> Unit,
     timerSeconds: Int,
     onTimerChange: (Int) -> Unit,
+    // FilmMaster: the palm timer (raise a hand to press the shutter).
+    palmOn: Boolean,
+    onPalmSelect: () -> Unit,
     gridOn: Boolean,
     onGridChange: (Boolean) -> Unit,
     onClose: () -> Unit,
@@ -234,8 +237,9 @@ internal fun CameraToolsPanel(
         }
         OptionRow("Timer") {
             listOf(0 to "Off", 3 to "3 s", 10 to "10 s").forEach { (seconds, label) ->
-                ToolChip(label, timerSeconds == seconds) { onTimerChange(seconds) }
+                ToolChip(label, !palmOn && timerSeconds == seconds) { onTimerChange(seconds) }
             }
+            ToolChip("Palm", palmOn) { onPalmSelect() }
         }
         OptionRow("Grid") {
             ToolChip("Off", !gridOn) { onGridChange(false) }

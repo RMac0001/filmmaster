@@ -105,6 +105,10 @@ class CaptureTimerState {
     var seconds by mutableIntStateOf(0)
         private set
 
+    /** Palm timer: raising a hand presses the shutter, which then counts down [seconds]. */
+    var palm by mutableStateOf(false)
+        private set
+
     /** Seconds left while counting down; 0 when not counting. */
     var remaining by mutableIntStateOf(0)
         private set
@@ -114,11 +118,21 @@ class CaptureTimerState {
     fun cycle() {
         val choices = CaptureExtrasTokens.TimerChoices
         seconds = choices[(choices.indexOf(seconds) + 1) % choices.size]
+        palm = false
     }
 
     /** Sets the delay to one of 0, 3 or 10 seconds. */
     fun select(delaySeconds: Int) {
-        if (delaySeconds in CaptureExtrasTokens.TimerChoices) seconds = delaySeconds
+        if (delaySeconds in CaptureExtrasTokens.TimerChoices) {
+            seconds = delaySeconds
+            palm = false
+        }
+    }
+
+    /** Turns on the palm timer, with a 3 s countdown after the hand is seen. */
+    fun selectPalm() {
+        palm = true
+        seconds = PALM_COUNTDOWN_SECONDS
     }
 
     /**
@@ -151,6 +165,8 @@ class CaptureTimerState {
 }
 
 val LocalCaptureTimer = staticCompositionLocalOf { CaptureTimerState() }
+
+private const val PALM_COUNTDOWN_SECONDS = 3
 
 /** Plays the shutter click and vibrates, following [ShutterFeedbackPrefs]. */
 internal class ShutterFeedback(private val view: View) {
@@ -369,6 +385,12 @@ val LocalBurst = staticCompositionLocalOf { BurstState() }
  * like a volume key. Null when the floating shutter is off.
  */
 val LocalFloatingShutter = staticCompositionLocalOf<MutableSharedFlow<Boolean>?> { null }
+
+/**
+ * FilmMaster: presses (true) and releases (false) from hands-free shutters (the palm timer,
+ * voice commands), handled by the shutter button like a volume key.
+ */
+val LocalRemoteShutter = staticCompositionLocalOf<MutableSharedFlow<Boolean>?> { null }
 
 /** Top-bar button that turns burst on and off. */
 @Composable

@@ -138,7 +138,10 @@ private enum class CaptureSource {
     VOLUME_DOWN,
 
     // FilmMaster: the floating shutter.
-    FLOATING_SHUTTER
+    FLOATING_SHUTTER,
+
+    // FilmMaster: hands-free shutters (palm timer, voice commands).
+    REMOTE
 }
 
 /**
@@ -241,6 +244,7 @@ internal fun CaptureButton(
     // FilmMaster: burst on hold, and the floating shutter.
     val burst = LocalBurst.current
     val floatingShutter = LocalFloatingShutter.current
+    val remoteShutter = LocalRemoteShutter.current
 
     // To handle press interactions from key events
     var currentPressInteraction by remember { mutableStateOf<PressInteraction.Press?>(null) }
@@ -385,6 +389,15 @@ internal fun CaptureButton(
         LaunchedEffect(floatingShutter) {
             floatingShutter.collect { pressed ->
                 if (pressed) currentOnFloatingPress() else currentOnFloatingRelease()
+            }
+        }
+    }
+    val currentOnRemotePress by rememberUpdatedState({ onPress(CaptureSource.REMOTE) })
+    val currentOnRemoteRelease by rememberUpdatedState({ onKeyUp(CaptureSource.REMOTE) })
+    if (remoteShutter != null) {
+        LaunchedEffect(remoteShutter) {
+            remoteShutter.collect { pressed ->
+                if (pressed) currentOnRemotePress() else currentOnRemoteRelease()
             }
         }
     }
