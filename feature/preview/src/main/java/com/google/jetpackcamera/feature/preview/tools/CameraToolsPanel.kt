@@ -16,6 +16,10 @@
 package com.google.jetpackcamera.feature.preview.tools
 
 import com.google.jetpackcamera.core.camera.motion.MotionStyle
+import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_F_NUMBERS
+import com.google.jetpackcamera.core.camera.portrait.Portrait
+import com.google.jetpackcamera.core.camera.portrait.PortraitLight
+import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
 import com.google.jetpackcamera.core.camera.timelapse.NIGHT_SHUTTERS_MILLIS
 import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SPEEDS
@@ -157,7 +161,9 @@ internal fun CameraToolsPanel(
     onMotionStyleChange: (MotionStyle) -> Unit = {},
     // FilmMaster: Underwater color correction; null outside Photo and Video.
     underwater: Boolean? = null,
-    onUnderwaterChange: (Boolean) -> Unit = {}
+    onUnderwaterChange: (Boolean) -> Unit = {},
+    // FilmMaster: Portrait mode's choices; null outside Portrait.
+    portrait: PortraitSettings? = null
 ) {
     Column(
         modifier
@@ -188,6 +194,23 @@ internal fun CameraToolsPanel(
                 ToolChip("8x", slowMotionFps == SLOW_MOTION_FPS_8X) {
                     onSlowMotionFpsChange(SLOW_MOTION_FPS_8X)
                 }
+            }
+        }
+        if (portrait != null) {
+            OptionRow("Light") {
+                PortraitLight.entries.forEach { light ->
+                    ToolChip(light.label, portrait.light == light) { Portrait.setLight(light) }
+                }
+            }
+            OptionRow("Aperture") {
+                PORTRAIT_F_NUMBERS.forEach { f ->
+                    val label = if (f % 1f == 0f) "f/${f.toInt()}" else "f/$f"
+                    ToolChip(label, portrait.fNumber == f) { Portrait.setFNumber(f) }
+                }
+            }
+            OptionRow("Retouch") {
+                ToolChip("Off", !portrait.retouch) { Portrait.setRetouch(false) }
+                ToolChip("On", portrait.retouch) { Portrait.setRetouch(true) }
             }
         }
         if (motionStyle != null) {

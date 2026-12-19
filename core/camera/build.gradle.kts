@@ -137,6 +137,9 @@ dependencies {
     implementation(libs.camera.extensions)
     // FilmMaster: Action Pan finds its subject with ML Kit (model from Play services, free).
     implementation(libs.mlkit.subject.segmentation)
+    // FilmMaster: Portrait's live people mask.
+    implementation(libs.mlkit.selfie.segmentation)
+    implementation(libs.mlkit.face.detection)
     // FilmMaster: date/time stamp drawn into video frames.
     implementation(libs.camera.effects)
     // FilmMaster: date/time stamp on photos and HEIF photos.

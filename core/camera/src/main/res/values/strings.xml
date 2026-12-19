@@ -22,6 +22,8 @@
     <string name="capture_mode_motion">Motion</string>
     <string name="quick_settings_title_motion">Motion settings</string>
     <string name="capture_mode_scan">Scan</string>
+    <string name="capture_mode_portrait">Portrait</string>
+    <string name="quick_settings_title_portrait">Portrait settings</string>
     <string name="quick_settings_title_scan">Scan settings</string>
     <string name="quick_settings_title_time_lapse">Time Lapse settings</string>
 </resources>

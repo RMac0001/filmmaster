@@ -17,6 +17,7 @@ package com.google.jetpackcamera.feature.preview
 
 import com.google.jetpackcamera.core.camera.motion.MotionStyle
 import com.google.jetpackcamera.core.camera.motion.Motion
+import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_SUB_MODE_ID
 import com.google.jetpackcamera.feature.preview.tools.TimeLapseChoices
 import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SUB_MODE_ID
@@ -236,6 +237,12 @@ class PreviewViewModel @Inject constructor(
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun setMotionStyle(style: MotionStyle) = Motion.selectStyle(style)
+
+    /** FilmMaster: Portrait mode is the active mode. */
+    val portraitMode: StateFlow<Boolean> = cameraSystemRepository.currentSettings
+        .map { it?.captureSubModeId == PORTRAIT_SUB_MODE_ID }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** FilmMaster: Cinematic Pan on or off in plain Video mode, else null. */
     val cinematicPan: StateFlow<Boolean?> = cameraSystemRepository.currentSettings

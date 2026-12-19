@@ -70,7 +70,9 @@ sealed interface PerpetualSessionSettings {
         // FilmMaster: FanCam: a 1080p copy following the tracked subject is made when saved.
         val fanCam: Boolean = false,
         // FilmMaster: Motion mode adds a 12 MP frame stream for Long Exposure.
-        val motion: Boolean = false
+        val motion: Boolean = false,
+        // FilmMaster: Portrait mode's live background blur on the viewfinder.
+        val portrait: Boolean = false
     ) : PerpetualSessionSettings
 
     /**

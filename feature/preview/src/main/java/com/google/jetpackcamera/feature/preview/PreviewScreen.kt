@@ -26,6 +26,7 @@ import com.google.jetpackcamera.feature.preview.pro.ProDialsSection
 import com.google.jetpackcamera.feature.preview.pro.ProOverlays
 import com.google.jetpackcamera.feature.preview.tools.CameraToolsPanel
 import com.google.jetpackcamera.feature.preview.smart.MacroChip
+import com.google.jetpackcamera.core.camera.portrait.Portrait
 import com.google.jetpackcamera.feature.preview.smart.SuggestionChip
 import com.google.jetpackcamera.feature.preview.smart.UnderwaterColor
 import com.google.jetpackcamera.feature.preview.tools.CameraToolsButton
@@ -217,6 +218,8 @@ fun PreviewScreen(
     val underwater by viewModel.underwater.collectAsState()
     val nightSuggested by viewModel.nightSuggested.collectAsState()
     val macroActive by viewModel.macroActive.collectAsState()
+    val portraitMode by viewModel.portraitMode.collectAsState()
+    val portraitSettings by Portrait.settings.collectAsState()
     var nightDismissed by remember { mutableStateOf(false) }
     LaunchedEffect(nightSuggested) { if (!nightSuggested) nightDismissed = false }
     val floatingShutterEvents = remember {
@@ -415,6 +418,7 @@ fun PreviewScreen(
                     motionStyle = motionStyle,
                     onMotionStyleChange = viewModel::setMotionStyle,
                     underwater = underwater.takeIf { proMode },
+                    portrait = portraitSettings.takeIf { portraitMode },
                     onUnderwaterChange = viewModel::setUnderwater,
                     proContent = if (proMode) {
                         {
