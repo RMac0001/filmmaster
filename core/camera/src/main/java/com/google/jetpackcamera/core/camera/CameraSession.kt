@@ -25,6 +25,8 @@ import kotlinx.coroutines.NonCancellable
 import com.google.jetpackcamera.core.camera.cinematic.slowToHalfSpeed
 import com.google.jetpackcamera.core.camera.fancam.FanCam
 import com.google.jetpackcamera.core.camera.fancam.makeFanCam
+import com.google.jetpackcamera.core.camera.horizon.HorizonLock
+import com.google.jetpackcamera.core.camera.horizon.makeLeveled
 import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.processTimeLapseControlEvents
 import com.google.jetpackcamera.core.camera.timelapse.TimeLapseRecorder
@@ -1449,6 +1451,7 @@ private suspend fun startVideoRecordingInternal(
     return pendingRecord.start(callbackExecutor) { onVideoRecordEvent ->
         Log.d(TAG, onVideoRecordEvent.toString())
         FanCam.onRecordEvent(onVideoRecordEvent)
+        HorizonLock.onRecordEvent(onVideoRecordEvent)
         when (onVideoRecordEvent) {
             is VideoRecordEvent.Start -> {
                 currentCameraState.update { old ->
@@ -1674,6 +1677,9 @@ suspend fun processVideoControlEvents(
                     )
                 }
                 if (fanCam) FanCam.begin(videoCapture.targetRotation)
+                // FilmMaster: Horizon Lock levels a copy of plain videos (not the other styles).
+                val horizon = HorizonLock.on.value && withAudio && !halfSpeed && !fanCam && !singleTake
+                if (horizon) HorizonLock.begin(context, videoCapture.targetRotation)
                 runVideoRecording(
                     videoCapture,
                     captureTypeSuffix,
@@ -1707,6 +1713,28 @@ suspend fun processVideoControlEvents(
                             if (recordEvent is OnVideoRecordEvent.OnVideoRecorded) {
                                 launch(backgroundDispatcher + NonCancellable) {
                                     SingleTake.makeStills(context, recordEvent.savedUri)
+                                }
+                            }
+                            Unit
+                        }
+                    } else if (horizon) {
+                        { recordEvent: OnVideoRecordEvent ->
+                            // FilmMaster: Horizon Lock shows the original at once and adds the copy.
+                            event.onVideoRecord(recordEvent)
+                            val tilts = HorizonLock.finish()
+                            if (recordEvent is OnVideoRecordEvent.OnVideoRecorded && tilts != null) {
+                                launch(backgroundDispatcher + NonCancellable) {
+                                    HorizonLock.setWorking(true)
+                                    try {
+                                        makeLeveled(
+                                            context,
+                                            filePathGenerator,
+                                            recordEvent.savedUri,
+                                            tilts
+                                        )
+                                    } finally {
+                                        HorizonLock.setWorking(false)
+                                    }
                                 }
                             }
                             Unit

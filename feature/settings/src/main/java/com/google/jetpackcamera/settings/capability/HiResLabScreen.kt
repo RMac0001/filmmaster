@@ -38,6 +38,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.jetpackcamera.core.camera.lab.HiResExperiment
+import com.google.jetpackcamera.core.camera.lab.MultiLensExperiment
 import com.google.jetpackcamera.settings.R
 import com.google.jetpackcamera.settings.ui.SectionHeader
 import com.google.jetpackcamera.settings.ui.SettingsPageHeader
@@ -58,6 +59,9 @@ internal sealed interface HiResLabUiState {
     data class Running(val currentTrial: String) : HiResLabUiState
     data class Done(val report: HiResExperiment.Report) : HiResLabUiState
     data class Failed(val message: String) : HiResLabUiState
+
+    // FilmMaster Phase 5: the multi-lens test's report.
+    data class Lines(val lines: List<String>) : HiResLabUiState
 }
 
 /** FilmMaster Phase 0b: runs [HiResExperiment]. Debug builds only. */
@@ -67,6 +71,26 @@ internal class HiResLabViewModel @Inject constructor(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow<HiResLabUiState>(HiResLabUiState.Idle)
     val uiState: StateFlow<HiResLabUiState> = _uiState.asStateFlow()
+
+    /** FilmMaster Phase 5: Director's View's test: several back lenses streaming at once. */
+    fun runMultiLens() {
+        if (_uiState.value is HiResLabUiState.Running) return
+        _uiState.value = HiResLabUiState.Running("multi-lens")
+        viewModelScope.launch {
+            _uiState.value = try {
+                HiResLabUiState.Lines(
+                    MultiLensExperiment(context).run { set ->
+                        _uiState.value = HiResLabUiState.Running(set)
+                    }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Multi-lens test failed", e)
+                HiResLabUiState.Failed("${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+    }
 
     fun run() {
         if (_uiState.value is HiResLabUiState.Running) return
@@ -127,6 +151,15 @@ fun HiResLabScreen(onNavigateBack: () -> Unit) {
                     Text(stringResource(R.string.hires_lab_run))
                 }
             }
+            item {
+                Button(
+                    onClick = viewModel::runMultiLens,
+                    enabled = uiState !is HiResLabUiState.Running,
+                    modifier = Modifier.padding(horizontal = LabPadding)
+                ) {
+                    Text("Run Multi-Lens Test")
+                }
+            }
             when (val state = uiState) {
                 HiResLabUiState.Idle -> Unit
                 is HiResLabUiState.Running -> item {
@@ -134,6 +167,9 @@ fun HiResLabScreen(onNavigateBack: () -> Unit) {
                         text = stringResource(R.string.hires_lab_running, state.currentTrial),
                         modifier = Modifier.padding(LabPadding)
                     )
+                }
+                is HiResLabUiState.Lines -> items(state.lines) { line ->
+                    ListItem(headlineContent = { Text(line) })
                 }
                 is HiResLabUiState.Failed -> item {
                     Text(text = state.message, modifier = Modifier.padding(LabPadding))

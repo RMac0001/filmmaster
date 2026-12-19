@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.feature.preview.tools
 
+import com.google.jetpackcamera.core.camera.horizon.HorizonLock
 import com.google.jetpackcamera.feature.preview.smart.SkyGuide
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -167,6 +168,8 @@ internal fun CameraToolsPanel(
     onCinematicBlurChange: (Boolean) -> Unit = {},
     // FilmMaster: Photo mode's Best Take and Add Me; null outside plain Photo.
     groupShot: GroupShot? = null,
+    // FilmMaster: Video mode's Horizon Lock; null outside plain Video.
+    horizonLock: Boolean? = null,
     // FilmMaster: Video mode's Single Take; null outside plain Video.
     singleTake: Boolean? = null,
     onSingleTakeChange: (Boolean) -> Unit = {},
@@ -295,6 +298,12 @@ internal fun CameraToolsPanel(
                         }
                     }
                 }
+            }
+        }
+        if (horizonLock != null) {
+            OptionRow("Horizon Lock") {
+                ToolChip("Off", !horizonLock) { HorizonLock.set(false) }
+                ToolChip("On", horizonLock) { HorizonLock.set(true) }
             }
         }
         if (groupShot != null) {

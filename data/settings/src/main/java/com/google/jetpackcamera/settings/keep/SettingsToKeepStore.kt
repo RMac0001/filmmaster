@@ -108,7 +108,9 @@ data class CameraExtras(
     val trackingAutofocus: Boolean = false,
     val guidedFrame: Boolean = false,
     // Phase 5: Motion Photos (a short clip in each Photo-mode photo) with Top Shot.
-    val motionPhotos: Boolean = false
+    val motionPhotos: Boolean = false,
+    // Phase 5: the viewfinder is steadied past 5x zoom (on by default, like Pixel's).
+    val zoomStabilization: Boolean = true
 )
 
 /**
@@ -165,7 +167,8 @@ class SettingsToKeepStore @Inject constructor(
             voiceCommands = prefs[VOICE_COMMANDS] ?: defaults.voiceCommands,
             trackingAutofocus = prefs[TRACKING_AUTOFOCUS] ?: defaults.trackingAutofocus,
             guidedFrame = prefs[GUIDED_FRAME] ?: defaults.guidedFrame,
-            motionPhotos = prefs[MOTION_PHOTOS] ?: defaults.motionPhotos
+            motionPhotos = prefs[MOTION_PHOTOS] ?: defaults.motionPhotos,
+            zoomStabilization = prefs[ZOOM_STABILIZATION] ?: defaults.zoomStabilization
         )
     }
 
@@ -186,6 +189,7 @@ class SettingsToKeepStore @Inject constructor(
             prefs[TRACKING_AUTOFOCUS] = extras.trackingAutofocus
             prefs[GUIDED_FRAME] = extras.guidedFrame
             prefs[MOTION_PHOTOS] = extras.motionPhotos
+            prefs[ZOOM_STABILIZATION] = extras.zoomStabilization
         }
     }
 
@@ -234,6 +238,7 @@ class SettingsToKeepStore @Inject constructor(
         val TRACKING_AUTOFOCUS = booleanPreferencesKey("tracking_autofocus")
         val GUIDED_FRAME = booleanPreferencesKey("guided_frame")
         val MOTION_PHOTOS = booleanPreferencesKey("motion_photos")
+        val ZOOM_STABILIZATION = booleanPreferencesKey("zoom_stabilization")
         val PRESETS = stringPreferencesKey("pro_presets")
         val PRO_DIALS = stringPreferencesKey("pro_dials")
     }
