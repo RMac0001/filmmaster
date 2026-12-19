@@ -23,6 +23,16 @@ import com.google.jetpackcamera.core.camera.panorama.PANORAMA_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.panorama.Panorama
 import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.motionphoto.MotionPhoto
+import com.google.jetpackcamera.core.camera.group.AddMe
+import com.google.jetpackcamera.core.camera.group.BestTake
+import com.google.jetpackcamera.core.camera.group.FrameJpeg
+import com.google.jetpackcamera.core.camera.group.Group
+import com.google.jetpackcamera.core.camera.group.GroupShot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import com.google.jetpackcamera.core.camera.portrait.Portrait
 import com.google.jetpackcamera.core.camera.cinematic.CINEMATIC_PAN_FPS
 import com.google.jetpackcamera.model.TimeLapseStyle
@@ -126,6 +136,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val BEST_TAKE_EXTRA_FRAMES = 4
 private const val TAG = "CameraXCameraSystem"
 
 /**
@@ -157,6 +168,38 @@ class CameraXCameraSystem(
     private data class BoundImageCapture(val useCase: ImageCapture, val isMirrored: Boolean)
 
     private var boundImageCapture: BoundImageCapture? = null
+
+    // FilmMaster: Best Take and Add Me finish their photos here, after the shutter returns.
+    private val groupScope by lazy { CoroutineScope(SupervisorJob() + defaultDispatcher) }
+
+    /** FilmMaster: takes one photo into memory for Best Take; null if the camera refuses. */
+    private suspend fun ImageCapture.captureToMemory(): FrameJpeg? =
+        suspendCancellableCoroutine { cont ->
+            takePicture(
+                defaultDispatcher.asExecutor(),
+                object : ImageCapture.OnImageCapturedCallback() {
+                    override fun onCaptureSuccess(image: androidx.camera.core.ImageProxy) {
+                        val frame = try {
+                            if (image.format == android.graphics.ImageFormat.JPEG) {
+                                val buffer = image.planes[0].buffer
+                                val bytes = ByteArray(buffer.remaining()).also { buffer.get(it) }
+                                FrameJpeg(bytes, image.imageInfo.rotationDegrees)
+                            } else {
+                                null
+                            }
+                        } finally {
+                            image.close()
+                        }
+                        if (cont.isActive) cont.resume(frame)
+                    }
+
+                    override fun onError(exception: androidx.camera.core.ImageCaptureException) {
+                        Log.w(TAG, "Best Take frame failed", exception)
+                        if (cont.isActive) cont.resume(null)
+                    }
+                }
+            )
+        }
 
     private lateinit var systemConstraints: CameraSystemConstraints
 
@@ -996,6 +1039,26 @@ class CameraXCameraSystem(
                 results
             }
         }.also { outputFileResults ->
+            // FilmMaster: Best Take and Add Me (Camera Tools > Group) in Photo mode.
+            val groupUri = outputFileResults.savedUri
+            val group = Group.shot.value
+            if (groupUri != null && saveLocation is SaveLocation.Default &&
+                currentSettings.value?.captureMode == CaptureMode.STANDARD &&
+                currentSettings.value?.activeCaptureSubModeId == CaptureSubModeId.DEFAULT
+            ) {
+                when (group) {
+                    GroupShot.BEST_TAKE -> {
+                        // A few quick frames right after the photo, kept in memory.
+                        val extras = mutableListOf<FrameJpeg>()
+                        repeat(BEST_TAKE_EXTRA_FRAMES) {
+                            imageCaptureUseCase.captureToMemory()?.let { extras += it }
+                        }
+                        groupScope.launch { BestTake.merge(contentResolver, groupUri, extras) }
+                    }
+                    GroupShot.ADD_ME -> groupScope.launch { AddMe.onPhoto(contentResolver, groupUri) }
+                    GroupShot.OFF -> {}
+                }
+            }
             // FilmMaster: the motion clip is joined to the saved photo in the background.
             if (motionShutter != null) {
                 val uri = outputFileResults.savedUri

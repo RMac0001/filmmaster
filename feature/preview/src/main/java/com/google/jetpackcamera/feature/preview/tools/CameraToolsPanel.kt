@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview.tools
 
+import com.google.jetpackcamera.core.camera.group.Group
+import com.google.jetpackcamera.core.camera.group.GroupShot
 import com.google.jetpackcamera.core.camera.motion.MotionStyle
 import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_F_NUMBERS
 import com.google.jetpackcamera.core.camera.portrait.DEFAULT_F_NUMBER
@@ -160,6 +162,8 @@ internal fun CameraToolsPanel(
     // FilmMaster: Video mode's Cinematic Blur; null outside plain Video.
     cinematicBlur: Boolean? = null,
     onCinematicBlurChange: (Boolean) -> Unit = {},
+    // FilmMaster: Photo mode's Best Take and Add Me; null outside plain Photo.
+    groupShot: GroupShot? = null,
     // FilmMaster: Video mode's Single Take; null outside plain Video.
     singleTake: Boolean? = null,
     onSingleTakeChange: (Boolean) -> Unit = {},
@@ -282,6 +286,13 @@ internal fun CameraToolsPanel(
                             onNightShutterChange(millis)
                         }
                     }
+                }
+            }
+        }
+        if (groupShot != null) {
+            OptionRow("Group") {
+                GroupShot.entries.forEach { shot ->
+                    ToolChip(shot.label, groupShot == shot) { Group.set(shot) }
                 }
             }
         }
