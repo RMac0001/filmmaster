@@ -46,6 +46,7 @@ import com.google.jetpackcamera.ui.components.capture.LocalSceneOptimizer
 import com.google.jetpackcamera.ui.components.capture.LocalRemoteShutter
 import com.google.jetpackcamera.ui.components.capture.LocalShotSuggestions
 import com.google.jetpackcamera.ui.components.capture.LocalShowThirdsGrid
+import com.google.jetpackcamera.ui.components.capture.LocalVoiceCommands
 import com.google.jetpackcamera.feature.preview.lab.ManualControlsLab
 import com.google.jetpackcamera.feature.preview.recording.BackgroundRecordingEffect
 
@@ -229,6 +230,7 @@ fun PreviewScreen(
         LocalShowThirdsGrid provides showThirdsGrid,
         LocalSceneOptimizer provides extras.sceneOptimizer,
         LocalShotSuggestions provides extras.shotSuggestions,
+        LocalVoiceCommands provides extras.voiceCommands,
         LocalShowMicBadge provides (
             slowMotionFps == null && timeLapseChoices == null && cinematicPan != true &&
                 motionStatus == null

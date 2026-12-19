@@ -103,7 +103,8 @@ data class CameraExtras(
     val voiceCleanup: Boolean = false,
     val windFilter: Boolean = false,
     val sceneOptimizer: Boolean = false,
-    val shotSuggestions: Boolean = false
+    val shotSuggestions: Boolean = false,
+    val voiceCommands: Boolean = false
 )
 
 /**
@@ -156,7 +157,8 @@ class SettingsToKeepStore @Inject constructor(
             voiceCleanup = prefs[VOICE_CLEANUP] ?: defaults.voiceCleanup,
             windFilter = prefs[WIND_FILTER] ?: defaults.windFilter,
             sceneOptimizer = prefs[SCENE_OPTIMIZER] ?: defaults.sceneOptimizer,
-            shotSuggestions = prefs[SHOT_SUGGESTIONS] ?: defaults.shotSuggestions
+            shotSuggestions = prefs[SHOT_SUGGESTIONS] ?: defaults.shotSuggestions,
+            voiceCommands = prefs[VOICE_COMMANDS] ?: defaults.voiceCommands
         )
     }
 
@@ -173,6 +175,7 @@ class SettingsToKeepStore @Inject constructor(
             prefs[WIND_FILTER] = extras.windFilter
             prefs[SCENE_OPTIMIZER] = extras.sceneOptimizer
             prefs[SHOT_SUGGESTIONS] = extras.shotSuggestions
+            prefs[VOICE_COMMANDS] = extras.voiceCommands
         }
     }
 
@@ -217,6 +220,7 @@ class SettingsToKeepStore @Inject constructor(
         val WIND_FILTER = booleanPreferencesKey("wind_filter")
         val SCENE_OPTIMIZER = booleanPreferencesKey("scene_optimizer")
         val SHOT_SUGGESTIONS = booleanPreferencesKey("shot_suggestions")
+        val VOICE_COMMANDS = booleanPreferencesKey("voice_commands")
         val PRESETS = stringPreferencesKey("pro_presets")
         val PRO_DIALS = stringPreferencesKey("pro_dials")
     }
