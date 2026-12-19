@@ -60,6 +60,8 @@ import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraEffect
 import com.google.jetpackcamera.core.camera.portrait.PortraitEffect
+import com.google.jetpackcamera.core.camera.singletake.SINGLE_TAKE_MILLIS
+import com.google.jetpackcamera.core.camera.singletake.SingleTake
 import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraState as CXCameraState
 import androidx.camera.core.ImageCapture
@@ -243,7 +245,8 @@ internal suspend fun runSingleCameraSession(
                 },
                 withAudio = sessionSettings.highSpeedFps == null && !sessionSettings.cinematicPan,
                 halfSpeed = sessionSettings.cinematicPan,
-                fanCam = sessionSettings.fanCam
+                fanCam = sessionSettings.fanCam,
+                singleTake = sessionSettings.singleTake
             )
         }
     }
@@ -1639,7 +1642,9 @@ suspend fun processVideoControlEvents(
     // FilmMaster: Cinematic Pan slows the saved file to half speed.
     halfSpeed: Boolean = false,
     // FilmMaster: FanCam makes a copy that follows the tracked subject once the video is saved.
-    fanCam: Boolean = false
+    fanCam: Boolean = false,
+    // FilmMaster: Single Take stops at 10 s and saves the best stills from the video.
+    singleTake: Boolean = false
 ): Unit = coroutineScope {
     for (event in videoCaptureControlEvents) {
         when (event) {
@@ -1654,7 +1659,7 @@ suspend fun processVideoControlEvents(
                     videoCapture,
                     captureTypeSuffix,
                     context,
-                    event.maxVideoDuration,
+                    if (singleTake) SINGLE_TAKE_MILLIS else event.maxVideoDuration,
                     transientSettings,
                     event.saveLocation,
                     event.location,
@@ -1675,6 +1680,17 @@ suspend fun processVideoControlEvents(
                             } else {
                                 event.onVideoRecord(recordEvent)
                             }
+                        }
+                    } else if (singleTake) {
+                        { recordEvent: OnVideoRecordEvent ->
+                            // FilmMaster: Single Take shows the video at once and adds stills.
+                            event.onVideoRecord(recordEvent)
+                            if (recordEvent is OnVideoRecordEvent.OnVideoRecorded) {
+                                launch(backgroundDispatcher + NonCancellable) {
+                                    SingleTake.makeStills(context, recordEvent.savedUri)
+                                }
+                            }
+                            Unit
                         }
                     } else if (fanCam) {
                         { recordEvent: OnVideoRecordEvent ->

@@ -104,7 +104,9 @@ data class CameraAppSettings(
     // FilmMaster: Video mode's FanCam (4K, then a 1080p copy that follows the tapped subject).
     val fanCam: Boolean = false,
     // FilmMaster: Video mode's Cinematic Blur (the background blurred behind people).
-    val cinematicBlur: Boolean = false
+    val cinematicBlur: Boolean = false,
+    // FilmMaster: Video mode's Single Take (10 s, then the best stills are saved too).
+    val singleTake: Boolean = false
 )
 
 fun CameraSystemConstraints.forCurrentLens(

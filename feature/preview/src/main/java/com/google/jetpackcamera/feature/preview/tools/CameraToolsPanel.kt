@@ -160,6 +160,9 @@ internal fun CameraToolsPanel(
     // FilmMaster: Video mode's Cinematic Blur; null outside plain Video.
     cinematicBlur: Boolean? = null,
     onCinematicBlurChange: (Boolean) -> Unit = {},
+    // FilmMaster: Video mode's Single Take; null outside plain Video.
+    singleTake: Boolean? = null,
+    onSingleTakeChange: (Boolean) -> Unit = {},
     /** FilmMaster: the shared virtual aperture, for Cinematic Blur. */
     blurFNumber: Float = DEFAULT_F_NUMBER,
     // FilmMaster: Motion mode's style; null outside Motion mode.
@@ -232,12 +235,15 @@ internal fun CameraToolsPanel(
         if (cinematicPan != null) {
             val fan = fanCam == true
             val blur = cinematicBlur == true
+            val single = singleTake == true
             OptionRow("Style") {
-                ToolChip("Normal", !cinematicPan && !fan && !blur) {
+                ToolChip("Normal", !cinematicPan && !fan && !blur && !single) {
                     onCinematicPanChange(false)
                     onFanCamChange(false)
                     onCinematicBlurChange(false)
+                    onSingleTakeChange(false)
                 }
+                ToolChip("Single Take", single) { onSingleTakeChange(true) }
                 ToolChip("Cinematic Blur", blur) { onCinematicBlurChange(true) }
                 ToolChip("Cinematic Pan", cinematicPan) { onCinematicPanChange(true) }
                 ToolChip("FanCam", fan) { onFanCamChange(true) }

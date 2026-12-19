@@ -311,6 +311,9 @@ interface CameraSystem {
     /** FilmMaster: Video mode's Cinematic Blur on or off. */
     fun setCinematicBlur(on: Boolean) {}
 
+    /** FilmMaster: Video mode's Single Take on or off. */
+    fun setSingleTake(on: Boolean) {}
+
     suspend fun setCaptureMode(captureMode: CaptureMode)
 
     /**
