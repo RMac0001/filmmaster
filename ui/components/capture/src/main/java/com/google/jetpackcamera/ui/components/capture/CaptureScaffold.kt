@@ -1321,6 +1321,11 @@ fun CaptureScaffold(
                 )
                 // FilmMaster: the palm timer (Camera Tools > Timer > Palm).
                 PalmTimer(enabled = handsFreeState.value && !blocksPreview)
+                // FilmMaster: voice commands (Settings > Camera Extras).
+                VoiceCommands(
+                    enabled = handsFreeState.value && !blocksPreview && LocalVoiceCommands.current,
+                    videoMode = !photoModeState.value
+                )
                 // FilmMaster: Scan mode's tools and results (Phase 4).
                 ScanMode(active = scanModeState.value && !blocksPreview)
             }
