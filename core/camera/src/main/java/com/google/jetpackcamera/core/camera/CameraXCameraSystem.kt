@@ -24,6 +24,8 @@ import com.google.jetpackcamera.core.camera.panorama.Panorama
 import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.motionphoto.MotionPhoto
 import com.google.jetpackcamera.core.camera.group.AddMe
+import com.google.jetpackcamera.core.camera.group.ExposureBlend
+import com.google.jetpackcamera.core.camera.group.MultiExposure
 import com.google.jetpackcamera.core.camera.group.BestTake
 import com.google.jetpackcamera.core.camera.group.FrameJpeg
 import com.google.jetpackcamera.core.camera.group.Group
@@ -1059,6 +1061,10 @@ class CameraXCameraSystem(
                     }
                     GroupShot.ADD_ME -> groupScope.launch { AddMe.onPhoto(contentResolver, groupUri) }
                     GroupShot.OFF -> {}
+                }
+                // FilmMaster: Multiple Exposure layers each photo onto the ones before.
+                if (MultiExposure.blend.value != ExposureBlend.OFF) {
+                    groupScope.launch { MultiExposure.onPhoto(contentResolver, groupUri) }
                 }
             }
             // FilmMaster: the motion clip is joined to the saved photo in the background.

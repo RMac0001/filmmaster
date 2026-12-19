@@ -149,6 +149,26 @@ the phone's log, so test while it's plugged in when you can.
    named `JCA-recording-HorizonLock-…` appears with the horizon staying level and the picture
    slightly zoomed in.
 
+## Portrait: Reflector light
+
+1. Open Portrait mode with a person in front of the camera, ideally lit from one side.
+2. Open Camera Tools, Light: Reflector.
+3. Expected: the shadow side of the face gets lighter and a little warmer, the bright side
+   stays the same, and the background is blurred as usual.
+4. Take a photo. Expected: the saved photo has the same fill light.
+
+## Multiple Exposure
+
+1. Photo mode, open Camera Tools, Multiple Exposure: Average. Close Camera Tools.
+2. Take a photo of something bright, like a lamp or a window.
+3. Expected: a small copy appears at the top left with "1 photo" and ✕.
+4. Point at something else and take a second photo. Expected: "2 photos" and Done; the small
+   copy shows both pictures layered.
+5. Tap Done. Expected: "Multiple Exposure saved", and a photo named `JCA-multiexposure-…`
+   in Photos. The two single photos are kept too.
+6. Try Bright (light trails or a lamp over a dark scene) and Dark (a silhouette against the sky).
+7. ✕ starts over without saving. Switching away from Photo turns it Off.
+
 ## Director's View
 
 1. Video mode, open Camera Tools, Director's View: Open.

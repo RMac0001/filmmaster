@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.core.camera.group.ExposureBlend
+import com.google.jetpackcamera.core.camera.group.MultiExposure
 import com.google.jetpackcamera.core.camera.group.Group
 import com.google.jetpackcamera.core.camera.group.GroupShot
 import kotlinx.coroutines.flow.onEach
@@ -287,7 +289,12 @@ class PreviewViewModel @Inject constructor(
                 it.captureSubModeId == CaptureSubModeId.DEFAULT
         }
         .distinctUntilChanged()
-        .onEach { inPhoto -> if (!inPhoto) Group.set(GroupShot.OFF) }
+        .onEach { inPhoto ->
+            if (!inPhoto) {
+                Group.set(GroupShot.OFF)
+                MultiExposure.setBlend(ExposureBlend.OFF)
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** FilmMaster: Single Take on or off in plain Video mode, else null. */

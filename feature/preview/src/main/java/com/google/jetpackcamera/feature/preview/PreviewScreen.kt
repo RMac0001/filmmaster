@@ -23,6 +23,9 @@ import com.google.jetpackcamera.core.camera.motion.MotionStyle
 import com.google.jetpackcamera.core.camera.panorama.Panorama
 import com.google.jetpackcamera.feature.preview.smart.PanoramaGuide
 import com.google.jetpackcamera.core.camera.group.AddMe
+import com.google.jetpackcamera.core.camera.group.ExposureBlend
+import com.google.jetpackcamera.core.camera.group.MultiExposure
+import com.google.jetpackcamera.feature.preview.smart.MultiExposureGuide
 import com.google.jetpackcamera.core.camera.group.Group
 import com.google.jetpackcamera.core.camera.group.GroupShot
 import com.google.jetpackcamera.feature.preview.smart.AddMeGuide
@@ -223,6 +226,8 @@ fun PreviewScreen(
     val photoMode by viewModel.photoMode.collectAsState()
     val groupShot by Group.shot.collectAsState()
     val addMeGhost by AddMe.ghost.collectAsState()
+    val exposureStack by MultiExposure.stack.collectAsState()
+    val exposureBlend by MultiExposure.blend.collectAsState()
     val fanCamWorking by FanCam.working.collectAsState()
     val motionStatus by Motion.status.collectAsState()
     val motionStyle by viewModel.motionStyle.collectAsState()
@@ -334,7 +339,8 @@ fun PreviewScreen(
         topBarTrailingContent = { slotModifier ->
             CameraToolsButton(
                 open = toolsOpen,
-                active = burst.enabled || (photoMode && groupShot != GroupShot.OFF) || captureTimer.seconds > 0 || underwater ||
+                active = burst.enabled || (photoMode && groupShot != GroupShot.OFF) ||
+                    (photoMode && exposureBlend != ExposureBlend.OFF) || captureTimer.seconds > 0 || underwater ||
                     (proMode && !proUiState.controls.isAllAuto),
                 onClick = { toolsOpen = !toolsOpen },
                 modifier = slotModifier
@@ -416,6 +422,11 @@ fun PreviewScreen(
             AddMeGuide(
                 ghost = addMeGhost.takeIf { photoMode && groupShot == GroupShot.ADD_ME && !toolsOpen },
                 onRestart = AddMe::reset,
+                modifier = slotModifier
+            )
+            // FilmMaster: Multiple Exposure's photos so far, with Done.
+            MultiExposureGuide(
+                stack = exposureStack.takeIf { photoMode && exposureBlend != ExposureBlend.OFF && !toolsOpen },
                 modifier = slotModifier
             )
             // FilmMaster: floating shutter, when on in Camera Extras.
