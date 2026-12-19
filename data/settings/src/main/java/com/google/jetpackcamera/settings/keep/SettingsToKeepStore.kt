@@ -105,7 +105,8 @@ data class CameraExtras(
     val sceneOptimizer: Boolean = false,
     val shotSuggestions: Boolean = false,
     val voiceCommands: Boolean = false,
-    val trackingAutofocus: Boolean = false
+    val trackingAutofocus: Boolean = false,
+    val guidedFrame: Boolean = false
 )
 
 /**
@@ -160,7 +161,8 @@ class SettingsToKeepStore @Inject constructor(
             sceneOptimizer = prefs[SCENE_OPTIMIZER] ?: defaults.sceneOptimizer,
             shotSuggestions = prefs[SHOT_SUGGESTIONS] ?: defaults.shotSuggestions,
             voiceCommands = prefs[VOICE_COMMANDS] ?: defaults.voiceCommands,
-            trackingAutofocus = prefs[TRACKING_AUTOFOCUS] ?: defaults.trackingAutofocus
+            trackingAutofocus = prefs[TRACKING_AUTOFOCUS] ?: defaults.trackingAutofocus,
+            guidedFrame = prefs[GUIDED_FRAME] ?: defaults.guidedFrame
         )
     }
 
@@ -179,6 +181,7 @@ class SettingsToKeepStore @Inject constructor(
             prefs[SHOT_SUGGESTIONS] = extras.shotSuggestions
             prefs[VOICE_COMMANDS] = extras.voiceCommands
             prefs[TRACKING_AUTOFOCUS] = extras.trackingAutofocus
+            prefs[GUIDED_FRAME] = extras.guidedFrame
         }
     }
 
@@ -225,6 +228,7 @@ class SettingsToKeepStore @Inject constructor(
         val SHOT_SUGGESTIONS = booleanPreferencesKey("shot_suggestions")
         val VOICE_COMMANDS = booleanPreferencesKey("voice_commands")
         val TRACKING_AUTOFOCUS = booleanPreferencesKey("tracking_autofocus")
+        val GUIDED_FRAME = booleanPreferencesKey("guided_frame")
         val PRESETS = stringPreferencesKey("pro_presets")
         val PRO_DIALS = stringPreferencesKey("pro_dials")
     }

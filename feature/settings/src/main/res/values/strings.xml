@@ -329,6 +329,8 @@
     <string name="extras_voice_commands_description">Say "Cheese", "Smile", "Capture" or "Shoot" in Photo, or "Record video" in Video. Listens on the phone while the camera is open; stop a recording with the button or a volume key</string>
     <string name="extras_tracking_af_title">Tracking Autofocus</string>
     <string name="extras_tracking_af_description">In Photo and Video, tap a subject and focus follows it as it moves, also while recording. Tap it again to stop</string>
+    <string name="extras_guided_frame_title">Guided Frame</string>
+    <string name="extras_guided_frame_description">In Photo, spoken and vibration hints help you frame a face or a group, and the photo is taken by itself once it\'s centered. Works with either camera</string>
     <string name="extras_heif_title">HEIF Photos</string>
     <string name="extras_heif_description">Saves photos as smaller HEIF files instead of JPEG</string>
     <string name="keep_title">Settings to keep</string>

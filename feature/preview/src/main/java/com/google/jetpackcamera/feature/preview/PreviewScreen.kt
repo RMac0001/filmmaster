@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.google.jetpackcamera.ui.components.capture.LocalSceneOptimizer
 import com.google.jetpackcamera.ui.components.capture.LocalRemoteShutter
 import com.google.jetpackcamera.ui.components.capture.LocalShotSuggestions
+import com.google.jetpackcamera.ui.components.capture.LocalGuidedFrame
 import com.google.jetpackcamera.ui.components.capture.LocalShowThirdsGrid
 import com.google.jetpackcamera.ui.components.capture.LocalTrackFocus
 import com.google.jetpackcamera.ui.components.capture.LocalVoiceCommands
@@ -235,6 +236,7 @@ fun PreviewScreen(
         LocalSceneOptimizer provides extras.sceneOptimizer,
         LocalShotSuggestions provides extras.shotSuggestions,
         LocalVoiceCommands provides extras.voiceCommands,
+        LocalGuidedFrame provides extras.guidedFrame,
         // FilmMaster: FanCam follows the tapped subject with the tracker too.
         LocalTrackFocus provides viewModel::trackFocus.takeIf {
             extras.trackingAutofocus || fanCam == true

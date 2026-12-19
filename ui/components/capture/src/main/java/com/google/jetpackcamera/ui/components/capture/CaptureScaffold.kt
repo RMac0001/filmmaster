@@ -1329,6 +1329,10 @@ fun CaptureScaffold(
                 )
                 // FilmMaster: the palm timer (Camera Tools > Timer > Palm).
                 PalmTimer(enabled = handsFreeState.value && !blocksPreview)
+                // FilmMaster: Guided Frame (Settings > Camera Extras), Photo only.
+                GuidedFrame(
+                    enabled = qrScanState.value && !blocksPreview && LocalGuidedFrame.current
+                )
                 // FilmMaster: voice commands (Settings > Camera Extras).
                 VoiceCommands(
                     enabled = handsFreeState.value && !blocksPreview && LocalVoiceCommands.current,
