@@ -101,7 +101,8 @@ data class CameraExtras(
     val timestamp: Boolean = false,
     val heif: Boolean = false,
     val voiceCleanup: Boolean = false,
-    val windFilter: Boolean = false
+    val windFilter: Boolean = false,
+    val sceneOptimizer: Boolean = false
 )
 
 /**
@@ -152,7 +153,8 @@ class SettingsToKeepStore @Inject constructor(
             timestamp = prefs[TIMESTAMP] ?: defaults.timestamp,
             heif = prefs[HEIF] ?: defaults.heif,
             voiceCleanup = prefs[VOICE_CLEANUP] ?: defaults.voiceCleanup,
-            windFilter = prefs[WIND_FILTER] ?: defaults.windFilter
+            windFilter = prefs[WIND_FILTER] ?: defaults.windFilter,
+            sceneOptimizer = prefs[SCENE_OPTIMIZER] ?: defaults.sceneOptimizer
         )
     }
 
@@ -167,6 +169,7 @@ class SettingsToKeepStore @Inject constructor(
             prefs[HEIF] = extras.heif
             prefs[VOICE_CLEANUP] = extras.voiceCleanup
             prefs[WIND_FILTER] = extras.windFilter
+            prefs[SCENE_OPTIMIZER] = extras.sceneOptimizer
         }
     }
 
@@ -209,6 +212,7 @@ class SettingsToKeepStore @Inject constructor(
         val HEIF = booleanPreferencesKey("heif")
         val VOICE_CLEANUP = booleanPreferencesKey("voice_cleanup")
         val WIND_FILTER = booleanPreferencesKey("wind_filter")
+        val SCENE_OPTIMIZER = booleanPreferencesKey("scene_optimizer")
         val PRESETS = stringPreferencesKey("pro_presets")
         val PRO_DIALS = stringPreferencesKey("pro_dials")
     }

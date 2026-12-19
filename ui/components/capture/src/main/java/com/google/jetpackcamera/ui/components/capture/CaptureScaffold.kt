@@ -1305,6 +1305,10 @@ fun CaptureScaffold(
                 )
                 // FilmMaster: "Scan document" when a page fills the frame in Photo mode.
                 DocumentChip(enabled = qrScanState.value && !blocksPreview)
+                // FilmMaster: Scene Optimizer's label and photo look in Photo mode.
+                SceneOptimizer(
+                    enabled = qrScanState.value && !blocksPreview && LocalSceneOptimizer.current
+                )
                 // FilmMaster: Scan mode's tools and results (Phase 4).
                 ScanMode(active = scanModeState.value && !blocksPreview)
             }
