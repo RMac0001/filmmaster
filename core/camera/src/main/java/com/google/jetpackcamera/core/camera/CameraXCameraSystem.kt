@@ -1011,7 +1011,9 @@ class CameraXCameraSystem(
                     filePathGenerator.relativeImageOutputPath,
                     jpegFileName ?: filePathGenerator.generateImageFilename(),
                     outputFileOptions,
-                    onCaptureStarted
+                    onCaptureStarted,
+                    frames = RawStack.frames.value,
+                    cacheDir = application.cacheDir
                 )
             } else {
                 imageCaptureUseCase.takePicture(
