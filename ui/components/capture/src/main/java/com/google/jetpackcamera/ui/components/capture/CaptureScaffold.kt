@@ -1076,6 +1076,15 @@ fun CaptureScaffold(
                 scanModeState.value
         }
     }
+    // FilmMaster: Photo or Video, not recording: where the palm timer and voice commands work.
+    val handsFreeState = remember {
+        derivedStateOf {
+            val subMode = currentCaptureUiStateProvider().captureSubModeUiState
+                as? CaptureSubModeUiState.Available
+            (photoModeState.value || subMode?.selectedSubMode == FILMMASTER_VIDEO_SUBMODE_ID) &&
+                currentCaptureUiStateProvider().videoRecordingState is VideoRecordingState.Inactive
+        }
+    }
     val qrScanState = remember {
         derivedStateOf {
             photoModeState.value &&
@@ -1310,6 +1319,8 @@ fun CaptureScaffold(
                 SceneOptimizer(
                     enabled = qrScanState.value && !blocksPreview && LocalSceneOptimizer.current
                 )
+                // FilmMaster: the palm timer (Camera Tools > Timer > Palm).
+                PalmTimer(enabled = handsFreeState.value && !blocksPreview)
                 // FilmMaster: Scan mode's tools and results (Phase 4).
                 ScanMode(active = scanModeState.value && !blocksPreview)
             }

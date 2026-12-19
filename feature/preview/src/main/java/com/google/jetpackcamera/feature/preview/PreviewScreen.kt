@@ -43,6 +43,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import com.google.jetpackcamera.ui.components.capture.LocalSceneOptimizer
+import com.google.jetpackcamera.ui.components.capture.LocalRemoteShutter
 import com.google.jetpackcamera.ui.components.capture.LocalShotSuggestions
 import com.google.jetpackcamera.ui.components.capture.LocalShowThirdsGrid
 import com.google.jetpackcamera.feature.preview.lab.ManualControlsLab
@@ -206,6 +207,10 @@ fun PreviewScreen(
     val floatingShutterEvents = remember {
         MutableSharedFlow<Boolean>(extraBufferCapacity = FLOATING_SHUTTER_BUFFER)
     }
+    // FilmMaster: palm timer and voice command presses.
+    val remoteShutterEvents = remember {
+        MutableSharedFlow<Boolean>(extraBufferCapacity = FLOATING_SHUTTER_BUFFER)
+    }
 
     val exposureState by viewModel.exposureAdjust.collectAsState()
     val exposureAdjust = exposureState?.let { (steps, range, locked) ->
@@ -236,6 +241,7 @@ fun PreviewScreen(
         LocalCaptureTimer provides captureTimer,
         LocalBurst provides burst,
         LocalFloatingShutter provides floatingShutterEvents.takeIf { extras.floatingShutter },
+        LocalRemoteShutter provides remoteShutterEvents,
         LocalShutterFeedbackPrefs provides ShutterFeedbackPrefs(extras.shutterSound, extras.haptics)
     ) {
     CaptureScaffold(
@@ -346,6 +352,8 @@ fun PreviewScreen(
                     onBurstChange = burst::set,
                     timerSeconds = captureTimer.seconds,
                     onTimerChange = captureTimer::select,
+                    palmOn = captureTimer.palm,
+                    onPalmSelect = captureTimer::selectPalm,
                     gridOn = showThirdsGrid,
                     onGridChange = { on -> if (on != showThirdsGrid) viewModel.toggleThirdsGrid() },
                     onClose = { toolsOpen = false },
