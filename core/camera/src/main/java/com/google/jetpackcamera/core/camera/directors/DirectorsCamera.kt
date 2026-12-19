@@ -107,10 +107,23 @@ class DirectorsCamera(private val context: Context) {
     fun selectLens(index: Int) {
         handler.post {
             if (index !in _state.value.lenses.indices) return@post
+            if (index == _state.value.selected) return@post
             _state.value = _state.value.copy(selected = index)
+            // The camera driver aborts if the tiles stream while the main picture changes lens
+            // (its frame matcher sees two frame sizes), so pause them through the switch.
+            tilesPaused = true
             repeat()
+            handler.removeCallbacks(resumeTiles)
+            handler.postDelayed(resumeTiles, SWITCH_SETTLE_MS)
         }
     }
+
+    private var tilesPaused = false
+    private val resumeTiles = Runnable {
+        tilesPaused = false
+        repeat()
+    }
+    private var closed = false
 
     /** How far the phone is turned clockwise (0, 90, 180, 270), as OrientationEventListener says. */
     fun startRecording(deviceDegrees: Int) {
@@ -171,6 +184,7 @@ class DirectorsCamera(private val context: Context) {
     }
 
     fun close() {
+        closed = true
         handler.post {
             if (recorder != null) stopRecordingNow()
             runCatching { session?.close() }
@@ -273,19 +287,49 @@ class DirectorsCamera(private val context: Context) {
 
                 override fun onDisconnected(camera: CameraDevice) {
                     camera.close()
-                    device = null
-                    session = null
-                    if (recorder != null) stopRecordingNow()
+                    lost("disconnected")
                 }
 
                 override fun onError(camera: CameraDevice, error: Int) {
                     camera.close()
-                    device = null
-                    fail("Camera error $error", null)
+                    lost("error $error")
                 }
             },
             handler
         )
+    }
+
+    /**
+     * The camera went away (the driver restarts after a fault). Save any recording, then wait for
+     * the camera to come back and open it again.
+     */
+    private fun lost(why: String) {
+        Log.w(TAG, "Camera lost ($why); reconnecting")
+        device = null
+        session = null
+        if (recorder != null) {
+            stopRecordingNow()
+            _state.value = _state.value.copy(recordingSinceMillis = null, lastSaved = outputUri)
+            output = null
+            outputUri = null
+        }
+        if (closed) return
+        _state.value = _state.value.copy(error = "Reconnecting the camera…")
+        reconnect(RECONNECT_TRIES)
+    }
+
+    private fun reconnect(triesLeft: Int) {
+        if (closed) return
+        handler.postDelayed({
+            if (closed) return@postDelayed
+            try {
+                manager.getCameraCharacteristics(LOGICAL_ID)
+                open()
+                _state.value = _state.value.copy(error = null)
+            } catch (e: Exception) {
+                if (triesLeft > 0) reconnect(triesLeft - 1) else fail("The camera didn't come back", e)
+            }
+        }, RECONNECT_MS)
     }
 
     private fun configure(withTiles: Boolean) {
@@ -335,9 +379,10 @@ class DirectorsCamera(private val context: Context) {
         val lens = st.lenses.getOrNull(st.selected)
         val request = cam.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
             addTarget(preview ?: return)
-            readers.values.forEach { addTarget(it.surface) }
+            if (!tilesPaused) readers.values.forEach { addTarget(it.surface) }
             if (recorder != null) addTarget(recorderSurface)
             set(CaptureRequest.CONTROL_ZOOM_RATIO, lens?.zoomRatio ?: 1f)
+            set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
             set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(FPS, FPS))
         }.build()
         runCatching { s.setRepeatingRequest(request, null, handler) }
@@ -391,6 +436,9 @@ class DirectorsCamera(private val context: Context) {
         private const val TILE_WIDTH = 320
         private const val TILE_HEIGHT = 240
         private const val TILE_FPS = 10
+        private const val SWITCH_SETTLE_MS = 1_000L
+        private const val RECONNECT_MS = 1_500L
+        private const val RECONNECT_TRIES = 10
         /** The back camera's sensor is mounted turned 90 degrees, as on most phones. */
         private const val SENSOR_ORIENTATION = 90
     }
