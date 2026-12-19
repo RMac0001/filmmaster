@@ -22,6 +22,12 @@ import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.slowmo.SLOW_MOTION_SUB_MODE_ID
 import com.google.jetpackcamera.model.ManualWhiteBalance
+import com.google.jetpackcamera.model.ManualFocus
+import com.google.jetpackcamera.model.LensFacing
+import com.google.jetpackcamera.feature.preview.smart.SmartTokens
+import com.google.jetpackcamera.feature.preview.smart.lightValue
+import android.os.SystemClock
+import kotlinx.coroutines.delay
 import com.google.jetpackcamera.model.ProPreset
 import com.google.jetpackcamera.model.CaptureMode
 import com.google.jetpackcamera.model.DynamicRange
@@ -304,10 +310,165 @@ class PreviewViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             proBaseMode.drop(1).collect {
+                // FilmMaster: Underwater and Macro end with the mode, like the Pro settings.
+                _underwater.value = false
+                _macroActive.value = false
                 if (!manualControls.value.isAllAuto) setManualControls(ManualControls())
                 if (proUiState.value.capture != ProCaptureOptions()) {
                     cameraSystemRepository.getCameraSystem().setProCapture(ProCaptureOptions())
                 }
+            }
+        }
+        viewModelScope.launch { runMacroSwitch() }
+        viewModelScope.launch { runNightSuggestion() }
+    }
+
+    // ---- FilmMaster: Phase 5 step 1 ----------------------------------------------------------
+
+    private val _underwater = MutableStateFlow(false)
+
+    /** Underwater color correction is on (Camera Tools, Photo and Video). */
+    val underwater: StateFlow<Boolean> = _underwater.asStateFlow()
+
+    fun setUnderwater(on: Boolean) {
+        if (_underwater.value == on) return
+        _underwater.value = on
+        if (!on && manualControls.value.whiteBalance is ManualWhiteBalance.Gains) {
+            setManualControls(manualControls.value.copy(whiteBalance = ManualWhiteBalance.Auto()))
+        }
+    }
+
+    /** Underwater's latest gains; ignored once Underwater is off. */
+    fun setUnderwaterGains(gains: ManualWhiteBalance.Gains) {
+        if (!_underwater.value) return
+        setManualControls(manualControls.value.copy(whiteBalance = gains))
+    }
+
+    private val _nightSuggested = MutableStateFlow(false)
+
+    /** The scene is dark enough in plain Photo mode that Night mode would do better. */
+    val nightSuggested: StateFlow<Boolean> = _nightSuggested.asStateFlow()
+
+    fun switchToNight() {
+        _nightSuggested.value = false
+        quickSettingsController.setCaptureModeAndSubMode(
+            CaptureMode.IMAGE_ONLY,
+            CaptureSubModeId(NIGHT_SUB_MODE)
+        )
+    }
+
+    private suspend fun runNightSuggestion() {
+        var darkSince = 0L
+        var litSince = 0L
+        while (true) {
+            delay(SMART_TICK_MS)
+            val recording = cameraSystemRepository.currentCameraState.value.videoRecordingState
+            val photo = proBaseMode.value == CaptureMode.STANDARD &&
+                recording is VideoRecordingState.Inactive
+            val light = cameraSystemRepository.currentCameraState.value.captureReadout
+                ?.lightValue()
+            val now = SystemClock.elapsedRealtime()
+            if (!photo || light == null) {
+                _nightSuggested.value = false
+                darkSince = 0L
+                litSince = 0L
+                continue
+            }
+            if (light >= SmartTokens.DARK_LIGHT_VALUE) {
+                litSince = 0L
+                if (darkSince == 0L) darkSince = now
+                if (now - darkSince >= SmartTokens.NIGHT_STEADY_MS) _nightSuggested.value = true
+            } else if (light < SmartTokens.LIT_LIGHT_VALUE) {
+                darkSince = 0L
+                if (litSince == 0L) litSince = now
+                if (now - litSince >= SmartTokens.NIGHT_STEADY_MS) _nightSuggested.value = false
+            }
+        }
+    }
+
+    private val _macroActive = MutableStateFlow(false)
+
+    /** The ultrawide lens is doing close-up focus in place of the main lens. */
+    val macroActive: StateFlow<Boolean> = _macroActive.asStateFlow()
+
+    /** The Macro chip was tapped: Macro stays off until the subject moves away. */
+    private var macroHeldOff = false
+
+    fun turnOffMacro() {
+        macroHeldOff = true
+        endMacro()
+    }
+
+    private fun endMacro() {
+        if (!_macroActive.value) return
+        _macroActive.value = false
+        val options = proUiState.value.capture.copy(physicalCameraId = null)
+        viewModelScope.launch { cameraSystemRepository.getCameraSystem().setProCapture(options) }
+    }
+
+    /**
+     * Macro: when the main lens has been at its closest focus for a second (the subject is
+     * nearer than it can focus), lock the ultrawide lens, which focuses down to 2 cm. Zoom stays
+     * as it was, so the camera crops the ultrawide to the same view. Back to the main lens when
+     * the ultrawide focuses past 25 cm.
+     */
+    private suspend fun runMacroSwitch() {
+        var since = 0L
+        while (true) {
+            delay(SMART_TICK_MS)
+            val state = cameraSystemRepository.currentCameraState.value
+            val settings = cameraSystemRepository.currentSettings.value
+            val pro = proUiState.value
+            val focus = state.captureReadout?.focusDistanceDiopters
+            val now = SystemClock.elapsedRealtime()
+            val lenses = pro.ranges?.physicalLenses.orEmpty()
+            val main = lenses.minByOrNull { abs(it.equivalentFocalLengthMm - MAIN_LENS_MM) }
+            val wide = lenses.firstOrNull()?.takeIf {
+                main != null && it.equivalentFocalLengthMm < main.equivalentFocalLengthMm
+            }
+            val zoom = settings?.let { state.zoomRatios[it.cameraLensFacing] } ?: 1f
+            val usable = proBaseMode.value != null && wide != null && focus != null &&
+                settings?.cameraLensFacing == LensFacing.BACK &&
+                state.videoRecordingState is VideoRecordingState.Inactive &&
+                pro.controls.focus == ManualFocus.Auto &&
+                zoom in MACRO_MIN_ZOOM..SmartTokens.MACRO_MAX_ZOOM
+            if (!usable) {
+                since = 0L
+                if (_macroActive.value && proBaseMode.value == null) _macroActive.value = false
+                continue
+            }
+            val minFocus = pro.ranges?.minFocusDistanceDiopters ?: 0f
+            if (_macroActive.value) {
+                if (focus!! < SmartTokens.MACRO_EXIT_DIOPTERS) {
+                    if (since == 0L) since = now
+                    if (now - since >= SmartTokens.MACRO_EXIT_MS) {
+                        since = 0L
+                        endMacro()
+                    }
+                } else {
+                    since = 0L
+                }
+                continue
+            }
+            // Only when the phone is choosing the lens itself.
+            if (pro.capture.physicalCameraId != null || minFocus <= 0f) {
+                since = 0L
+                continue
+            }
+            if (macroHeldOff) {
+                if (focus!! < minFocus * SmartTokens.MACRO_RESET_SHARE) macroHeldOff = false
+                continue
+            }
+            if (focus!! >= minFocus * SmartTokens.MACRO_ENTER_SHARE) {
+                if (since == 0L) since = now
+                if (now - since >= SmartTokens.MACRO_ENTER_MS) {
+                    since = 0L
+                    _macroActive.value = true
+                    val options = pro.capture.copy(physicalCameraId = wide!!.cameraId)
+                    cameraSystemRepository.getCameraSystem().setProCapture(options)
+                }
+            } else {
+                since = 0L
             }
         }
     }
@@ -744,3 +905,10 @@ class PreviewViewModel @Inject constructor(
 
 // FilmMaster: the main lens's 35 mm-equivalent focal length, for the lens picker.
 private const val MAIN_LENS_MM = 24
+
+// FilmMaster: Phase 5 step 1.
+private const val SMART_TICK_MS = 250L
+private const val MACRO_MIN_ZOOM = 0.95f
+
+/** Night mode's sub-mode id (core/camera/night's NIGHT_SUB_MODE_ID). */
+private const val NIGHT_SUB_MODE = "night"

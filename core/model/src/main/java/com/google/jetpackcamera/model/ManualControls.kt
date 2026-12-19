@@ -55,6 +55,12 @@ sealed interface ManualWhiteBalance {
 
     /** A color temperature, worked out by FilmMaster since the phone has no Kelvin mode. */
     data class Kelvin(val kelvin: Int) : ManualWhiteBalance
+
+    /**
+     * FilmMaster: white balance gains (red and blue, relative to green) set directly, with the
+     * daylight color matrix. Underwater mode updates them a few times a second.
+     */
+    data class Gains(val red: Float, val blue: Float) : ManualWhiteBalance
 }
 
 enum class WhiteBalancePreset {

@@ -137,6 +137,8 @@ private fun CameraInfo.physicalLenses(): List<PhysicalLens> = physicalCameraInfo
 
 private const val FULL_FRAME_DIAGONAL_MM = 43.27f
 
+private const val DAYLIGHT_KELVIN = 5500.0
+
 /**
  * Sets this layer's keys on [builder] for [controls], after clearing them all, so that all-Auto
  * leaves the builder as it would be without this layer.
@@ -198,6 +200,23 @@ fun applyManualControls(
                 CameraMetadata.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX
             )
             builder.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_GAINS, gains)
+            builder.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_TRANSFORM, transform)
+        }
+        // FilmMaster: Underwater's gains, with the daylight color matrix.
+        is ManualWhiteBalance.Gains -> cameraInfo.colorCalibration()?.let { calibration ->
+            val (_, transform) = calibration.forKelvin(DAYLIGHT_KELVIN)
+            builder.setCaptureRequestOption(
+                CaptureRequest.CONTROL_AWB_MODE,
+                CameraMetadata.CONTROL_AWB_MODE_OFF
+            )
+            builder.setCaptureRequestOption(
+                CaptureRequest.COLOR_CORRECTION_MODE,
+                CameraMetadata.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX
+            )
+            builder.setCaptureRequestOption(
+                CaptureRequest.COLOR_CORRECTION_GAINS,
+                RggbChannelVector(wb.red, 1f, 1f, wb.blue)
+            )
             builder.setCaptureRequestOption(CaptureRequest.COLOR_CORRECTION_TRANSFORM, transform)
         }
     }
