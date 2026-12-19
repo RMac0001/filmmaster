@@ -308,6 +308,8 @@ private fun encodePresets(presets: List<ProPreset>): String = presets.joinToStri
         is ManualWhiteBalance.Auto -> "A"
         is ManualWhiteBalance.Preset -> "P:${w.preset.name}"
         is ManualWhiteBalance.Kelvin -> "K:${w.kelvin}"
+        // FilmMaster: Underwater's live gains aren't kept in a preset.
+        is ManualWhiteBalance.Gains -> "A"
     }
     listOf(p.name, exposure, focus, wb, if (c.flatProfile) "1" else "0").joinToString("\t")
 }

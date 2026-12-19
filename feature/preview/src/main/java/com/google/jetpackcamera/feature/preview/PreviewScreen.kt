@@ -25,6 +25,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.google.jetpackcamera.feature.preview.pro.ProDialsSection
 import com.google.jetpackcamera.feature.preview.pro.ProOverlays
 import com.google.jetpackcamera.feature.preview.tools.CameraToolsPanel
+import com.google.jetpackcamera.feature.preview.smart.MacroChip
+import com.google.jetpackcamera.feature.preview.smart.SuggestionChip
+import com.google.jetpackcamera.feature.preview.smart.UnderwaterColor
 import com.google.jetpackcamera.feature.preview.tools.CameraToolsButton
 import androidx.compose.foundation.layout.fillMaxSize
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -210,6 +213,12 @@ fun PreviewScreen(
     var proPeaking by rememberSaveable { mutableStateOf(true) }
     var proHistogram by rememberSaveable { mutableStateOf(false) }
     val proUiState by viewModel.proUiState.collectAsState()
+    // FilmMaster: Phase 5 step 1.
+    val underwater by viewModel.underwater.collectAsState()
+    val nightSuggested by viewModel.nightSuggested.collectAsState()
+    val macroActive by viewModel.macroActive.collectAsState()
+    var nightDismissed by remember { mutableStateOf(false) }
+    LaunchedEffect(nightSuggested) { if (!nightSuggested) nightDismissed = false }
     val floatingShutterEvents = remember {
         MutableSharedFlow<Boolean>(extraBufferCapacity = FLOATING_SHUTTER_BUFFER)
     }
@@ -296,7 +305,7 @@ fun PreviewScreen(
         topBarTrailingContent = { slotModifier ->
             CameraToolsButton(
                 open = toolsOpen,
-                active = burst.enabled || captureTimer.seconds > 0 ||
+                active = burst.enabled || captureTimer.seconds > 0 || underwater ||
                     (proMode && !proUiState.controls.isAllAuto),
                 onClick = { toolsOpen = !toolsOpen },
                 modifier = slotModifier
@@ -350,6 +359,20 @@ fun PreviewScreen(
                     modifier = slotModifier.fillMaxSize()
                 )
             }
+            // FilmMaster: Phase 5 step 1: Underwater color, the Night chip and the Macro chip.
+            UnderwaterColor(
+                enabled = underwater && proMode,
+                startReadout = proUiState.readout,
+                onGains = viewModel::setUnderwaterGains
+            )
+            SuggestionChip(
+                visible = nightSuggested && !nightDismissed && !toolsOpen,
+                label = "☾ Night",
+                onAccept = viewModel::switchToNight,
+                onDismiss = { nightDismissed = true },
+                modifier = slotModifier
+            )
+            MacroChip(active = macroActive, onTurnOff = viewModel::turnOffMacro, modifier = slotModifier)
             // FilmMaster: floating shutter, when on in Camera Extras.
             if (extras.floatingShutter) {
                 FloatingShutter(slotModifier.fillMaxSize())
@@ -391,6 +414,8 @@ fun PreviewScreen(
                     onFanCamChange = viewModel::setFanCam,
                     motionStyle = motionStyle,
                     onMotionStyleChange = viewModel::setMotionStyle,
+                    underwater = underwater.takeIf { proMode },
+                    onUnderwaterChange = viewModel::setUnderwater,
                     proContent = if (proMode) {
                         {
                             ProDialsSection(

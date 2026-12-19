@@ -154,7 +154,10 @@ internal fun CameraToolsPanel(
     onFanCamChange: (Boolean) -> Unit = {},
     // FilmMaster: Motion mode's style; null outside Motion mode.
     motionStyle: MotionStyle? = null,
-    onMotionStyleChange: (MotionStyle) -> Unit = {}
+    onMotionStyleChange: (MotionStyle) -> Unit = {},
+    // FilmMaster: Underwater color correction; null outside Photo and Video.
+    underwater: Boolean? = null,
+    onUnderwaterChange: (Boolean) -> Unit = {}
 ) {
     Column(
         modifier
@@ -252,6 +255,12 @@ internal fun CameraToolsPanel(
         OptionRow("Grid") {
             ToolChip("Off", !gridOn) { onGridChange(false) }
             ToolChip("On", gridOn) { onGridChange(true) }
+        }
+        if (underwater != null) {
+            OptionRow("Underwater") {
+                ToolChip("Off", !underwater) { onUnderwaterChange(false) }
+                ToolChip("On", underwater) { onUnderwaterChange(true) }
+            }
         }
         if (proContent != null) {
             Text("Pro", color = Color.White, fontWeight = FontWeight.SemiBold)

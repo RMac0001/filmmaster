@@ -237,7 +237,7 @@ private fun peakingMask(frame: Bitmap): Bitmap {
 private const val MAX_STRENGTH = 1020
 
 /** The camera viewfinder's TextureView: the largest ready one in this window. */
-private fun findViewfinder(root: View): TextureView? {
+internal fun findViewfinder(root: View): TextureView? {
     var best: TextureView? = null
     fun visit(v: View) {
         if (v is TextureView) {
@@ -254,7 +254,7 @@ private fun findViewfinder(root: View): TextureView? {
     return best
 }
 
-private fun copyFrame(textureView: TextureView, maxSide: Int): Bitmap? {
+internal fun copyFrame(textureView: TextureView, maxSide: Int): Bitmap? {
     val scale = minOf(1f, maxSide.toFloat() / maxOf(textureView.width, textureView.height))
     return try {
         textureView.getBitmap(

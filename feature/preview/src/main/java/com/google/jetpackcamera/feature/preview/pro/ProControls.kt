@@ -558,6 +558,7 @@ private fun dialValue(dial: ProDial, state: ProUiState): String {
             is ManualWhiteBalance.Auto -> "Auto"
             is ManualWhiteBalance.Kelvin -> "${wb.kelvin} K"
             is ManualWhiteBalance.Preset -> wb.preset.label()
+            is ManualWhiteBalance.Gains -> "Underwater"
         }
         ProDial.FOCUS -> when (val focus = controls.focus) {
             ManualFocus.Auto -> "Auto"
