@@ -121,6 +121,8 @@ private const val FLOATING_SHUTTER_BUFFER = 8
 @Composable
 fun PreviewScreen(
     onNavigateToSettings: () -> Unit,
+    // FilmMaster: opens Director's View (Video > Camera Tools).
+    onNavigateToDirectorsView: () -> Unit = {},
     onNavigateToPostCapture: () -> Unit,
     onCaptureEvent: (CaptureEvent) -> Unit,
     modifier: Modifier = Modifier,
@@ -460,6 +462,14 @@ fun PreviewScreen(
                     singleTake = singleTake,
                     onSingleTakeChange = viewModel::setSingleTake,
                     horizonLock = horizonLockOn.takeIf { singleTake != null },
+                    onOpenDirectorsView = if (singleTake != null) {
+                        {
+                            toolsOpen = false
+                            onNavigateToDirectorsView()
+                        }
+                    } else {
+                        null
+                    },
                     groupShot = groupShot.takeIf { photoMode },
                     blurFNumber = portraitSettings.fNumber,
                     motionStyle = motionStyle,

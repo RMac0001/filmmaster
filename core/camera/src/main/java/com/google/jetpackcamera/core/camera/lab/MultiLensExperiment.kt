@@ -55,16 +55,21 @@ class MultiLensExperiment(private val context: Context) {
             val focal = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()
             lines += "  $id: ${"%.2f".format(focal ?: 0f)} mm"
         }
-        val sets = buildList {
-            add(physical.take(3))
-            for (i in 1 until physical.size) add(listOf(physical[0], physical[i]))
-            add(physical)
-        }.filter { it.size >= 2 }.distinct()
+        // Pairs first (main + each other lens), then with the logical stream added, then three.
+        // A null entry is the logical camera's own stream. The first run showed lens-only
+        // streams for main + ultrawide + telephoto abort the camera driver, which restarts.
+        val main = physical[0]
+        val sets: List<List<String?>> = buildList {
+            for (i in 1 until physical.size) add(listOf(main, physical[i]))
+            for (i in 1 until physical.size) add(listOf(null, main, physical[i]))
+            add(listOf(null) + physical.take(3))
+        }
         val thread = HandlerThread("MultiLens").apply { start() }
         val handler = Handler(thread.looper)
         try {
             for (set in sets) {
-                onProgress(set.joinToString(" + "))
+                onProgress(label(set))
+                waitForCamera()
                 lines += trial(set, handler)
             }
         } finally {
@@ -74,7 +79,21 @@ class MultiLensExperiment(private val context: Context) {
         lines
     }
 
-    private suspend fun trial(set: List<String>, handler: Handler): String {
+    private fun label(set: List<String?>) = set.joinToString(" + ") { it ?: "logical" }
+
+    /** After a driver restart the camera is gone for a few seconds; wait until it's back. */
+    private suspend fun waitForCamera() {
+        repeat(WAIT_TRIES) {
+            if (runCatching { manager.getCameraCharacteristics(LOGICAL_ID) }.isSuccess &&
+                LOGICAL_ID in manager.cameraIdList
+            ) {
+                return
+            }
+            delay(WAIT_MS)
+        }
+    }
+
+    private suspend fun trial(set: List<String?>, handler: Handler): String {
         var device: CameraDevice? = null
         var session: CameraCaptureSession? = null
         val readers = set.map { ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.YUV_420_888, 4) }
@@ -88,7 +107,7 @@ class MultiLensExperiment(private val context: Context) {
             }
             val cam = open(handler).also { device = it }
             val outputs = readers.mapIndexed { i, reader ->
-                OutputConfiguration(reader.surface).apply { setPhysicalCameraId(set[i]) }
+                OutputConfiguration(reader.surface).apply { set[i]?.let { setPhysicalCameraId(it) } }
             }
             val s = configure(cam, outputs, handler).also { session = it }
             val request = cam.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
@@ -97,11 +116,11 @@ class MultiLensExperiment(private val context: Context) {
             s.setRepeatingRequest(request, null, handler)
             delay(RUN_MS)
             s.stopRepeating()
-            "${set.joinToString(" + ")}: " + set.indices.joinToString { i ->
-                "${set[i]}=${counts[i].get() * 1000 / RUN_MS} fps"
+            "${label(set)}: " + set.indices.joinToString { i ->
+                "${set[i] ?: "logical"}=${counts[i].get() * 1000 / RUN_MS} fps"
             }
         } catch (e: Exception) {
-            "${set.joinToString(" + ")}: FAILED ${e.javaClass.simpleName}: ${e.message}"
+            "${label(set)}: FAILED ${e.javaClass.simpleName}: ${e.message}"
         } finally {
             runCatching { session?.close() }
             runCatching { device?.close() }
@@ -169,5 +188,7 @@ class MultiLensExperiment(private val context: Context) {
         const val RUN_MS = 3_000L
         const val STEP_MS = 5_000L
         const val CLOSE_MS = 400L
+        const val WAIT_MS = 1_000L
+        const val WAIT_TRIES = 20
     }
 }

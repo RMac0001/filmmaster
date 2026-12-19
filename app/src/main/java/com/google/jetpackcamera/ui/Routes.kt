@@ -26,4 +26,7 @@ object Routes {
     const val HIRES_LAB_ROUTE = "hiResLab"
     const val SETTINGS_TO_KEEP_ROUTE = "settingsToKeep"
     const val CAMERA_EXTRAS_ROUTE = "cameraExtras"
+
+    // FilmMaster: Phase 5 Director's View.
+    const val DIRECTORS_VIEW_ROUTE = "directorsView"
 }
