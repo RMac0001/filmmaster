@@ -71,6 +71,8 @@ sealed interface PerpetualSessionSettings {
         val fanCam: Boolean = false,
         // FilmMaster: Motion mode adds a 12 MP frame stream for Long Exposure.
         val motion: Boolean = false,
+        // FilmMaster: Panorama mode adds a frame stream for its sweep.
+        val panorama: Boolean = false,
         // FilmMaster: Portrait mode's live background blur on the viewfinder.
         val portrait: Boolean = false,
         // FilmMaster: Video mode's Cinematic Blur, drawn into the viewfinder and the video.
