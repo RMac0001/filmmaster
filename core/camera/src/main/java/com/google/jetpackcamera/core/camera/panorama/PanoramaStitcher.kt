@@ -38,7 +38,7 @@ internal object PanoramaStitcher {
     private const val TAG = "PanoramaStitcher"
 
     private object Tokens {
-        const val BLEND = 80
+        const val BLEND = 240
         const val SMALL = 4
         const val SEARCH_X = 24
         const val SEARCH_Y = 16
