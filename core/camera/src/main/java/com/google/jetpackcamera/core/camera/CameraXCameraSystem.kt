@@ -745,7 +745,10 @@ class CameraXCameraSystem(
                         portrait = activeSubMode?.key?.id == PORTRAIT_SUB_MODE_ID,
                         cinematicPan = cinematicPan,
                         fanCam = fanCam,
-                        cinematicBlur = cinematicBlur
+                        cinematicBlur = cinematicBlur,
+                        singleTake = currentCameraSettings.singleTake && !cinematicPan &&
+                            !fanCam && !cinematicBlur && activeSubMode == null &&
+                            currentCameraSettings.captureMode == CaptureMode.VIDEO_ONLY
                     )
                 }
             }
@@ -1097,21 +1100,28 @@ class CameraXCameraSystem(
     // FilmMaster: Cinematic Pan; binds the camera again at 60 fps.
     override fun setCinematicPan(on: Boolean) {
         currentSettings.update { old ->
-            old?.copy(cinematicPan = on, fanCam = false, cinematicBlur = false)
+            old?.copy(cinematicPan = on, fanCam = false, cinematicBlur = false, singleTake = false)
         }
     }
 
     // FilmMaster: FanCam; binds the camera again in 4K standard range.
     override fun setFanCam(on: Boolean) {
         currentSettings.update { old ->
-            old?.copy(fanCam = on, cinematicPan = false, cinematicBlur = false)
+            old?.copy(fanCam = on, cinematicPan = false, cinematicBlur = false, singleTake = false)
+        }
+    }
+
+    // FilmMaster: Single Take; recordings stop at 10 s and the best stills are saved.
+    override fun setSingleTake(on: Boolean) {
+        currentSettings.update { old ->
+            old?.copy(singleTake = on, cinematicPan = false, fanCam = false, cinematicBlur = false)
         }
     }
 
     // FilmMaster: Cinematic Blur; binds the camera again with the blur effect.
     override fun setCinematicBlur(on: Boolean) {
         currentSettings.update { old ->
-            old?.copy(cinematicBlur = on, cinematicPan = false, fanCam = false)
+            old?.copy(cinematicBlur = on, cinematicPan = false, fanCam = false, singleTake = false)
         }
     }
 

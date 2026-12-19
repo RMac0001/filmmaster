@@ -74,7 +74,9 @@ sealed interface PerpetualSessionSettings {
         // FilmMaster: Portrait mode's live background blur on the viewfinder.
         val portrait: Boolean = false,
         // FilmMaster: Video mode's Cinematic Blur, drawn into the viewfinder and the video.
-        val cinematicBlur: Boolean = false
+        val cinematicBlur: Boolean = false,
+        // FilmMaster: Video mode's Single Take.
+        val singleTake: Boolean = false
     ) : PerpetualSessionSettings
 
     /**

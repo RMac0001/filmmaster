@@ -277,6 +277,21 @@ class PreviewViewModel @Inject constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** FilmMaster: Single Take on or off in plain Video mode, else null. */
+    val singleTake: StateFlow<Boolean?> = cameraSystemRepository.currentSettings
+        .map { settings ->
+            settings?.takeIf {
+                it.captureSubModeId == CaptureSubModeId.DEFAULT &&
+                    it.captureMode == CaptureMode.VIDEO_ONLY
+            }?.singleTake
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setSingleTake(on: Boolean) {
+        viewModelScope.launch { cameraSystemRepository.getCameraSystem().setSingleTake(on) }
+    }
+
     fun setCinematicBlur(on: Boolean) {
         viewModelScope.launch { cameraSystemRepository.getCameraSystem().setCinematicBlur(on) }
     }

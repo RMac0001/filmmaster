@@ -203,6 +203,7 @@ fun PreviewScreen(
     val cinematicPan by viewModel.cinematicPan.collectAsState()
     val fanCam by viewModel.fanCam.collectAsState()
     val cinematicBlur by viewModel.cinematicBlur.collectAsState()
+    val singleTake by viewModel.singleTake.collectAsState()
     val fanCamWorking by FanCam.working.collectAsState()
     val motionStatus by Motion.status.collectAsState()
     val motionStyle by viewModel.motionStyle.collectAsState()
@@ -265,6 +266,7 @@ fun PreviewScreen(
             cinematicPan == true -> "Cinematic Pan · Saved at half speed, no sound"
             fanCam == true -> "FanCam · Tap a person, then record"
             cinematicBlur == true -> "Cinematic Blur · Background blurred behind people"
+            singleTake == true -> "Single Take · 10 s of video, then the best photos are saved"
             else -> null
         },
         LocalCaptureTimer provides captureTimer,
@@ -421,6 +423,8 @@ fun PreviewScreen(
                     onFanCamChange = viewModel::setFanCam,
                     cinematicBlur = cinematicBlur,
                     onCinematicBlurChange = viewModel::setCinematicBlur,
+                    singleTake = singleTake,
+                    onSingleTakeChange = viewModel::setSingleTake,
                     blurFNumber = portraitSettings.fNumber,
                     motionStyle = motionStyle,
                     onMotionStyleChange = viewModel::setMotionStyle,
