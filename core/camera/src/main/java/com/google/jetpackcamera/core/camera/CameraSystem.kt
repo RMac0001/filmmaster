@@ -218,6 +218,12 @@ interface CameraSystem {
     suspend fun lockFocus(x: Float, y: Float) = tapToFocus(x, y)
 
     /**
+     * FilmMaster: tracking autofocus. Moves the focus and exposure area to (x, y) while
+     * continuous autofocus keeps running, without a focus scan or the focus ring.
+     */
+    suspend fun trackFocus(x: Float, y: Float) = tapToFocus(x, y)
+
+    /**
      * Sets the camera effect.
      *
      * @param cameraEffect The ID of the camera effect to set.

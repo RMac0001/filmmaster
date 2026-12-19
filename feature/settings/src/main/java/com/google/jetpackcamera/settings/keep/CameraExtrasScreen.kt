@@ -122,6 +122,14 @@ fun CameraExtrasScreen(onNavigateBack: () -> Unit) {
                 enabled = true
             )
             SwitchSettingUI(
+                title = stringResource(R.string.extras_tracking_af_title),
+                description = stringResource(R.string.extras_tracking_af_description),
+                leadingIcon = null,
+                onSwitchChanged = { on -> viewModel.update { it.copy(trackingAutofocus = on) } },
+                settingValue = current.trackingAutofocus,
+                enabled = true
+            )
+            SwitchSettingUI(
                 title = stringResource(R.string.extras_timestamp_title),
                 description = stringResource(R.string.extras_timestamp_description),
                 leadingIcon = null,

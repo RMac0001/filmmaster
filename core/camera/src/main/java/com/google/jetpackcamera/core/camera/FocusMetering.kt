@@ -99,6 +99,26 @@ suspend fun CameraSessionContext.processFocusMeteringEvents(
                     }
 
                     val meteringPoint = createPoint(event.x, event.y)
+                    // FilmMaster: tracking autofocus only moves the metering area. Locking
+                    // mode 0 leaves continuous autofocus running (CameraX 1.7), so following a
+                    // subject doesn't set off a focus scan every few frames.
+                    if (event.track) {
+                        val trackAction = FocusMeteringAction.Builder(
+                            meteringPoint,
+                            FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
+                        )
+                            .setLockingMode(0)
+                            .disableAutoCancel()
+                            .build()
+                        try {
+                            cameraControl.startFocusAndMetering(trackAction).await()
+                        } catch (_: CameraControl.OperationCanceledException) {
+                            // The next position replaced it.
+                        } catch (e: IllegalArgumentException) {
+                            Log.w(TAG, "trackFocus failed", e)
+                        }
+                        return@apply
+                    }
                     val action = FocusMeteringAction.Builder(meteringPoint)
                         .disableAutoCancel()
                         .build()

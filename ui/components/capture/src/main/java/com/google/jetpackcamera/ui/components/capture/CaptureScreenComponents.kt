@@ -831,6 +831,7 @@ private fun DetectWindowColorModeChanges(
  * @param modifier the modifier for this component.
  * @param qrViewfinder FilmMaster: in Photo mode; draw the viewfinder so the QR reader can read it.
  * @param shotSuggestions FilmMaster: draw Shot Suggestions' framing guide and the level.
+ * @param trackingFocus FilmMaster: Photo or Video, where tracking autofocus can run.
  */
 @Composable
 fun PreviewDisplay(
@@ -843,7 +844,8 @@ fun PreviewDisplay(
     focusMeteringUiState: FocusMeteringUiState,
     modifier: Modifier = Modifier,
     qrViewfinder: Boolean = false,
-    shotSuggestions: Boolean = false
+    shotSuggestions: Boolean = false,
+    trackingFocus: Boolean = false
 ) {
     val aspectRatio =
         (previewDisplayUiState.aspectRatioUiState as? AspectRatioUiState.Available)
@@ -953,6 +955,10 @@ fun PreviewDisplay(
                 val coordinateTransformer = remember { MutableCoordinateTransformer() }
                 // FilmMaster: exposure slider and AE/AF lock beside the focus point.
                 val exposureOverlay = remember { ExposureOverlayState() }
+                // FilmMaster: tracking autofocus (Settings > Camera Extras).
+                val trackFocus = LocalTrackFocus.current.takeIf { trackingFocus }
+                val tracker = remember { TrackingFocusState() }
+                val currentTracker by rememberUpdatedState(tracker.takeIf { trackFocus != null })
                 val exposureAdjust = LocalExposureAdjust.current
                 val currentExposureAdjust by rememberUpdatedState(exposureAdjust)
                 val viewfinderDescription =
@@ -979,12 +985,14 @@ fun PreviewDisplay(
                                         currentExposureAdjust?.onReset()
                                         exposureOverlay.touch(it)
                                         onTapToFocus(surfaceCoords.x, surfaceCoords.y)
+                                        currentTracker?.tap(it.x / size.width, it.y / size.height)
                                     }
                                 },
                                 // FilmMaster: long press locks focus and exposure.
                                 onLongPress = longPress@{
                                     // A held shutter sits on top of the viewfinder.
                                     if (ShutterTouch.held) return@longPress
+                                    currentTracker?.stop()
                                     with(coordinateTransformer) {
                                         val surfaceCoords = it.transform()
                                         exposureOverlay.touch(it)
@@ -1006,6 +1014,19 @@ fun PreviewDisplay(
                 if (LocalShowThirdsGrid.current) {
                     ThirdsGrid(Modifier.fillMaxSize())
                     LevelIndicator(Modifier.align(Alignment.Center))
+                }
+                // FilmMaster: tracking autofocus's box, following the tapped subject.
+                if (trackFocus != null) {
+                    TrackingFocus(
+                        state = tracker,
+                        onFocus = { point ->
+                            with(coordinateTransformer) {
+                                val surface = point.transform()
+                                trackFocus(surface.x, surface.y)
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
                 // FilmMaster: Shot Suggestions, with the level when the grid is off.
                 if (shotSuggestions) {
