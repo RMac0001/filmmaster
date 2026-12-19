@@ -119,7 +119,7 @@ internal object PanoramaStitcher {
         val outH = bottom - top
         val outW = xs.last() + w
         require(outH > h / 3 && outW in 1..Tokens.MAX_WIDTH) { "Panorama didn't line up" }
-        Log.d(TAG, "Stitching ${strips.size} strips into ${outW}x$outH; x=${xs.toList()} y=${ys.toList()}")
+        Log.d(TAG, "Stitching ${strips.size} strips into ${outW}x$outH")
 
         val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
         for (i in strips.indices) {

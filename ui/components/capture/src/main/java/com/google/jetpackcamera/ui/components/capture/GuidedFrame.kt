@@ -87,7 +87,10 @@ fun GuidedFrame(enabled: Boolean, modifier: Modifier = Modifier) {
     val remote = LocalRemoteShutter.current
     val timer = LocalCaptureTimer.current
     var hint by remember { mutableStateOf<String?>(null) }
-    val detector = remember {
+    val armed = enabled && remote != null
+    // Made only while switched on, so the ML Kit model isn't loaded for nothing.
+    val detector = remember(armed) {
+        if (!armed) return@remember null
         FaceDetection.getClient(
             FaceDetectorOptions.Builder()
                 .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
@@ -95,9 +98,8 @@ fun GuidedFrame(enabled: Boolean, modifier: Modifier = Modifier) {
                 .build()
         )
     }
-    DisposableEffect(detector) { onDispose { detector.close() } }
+    DisposableEffect(detector) { onDispose { detector?.close() } }
 
-    val armed = enabled && remote != null
     var speech by remember { mutableStateOf<TextToSpeech?>(null) }
     DisposableEffect(armed) {
         var tts: TextToSpeech? = null
@@ -120,7 +122,7 @@ fun GuidedFrame(enabled: Boolean, modifier: Modifier = Modifier) {
 
     LaunchedEffect(armed) {
         hint = null
-        if (!armed) return@LaunchedEffect
+        if (!armed || detector == null) return@LaunchedEffect
         var spoken: String? = null
         var spokenAt = 0L
         var faceCount = 0
