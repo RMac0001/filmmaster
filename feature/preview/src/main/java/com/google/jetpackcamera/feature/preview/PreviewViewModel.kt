@@ -15,6 +15,9 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.core.camera.group.Group
+import com.google.jetpackcamera.core.camera.group.GroupShot
+import kotlinx.coroutines.flow.onEach
 import com.google.jetpackcamera.core.camera.motion.MotionStyle
 import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_SUB_MODE_ID
@@ -276,6 +279,16 @@ class PreviewViewModel @Inject constructor(
         }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** FilmMaster: plain Photo mode, where Camera Tools offers Best Take and Add Me. */
+    val photoMode: StateFlow<Boolean> = cameraSystemRepository.currentSettings
+        .map {
+            it?.captureMode == CaptureMode.STANDARD &&
+                it.captureSubModeId == CaptureSubModeId.DEFAULT
+        }
+        .distinctUntilChanged()
+        .onEach { inPhoto -> if (!inPhoto) Group.set(GroupShot.OFF) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** FilmMaster: Single Take on or off in plain Video mode, else null. */
     val singleTake: StateFlow<Boolean?> = cameraSystemRepository.currentSettings
