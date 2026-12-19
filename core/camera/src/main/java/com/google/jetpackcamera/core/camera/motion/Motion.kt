@@ -40,13 +40,32 @@ import kotlinx.coroutines.withTimeout
 
 private const val TAG = "Motion"
 
-/** Motion mode's two kinds of photo. */
-enum class MotionStyle(internal val durationNanos: Long, internal val fileSuffix: String) {
+/** Motion mode's kinds of photo. */
+enum class MotionStyle(
+    internal val durationNanos: Long,
+    internal val fileSuffix: String,
+    /** The name in Camera Tools and on the badge. */
+    val label: String,
+    /** What to do, on the badge before the press. */
+    val hint: String,
+    /** Output size against the frames: above 1, frames are stacked onto a finer grid. */
+    internal val scale: Float = 1f
+) {
     /** Everything moving blurs; still things stay sharp. 3 s of frames. */
-    LONG_EXPOSURE(3_000_000_000L, "LongExposure"),
+    LONG_EXPOSURE(3_000_000_000L, "LongExposure", "Long Exposure", "Hold still for 3 s"),
+
+    /** FilmMaster: a virtual ND filter; 8 s of frames for silky water and empty streets. */
+    ND_FILTER(8_000_000_000L, "NdFilter", "ND Filter", "Hold still or use a stand for 8 s"),
 
     /** The subject stays sharp; the background streaks. 1 s of frames. */
-    ACTION_PAN(1_000_000_000L, "ActionPan")
+    ACTION_PAN(1_000_000_000L, "ActionPan", "Action Pan", "Follow a moving subject"),
+
+    /**
+     * FilmMaster: about 24 MP from half a second of 12 MP frames. Each frame lands on a 1.42x
+     * grid at its own sub-pixel shift (hand shake supplies the shifts), which recovers some
+     * detail and averages away noise.
+     */
+    HIGH_RES(600_000_000L, "HighRes", "High Res", "Hold still · 24 MP", 1.42f)
 }
 
 /** What Motion mode is doing, for the badge on the viewfinder. */
@@ -109,7 +128,7 @@ object Motion {
         try {
             val timeoutMillis = chosen.durationNanos / NANOS_PER_MILLI + Tokens.SLACK_MILLIS
             val result = withTimeout(timeoutMillis) {
-                active.collect(chosen.durationNanos, chosen == MotionStyle.ACTION_PAN)
+                active.collect(chosen.durationNanos, chosen == MotionStyle.ACTION_PAN, chosen.scale)
             }
             Log.d(TAG, "${chosen.fileSuffix} from ${result.frames} frames")
             return withContext(Dispatchers.Default) {
@@ -212,7 +231,7 @@ internal class MotionRecorder {
     private var gl: Gl? = null
     private var live: Job? = null
 
-    private class Job(val durationNanos: Long, val actionPan: Boolean) {
+    private class Job(val durationNanos: Long, val actionPan: Boolean, val scale: Float) {
         val done = CompletableDeferred<LongExposureResult>()
         var startNanos = 0L
         var stack: LongExposure? = null
@@ -231,7 +250,7 @@ internal class MotionRecorder {
         try {
             val timestamp = image.imageInfo.timestamp
             val frames = current.stack
-                ?: LongExposure(gl ?: Gl().also { gl = it }, current.actionPan)
+                ?: LongExposure(gl ?: Gl().also { gl = it }, current.actionPan, current.scale)
                     .also { current.stack = it }
             if (current.startNanos == 0L) current.startNanos = timestamp
             frames.add(image)
@@ -270,8 +289,8 @@ internal class MotionRecorder {
     }
 
     /** Stacks [durationNanos] of frames, lined up on the subject for [actionPan]. */
-    suspend fun collect(durationNanos: Long, actionPan: Boolean): LongExposureResult {
-        val next = Job(durationNanos, actionPan)
+    suspend fun collect(durationNanos: Long, actionPan: Boolean, scale: Float = 1f): LongExposureResult {
+        val next = Job(durationNanos, actionPan, scale)
         job = next
         Motion.setStatus(
             MotionStatus(capturing = true, secondsLeft = (durationNanos / NANOS_PER_SECOND).toInt())

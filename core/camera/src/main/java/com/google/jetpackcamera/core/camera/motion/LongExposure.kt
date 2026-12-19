@@ -39,7 +39,12 @@ import kotlin.math.roundToInt
  * the phone followed the subject or stood still). The first frame's sharp subject is then laid
  * over the result. Without a subject it works as Long Exposure.
  */
-internal class LongExposure(private val gl: Gl, private val actionPan: Boolean = false) {
+internal class LongExposure(
+    private val gl: Gl,
+    private val actionPan: Boolean = false,
+    // FilmMaster: High Res stacks onto a finer grid, this much larger than a frame.
+    private val scale: Float = 1f
+) {
     var frames = 0
         private set
     var rotationDegrees = 0
@@ -47,6 +52,10 @@ internal class LongExposure(private val gl: Gl, private val actionPan: Boolean =
 
     private var width = 0
     private var height = 0
+
+    // The stack's size: the frame's, times [scale].
+    private var outWidth = 0
+    private var outHeight = 0
 
     private var yTexture = 0
     private var uvTexture = 0
@@ -104,10 +113,10 @@ internal class LongExposure(private val gl: Gl, private val actionPan: Boolean =
     /** The averaged picture, sideways as the sensor sees it ([rotationDegrees] turns it up). */
     fun finish(): Bitmap {
         val outTexture = glTexture(
-            GLES30.GL_RGBA8, width, height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE
+            GLES30.GL_RGBA8, outWidth, outHeight, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE
         )
         val outFramebuffer = glFramebuffer(outTexture)
-        GLES30.glViewport(0, 0, width, height)
+        GLES30.glViewport(0, 0, outWidth, outHeight)
         if (maskTexture != 0) {
             val program = gl.compositeProgram
             GLES30.glUseProgram(program)
@@ -121,14 +130,17 @@ internal class LongExposure(private val gl: Gl, private val actionPan: Boolean =
             glBindSampler(gl.copyProgram, "src", 0, sumTexture)
             gl.draw(gl.copyProgram)
         }
-        val pixels = ByteBuffer.allocateDirect(width * height * RGBA).order(ByteOrder.nativeOrder())
+        val pixels = ByteBuffer.allocateDirect(outWidth * outHeight * RGBA)
+            .order(ByteOrder.nativeOrder())
         GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 1)
-        GLES30.glReadPixels(0, 0, width, height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
+        GLES30.glReadPixels(
+            0, 0, outWidth, outHeight, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels
+        )
         GLES30.glDeleteFramebuffers(1, intArrayOf(outFramebuffer), 0)
         GLES30.glDeleteTextures(1, intArrayOf(outTexture), 0)
         release()
         pixels.rewind()
-        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+        return Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888).apply {
             copyPixelsFromBuffer(pixels)
         }
     }
@@ -215,7 +227,11 @@ internal class LongExposure(private val gl: Gl, private val actionPan: Boolean =
         height = h
         yTexture = glTexture(GLES30.GL_R8, w, h, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE)
         uvTexture = glTexture(GLES30.GL_RG8, w / 2, h / 2, GLES30.GL_RG, GLES30.GL_UNSIGNED_BYTE)
-        sumTexture = glTexture(GLES30.GL_RGBA16F, w, h, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT)
+        outWidth = (w * scale).toInt() and 1.inv()
+        outHeight = (h * scale).toInt() and 1.inv()
+        sumTexture = glTexture(
+            GLES30.GL_RGBA16F, outWidth, outHeight, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT
+        )
         sumFramebuffer = glFramebuffer(sumTexture)
         w8 = w / SMALL
         h8 = h / SMALL
@@ -398,7 +414,7 @@ internal class LongExposure(private val gl: Gl, private val actionPan: Boolean =
     /** Blends the current frame, moved by the shift, into the running average. */
     private fun blend() {
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, sumFramebuffer)
-        GLES30.glViewport(0, 0, width, height)
+        GLES30.glViewport(0, 0, outWidth, outHeight)
         GLES30.glUseProgram(gl.frameProgram)
         glBindSampler(gl.frameProgram, "yTex", 0, yTexture)
         glBindSampler(gl.frameProgram, "uvTex", 1, uvTexture)
