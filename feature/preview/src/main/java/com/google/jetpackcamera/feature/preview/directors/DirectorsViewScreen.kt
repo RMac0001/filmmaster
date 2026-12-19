@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.feature.preview.directors
 
+import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.view.OrientationEventListener
 import android.view.Surface
@@ -48,6 +49,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,6 +73,9 @@ private object DirectorsTokens {
     val Selected = Color(0xFFFFD54F)
     val Back = Color(0xAA000000)
     val Record = Color(0xFFE53935)
+    const val SnapshotWidth = 108
+    const val SnapshotHeight = 192
+    const val SnapshotMillis = 150L
 }
 
 /**
@@ -95,6 +101,20 @@ fun DirectorsViewScreen(onNavigateBack: () -> Unit) {
         }
     }
     val recording = state.recordingSinceMillis != null
+    // The main picture, copied small: the selected lens's tile shows it live, and a lens that
+    // isn't streaming keeps the last copy from when it was the main picture.
+    val textureView = remember { mutableStateOf<TextureView?>(null) }
+    val snapshots = remember { mutableStateMapOf<String, Bitmap>() }
+    val selectedId = state.lenses.getOrNull(state.selected)?.physicalId
+    LaunchedEffect(selectedId) {
+        if (selectedId == null) return@LaunchedEffect
+        while (true) {
+            textureView.value?.takeIf { it.isAvailable }
+                ?.getBitmap(DirectorsTokens.SnapshotWidth, DirectorsTokens.SnapshotHeight)
+                ?.let { snapshots[selectedId] = it }
+            delay(DirectorsTokens.SnapshotMillis)
+        }
+    }
     BackHandler {
         if (recording) camera.stopRecording()
         onNavigateBack()
@@ -103,7 +123,7 @@ fun DirectorsViewScreen(onNavigateBack: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
             factory = { ctx ->
-                TextureView(ctx).apply {
+                TextureView(ctx).also { textureView.value = it }.apply {
                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                         override fun onSurfaceTextureAvailable(texture: SurfaceTexture, w: Int, h: Int) {
                             texture.setDefaultBufferSize(DirectorsCamera.WIDTH, DirectorsCamera.HEIGHT)
@@ -163,7 +183,8 @@ fun DirectorsViewScreen(onNavigateBack: () -> Unit) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 state.lenses.forEachIndexed { i, lens ->
-                    val tile = state.tiles[lens.physicalId]
+                    val streamed = state.tiles[lens.physicalId]?.takeIf { i != state.selected }
+                    val copy = snapshots[lens.physicalId]
                     Box(
                         contentAlignment = Alignment.BottomCenter,
                         modifier = Modifier
@@ -177,16 +198,23 @@ fun DirectorsViewScreen(onNavigateBack: () -> Unit) {
                             )
                             .clickable { camera.selectLens(i) }
                     ) {
-                        if (tile != null && lens.live) {
-                            // Tiles come sideways, as the sensor sees them; turn them upright.
+                        if (streamed != null) {
+                            // Streamed tiles come sideways, as the sensor sees them; turn them upright.
                             Image(
-                                bitmap = tile.asImageBitmap(),
+                                bitmap = streamed.asImageBitmap(),
                                 contentDescription = lens.label,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(DirectorsTokens.TileHeight, DirectorsTokens.TileWidth)
                                     .align(Alignment.Center)
                                     .rotate(90f)
+                            )
+                        } else if (copy != null) {
+                            Image(
+                                bitmap = copy.asImageBitmap(),
+                                contentDescription = lens.label,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
                             )
                         }
                         Text(

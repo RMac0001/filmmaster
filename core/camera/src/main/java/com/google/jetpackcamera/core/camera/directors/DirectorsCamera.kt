@@ -49,7 +49,10 @@ data class DirectorsLens(
     val label: String,
     val physicalId: String,
     val zoomRatio: Float,
-    /** True when this lens has a live tile (the phone streams at most two lenses at once). */
+    /**
+     * True when this lens can stream its own tile. The main lens can't: the phone streams at most
+     * two lenses beside the main picture, and one of them must be the main lens's own pipeline.
+     */
     val live: Boolean
 )
 
@@ -108,21 +111,33 @@ class DirectorsCamera(private val context: Context) {
         handler.post {
             if (index !in _state.value.lenses.indices) return@post
             if (index == _state.value.selected) return@post
-            _state.value = _state.value.copy(selected = index)
-            // The camera driver aborts if the tiles stream while the main picture changes lens
-            // (its frame matcher sees two frame sizes), so pause them through the switch.
-            tilesPaused = true
-            repeat()
-            handler.removeCallbacks(resumeTiles)
-            handler.postDelayed(resumeTiles, SWITCH_SETTLE_MS)
+            val tilesBefore = tileIds()
+            // The new main lens's tile stops streaming; the screen shows the main picture there.
+            val newId = _state.value.lenses[index].physicalId
+            _state.value = _state.value.copy(selected = index, tiles = _state.value.tiles - newId)
+            // A lens must never stream a tile while it is also the main picture: the camera
+            // driver's lens matcher then sees two frame sizes for it and aborts (camera error 4).
+            // So the session is rebuilt with tiles only for the other lenses. The recording keeps
+            // going; it has a short gap while the session changes.
+            if (tileIds() != tilesBefore && session != null) {
+                runCatching {
+                    session?.stopRepeating()
+                    session?.abortCaptures()
+                }
+                configure(withTiles = true)
+            } else {
+                repeat()
+            }
         }
     }
 
-    private var tilesPaused = false
-    private val resumeTiles = Runnable {
-        tilesPaused = false
-        repeat()
+    /** The lenses with live tiles: every lens that can stream one, except the main picture's. */
+    private fun tileIds(): Set<String> {
+        val st = _state.value
+        val selectedId = st.lenses.getOrNull(st.selected)?.physicalId
+        return st.lenses.filter { it.live && it.physicalId != selectedId }.map { it.physicalId }.toSet()
     }
+
     private var closed = false
 
     /** How far the phone is turned clockwise (0, 90, 180, 270), as OrientationEventListener says. */
@@ -335,11 +350,13 @@ class DirectorsCamera(private val context: Context) {
     private fun configure(withTiles: Boolean) {
         val cam = device ?: return
         val main = preview ?: return
-        readers.values.forEach { it.close() }
+        // The old readers close once the new session is up; the old session may still use them.
+        val oldReaders = readers.values.toList()
         readers.clear()
         val outputs = mutableListOf(OutputConfiguration(main), OutputConfiguration(recorderSurface))
         if (withTiles) {
-            for (lens in _state.value.lenses.filter { it.live }) {
+            val ids = tileIds()
+            for (lens in _state.value.lenses.filter { it.physicalId in ids }) {
                 val reader = ImageReader.newInstance(TILE_WIDTH, TILE_HEIGHT, ImageFormat.YUV_420_888, 3)
                 reader.setOnImageAvailableListener({ r -> r.acquireLatestImage()?.use { onTile(lens.physicalId, it) } }, handler)
                 readers[lens.physicalId] = reader
@@ -353,10 +370,12 @@ class DirectorsCamera(private val context: Context) {
             object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(s: CameraCaptureSession) {
                     session = s
+                    oldReaders.forEach { it.close() }
                     repeat()
                 }
 
                 override fun onConfigureFailed(s: CameraCaptureSession) {
+                    oldReaders.forEach { it.close() }
                     if (withTiles) {
                         Log.w(TAG, "Session with live tiles refused; running without")
                         _state.value = _state.value.copy(
@@ -379,7 +398,7 @@ class DirectorsCamera(private val context: Context) {
         val lens = st.lenses.getOrNull(st.selected)
         val request = cam.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
             addTarget(preview ?: return)
-            if (!tilesPaused) readers.values.forEach { addTarget(it.surface) }
+            readers.values.forEach { addTarget(it.surface) }
             if (recorder != null) addTarget(recorderSurface)
             set(CaptureRequest.CONTROL_ZOOM_RATIO, lens?.zoomRatio ?: 1f)
             set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
@@ -436,7 +455,6 @@ class DirectorsCamera(private val context: Context) {
         private const val TILE_WIDTH = 320
         private const val TILE_HEIGHT = 240
         private const val TILE_FPS = 10
-        private const val SWITCH_SETTLE_MS = 1_000L
         private const val RECONNECT_MS = 1_500L
         private const val RECONNECT_TRIES = 10
         /** The back camera's sensor is mounted turned 90 degrees, as on most phones. */
