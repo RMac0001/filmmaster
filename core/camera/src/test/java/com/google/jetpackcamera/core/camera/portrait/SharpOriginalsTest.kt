@@ -16,6 +16,9 @@
 package com.google.jetpackcamera.core.camera.portrait
 
 import com.google.common.truth.Truth.assertThat
+import com.google.jetpackcamera.core.camera.edit.EditLook
+import com.google.jetpackcamera.core.camera.looks.ActiveFilter
+import com.google.jetpackcamera.core.camera.looks.Filters
 import com.google.jetpackcamera.core.camera.edit.FrameBlur.Companion.turnedAround
 import java.util.Properties
 import org.junit.Test
@@ -36,8 +39,17 @@ class SharpOriginalsTest {
     @Test
     fun unknownSettings_fallBack() {
         val settings = SharpOriginals.decode(Properties().apply { setProperty("style", "NEW") })
-        assertThat(settings.style).isEqualTo(BlurStyle.ROUND)
+        assertThat(settings!!.style).isEqualTo(BlurStyle.ROUND)
         assertThat(settings.fNumber).isEqualTo(DEFAULT_F_NUMBER)
+    }
+
+    @Test
+    fun filterOnly_comesBackWithoutBlur() {
+        val film = Filters.BUILT_IN.first { it.name == "Night Film" }
+        val saved = SharpOriginals.encode(null, ActiveFilter(film.params, 0.5f, 0.3f, film.name))
+        assertThat(SharpOriginals.decode(saved)).isNull()
+        assertThat(SharpOriginals.decodeLook(saved))
+            .isEqualTo(EditLook(filter = film, strength = 0.5f, grain = 0.3f))
     }
 
     @Test

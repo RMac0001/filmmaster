@@ -60,7 +60,9 @@ object LiveLook {
 
     /** The filter for a photo taken now, or null. */
     internal fun photoFilter(): ActiveFilter? =
-        Filters.selected.value?.let { ActiveFilter(it.params, Filters.strength.value) }
+        Filters.selected.value?.let {
+            ActiveFilter(it.params, Filters.strength.value, Filters.grain.value, it.name)
+        }
 }
 
 /**
@@ -119,6 +121,7 @@ private class LiveLookProcessor(
     private val stamp = StampLayer()
     private val stickers = if (filtered) StickerLayer(executor) else null
     private var inputSize = Size(1, 1)
+    private var frames = 0
     private val outputs = mutableMapOf<SurfaceOutput, Target>()
 
     private class Target(val surface: EGLSurface, val size: Size, val video: Boolean)
@@ -190,6 +193,8 @@ private class LiveLookProcessor(
             uploadLut(lut, lutParams!!)
         }
         val strength = if (filter == null) 0f else Filters.strength.value
+        val grain = if (filter == null) 0f else Filters.grain.value
+        frames = (frames + 1) % GRAIN_FRAMES
         if (framing) moveFraming(st.timestamp)
         for ((output, target) in outputs) {
             output.updateTransformMatrix(wholeMatrix, stMatrix)
@@ -201,6 +206,7 @@ private class LiveLookProcessor(
             bindSampler(program, "cam", 0, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraTexture)
             bindSampler(program, "lut", 1, GLES30.GL_TEXTURE_3D, lut)
             GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "strength"), strength)
+            setGrain(program, target.size.width, target.size.height, grain, frames.toFloat())
             GLES30.glUniformMatrix4fv(
                 GLES30.glGetUniformLocation(program, "st"), 1, false, outputMatrix, 0
             )
@@ -305,6 +311,9 @@ private class LiveLookProcessor(
 
     private companion object {
         const val RELEASE_DELAY_MS = 3_000L
+
+        /** Frames until the dancing grain repeats. */
+        const val GRAIN_FRAMES = 61
 
         /** A head around the eyes, in units of the distance between them. */
         const val HEAD_SIDE = 1.2f

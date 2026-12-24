@@ -61,6 +61,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.ContentFrame
 import com.google.jetpackcamera.core.camera.edit.EyeAim
 import com.google.jetpackcamera.core.camera.edit.EyeContact
+import com.google.jetpackcamera.core.camera.edit.SlowPart
 import com.google.jetpackcamera.core.camera.looks.Filters
 import com.google.jetpackcamera.feature.postcapture.R
 import java.util.Locale
@@ -166,6 +167,14 @@ internal fun VideoEditorScreen(
                         onFinished = viewModel::finishStep
                     )
                 }
+                VideoEditTool.TEXTURE -> TexturePanel(
+                    look = edit.look,
+                    onChange = { finished, look ->
+                        viewModel.edit(finished) { it.copy(look = look) }
+                    },
+                    onFinished = viewModel::finishStep
+                )
+                VideoEditTool.SLOW -> SlowPanel(state, viewModel)
                 VideoEditTool.BLUR -> BlurPanel(
                     blur = edit.blur,
                     hint = "Works on videos with people in them",
@@ -176,7 +185,9 @@ internal fun VideoEditorScreen(
         },
         tabs = {
             VideoEditTool.entries.forEach { tool ->
-                EditorChip(tool.label, state.tool == tool) { viewModel.choose(tool) }
+                if (tool != VideoEditTool.SLOW || (facts?.slowedBy ?: 1) > 1) {
+                    EditorChip(tool.label, state.tool == tool) { viewModel.choose(tool) }
+                }
             }
         }
     )
@@ -280,6 +291,51 @@ internal fun fitted(width: Int, height: Int, preview: IntSize, box: IntSize): Re
         outer.top + inner.top * scale,
         outer.left + inner.right * scale,
         outer.top + inner.bottom * scale
+    )
+}
+
+/** FilmMaster: Phase 8, which part of a slow-motion video stays slow. */
+@Composable
+private fun SlowPanel(state: VideoEditorState, viewModel: VideoEditorViewModel) {
+    val facts = state.facts ?: return
+    val start = state.edit.startMillis
+    val end = state.edit.endMillis ?: facts.millis
+    val slow = state.edit.slow
+    ChipRow {
+        EditorChip("All Slow", slow == null) { viewModel.edit { it.copy(slow = null) } }
+        EditorChip("Part Slow", slow != null) {
+            // The middle half, to be moved.
+            val quarter = (end - start) / 4
+            viewModel.edit {
+                it.copy(slow = SlowPart(start + quarter, end - quarter, facts.slowedBy))
+            }
+        }
+    }
+    if (slow == null) {
+        Text("Part Slow plays the rest at normal speed", color = EditorTokens.Hint)
+        return
+    }
+    val from = slow.startMillis.coerceIn(start, end)
+    val to = slow.endMillis.coerceIn(from, end)
+    RangeSlider(
+        value = from.toFloat()..to.toFloat(),
+        onValueChange = { range ->
+            val (newFrom, newTo) = trimmed(
+                range.start.toLong(), range.endInclusive.toLong(), from, to, end
+            )
+            viewModel.edit(finished = false) {
+                it.copy(slow = slow.copy(startMillis = newFrom, endMillis = newTo))
+            }
+            viewModel.seek(if (newFrom != from) newFrom else newTo)
+        },
+        onValueChangeFinished = viewModel::finishStep,
+        valueRange = start.toFloat()..end.toFloat(),
+        modifier = Modifier.semantics { contentDescription = "Slow part" }
+    )
+    val length = (to - from) + (end - start - (to - from)) / slow.times
+    Text(
+        "Slow from ${seconds(from)} to ${seconds(to)}. The video becomes ${seconds(length)} long.",
+        color = EditorTokens.Hint
     )
 }
 

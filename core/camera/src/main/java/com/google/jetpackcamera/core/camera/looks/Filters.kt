@@ -181,7 +181,14 @@ data class FilterParams(
 private fun luma(r: Float, g: Float, b: Float) = 0.299f * r + 0.587f * g + 0.114f * b
 
 /** A filter with the name Camera Tools shows. [custom] ones are My Filters, made from photos. */
-data class PhotoFilter(val name: String, val params: FilterParams, val custom: Boolean = false)
+data class PhotoFilter(
+    val name: String,
+    val params: FilterParams,
+    val custom: Boolean = false,
+    /** Phase 8: a film look, and how much grain it starts with. */
+    val film: Boolean = false,
+    val grain: Float = 0f
+)
 
 /** The built-in filters and the one in use, shared by Camera Tools, the live picture and photos. */
 object Filters {
@@ -223,7 +230,8 @@ object Filters {
                 saturation = 0.9f,
                 shadows = listOf(-0.01f, 0.02f, 0.03f),
                 highlights = listOf(0.03f, 0.01f, -0.04f)
-            )
+            ),
+            film = true
         ),
         PhotoFilter(
             "Cinema",
@@ -233,7 +241,8 @@ object Filters {
                 shadows = listOf(-0.05f, 0.02f, 0.06f),
                 mids = listOf(0.02f, 0f, -0.01f),
                 highlights = listOf(0.06f, 0.01f, -0.06f)
-            )
+            ),
+            film = true
         ),
         PhotoFilter(
             "Faded",
@@ -241,7 +250,73 @@ object Filters {
                 listOf(0.12f, 0.32f, 0.54f, 0.74f, 0.92f),
                 saturation = 0.75f,
                 shadows = listOf(0.01f, 0.01f, 0.03f)
-            )
+            ),
+            film = true
+        ),
+        PhotoFilter(
+            "Soft Print",
+            FilterParams(
+                listOf(0.04f, 0.29f, 0.56f, 0.78f, 0.95f),
+                saturation = 0.94f,
+                shadows = listOf(0.01f, 0.015f, 0.01f),
+                mids = listOf(0.03f, 0.005f, -0.015f),
+                highlights = listOf(0.02f, 0.01f, -0.02f)
+            ),
+            film = true,
+            grain = 0.25f
+        ),
+        PhotoFilter(
+            "Slide",
+            FilterParams(
+                listOf(0f, 0.17f, 0.47f, 0.81f, 1f),
+                saturation = 1.28f,
+                shadows = listOf(-0.01f, 0f, 0.03f),
+                highlights = listOf(0.02f, 0.01f, -0.01f)
+            ),
+            film = true,
+            grain = 0.15f
+        ),
+        PhotoFilter(
+            "Night Film",
+            FilterParams(
+                listOf(0.02f, 0.24f, 0.52f, 0.79f, 0.98f),
+                saturation = 0.95f,
+                shadows = listOf(-0.03f, 0.01f, 0.07f),
+                mids = listOf(-0.03f, 0.01f, 0.03f),
+                highlights = listOf(0.07f, 0.02f, -0.03f)
+            ),
+            film = true,
+            grain = 0.45f
+        ),
+        PhotoFilter(
+            "Cross",
+            FilterParams(
+                listOf(0f, 0.18f, 0.52f, 0.86f, 1f),
+                saturation = 1.15f,
+                shadows = listOf(-0.04f, 0.01f, 0.08f),
+                mids = listOf(0f, 0.05f, -0.03f),
+                highlights = listOf(0.05f, 0.05f, -0.1f)
+            ),
+            film = true,
+            grain = 0.3f
+        ),
+        PhotoFilter(
+            "Instant",
+            FilterParams(
+                listOf(0.09f, 0.3f, 0.58f, 0.8f, 0.93f),
+                saturation = 0.85f,
+                shadows = listOf(0.02f, 0.03f, 0.05f),
+                mids = listOf(0.04f, 0.02f, -0.03f),
+                highlights = listOf(0.03f, 0.02f, -0.05f)
+            ),
+            film = true,
+            grain = 0.2f
+        ),
+        PhotoFilter(
+            "Grainy Mono",
+            FilterParams(listOf(0.02f, 0.19f, 0.5f, 0.82f, 0.98f), saturation = 0f),
+            film = true,
+            grain = 0.7f
         ),
         PhotoFilter("Mono", FilterParams(saturation = 0f)),
         PhotoFilter(
@@ -270,8 +345,21 @@ object Filters {
     private val _strength = MutableStateFlow(1f)
     val strength: StateFlow<Float> = _strength.asStateFlow()
 
+    private val _grain = MutableStateFlow(0f)
+
+    /** Film grain over the filter, 0 to 1. */
+    val grain: StateFlow<Float> = _grain.asStateFlow()
+
+    /** Film Look's grain chips. */
+    val GRAINS = listOf("Off" to 0f, "Fine" to 0.25f, "Medium" to 0.5f, "Strong" to 1f)
+
     fun select(filter: PhotoFilter?) {
+        _grain.value = filter?.grain ?: 0f
         _selected.value = filter
+    }
+
+    fun setGrain(value: Float) {
+        _grain.value = value.coerceIn(0f, 1f)
     }
 
     fun setStrength(value: Float) {
@@ -280,7 +368,12 @@ object Filters {
 }
 
 /** A filter at a strength, as one photo or frame uses it. */
-internal data class ActiveFilter(val params: FilterParams, val strength: Float)
+internal data class ActiveFilter(
+    val params: FilterParams,
+    val strength: Float,
+    val grain: Float = 0f,
+    val name: String = ""
+)
 
 /** The color table's points per side. */
 internal const val LUT_SIZE = 33

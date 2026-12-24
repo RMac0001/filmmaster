@@ -66,9 +66,11 @@ internal const val SHORTEST_MILLIS = 500L
 
 internal enum class VideoEditTool(val label: String) {
     TRIM("Trim"),
+    SLOW("Slow Motion"),
     CROP("Crop"),
     ADJUST("Adjust"),
     FILTERS("Filters"),
+    TEXTURE("Texture"),
     BLUR("Blur"),
     EYES("Eye Contact")
 }
@@ -202,6 +204,8 @@ internal class VideoEditorViewModel @Inject constructor(
             ) {
                 player.seekTo(now.edit.startMillis)
             }
+            val speed = now.previewed.slow?.speedAt(position) ?: 1f
+            if (player.playbackParameters.speed != speed) player.setPlaybackSpeed(speed)
             if (previewed != now.previewed) {
                 previewed = now.previewed
                 // A still frame is only drawn again after a seek, and only to another millisecond.

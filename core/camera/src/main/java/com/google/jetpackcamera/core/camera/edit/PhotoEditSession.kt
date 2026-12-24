@@ -432,7 +432,10 @@ class PhotoEditSession private constructor(
                         bytes,
                         ExifInterface(ByteArrayInputStream(bytes))
                     ),
-                    PhotoEdit(blur = sharp?.let { PhotoBlur(it.settings) })
+                    PhotoEdit(
+                        look = sharp?.look ?: EditLook(),
+                        blur = sharp?.settings?.let { PhotoBlur(it) }
+                    )
                 )
             }
 
