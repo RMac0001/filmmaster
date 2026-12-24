@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.postcapture
 
+import com.google.jetpackcamera.feature.postcapture.ui.CleanUpPanel
+import com.google.jetpackcamera.feature.postcapture.ui.CleanUpButton
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
@@ -67,6 +69,8 @@ fun PostCaptureScreen(
     val uiState: PostCaptureUiState by viewModel.postCaptureUiState.collectAsState()
     val snackBarUiState: SnackBarUiState by viewModel.snackBarUiState.collectAsState()
     val browsePosition by viewModel.browsePosition.collectAsState()
+    val cleanUpViewModel: CleanUpViewModel = hiltViewModel()
+    val cleanUp by cleanUpViewModel.state.collectAsState()
 
     PostCaptureComponent(
         uiState = uiState,
@@ -79,8 +83,27 @@ fun PostCaptureScreen(
         onShareCurrentMedia = viewModel::onShareCurrentMedia,
         onLoadVideo = viewModel::loadCurrentVideo,
         snackBarUiState = snackBarUiState,
-        snackBarController = viewModel.snackBarController
+        snackBarController = viewModel.snackBarController,
+        onCleanUp = {
+            viewModel.currentVideo?.let {
+                viewModel.pauseVideo()
+                cleanUpViewModel.open(it)
+            }
+        }
     )
+    // FilmMaster: Clean Up, over the viewer.
+    cleanUp?.let { state ->
+        CleanUpPanel(
+            state = state,
+            onChoose = cleanUpViewModel::choose,
+            onListen = {
+                viewModel.pauseVideo()
+                cleanUpViewModel.listen(it)
+            },
+            onSave = { cleanUpViewModel.save(viewModel::showNew) },
+            onClose = cleanUpViewModel::close
+        )
+    }
 }
 
 @OptIn(UnstableApi::class)
@@ -96,7 +119,9 @@ fun PostCaptureComponent(
     snackBarController: SnackBarController? = null,
     browsePosition: Pair<Int, Int>? = null,
     onShowNext: () -> Unit = {},
-    onShowPrevious: () -> Unit = {}
+    onShowPrevious: () -> Unit = {},
+    // FilmMaster: opens Clean Up, for videos.
+    onCleanUp: (() -> Unit)? = null
 ) {
     when (uiState) {
         PostCaptureUiState.Loading -> {
@@ -133,6 +158,9 @@ fun PostCaptureComponent(
                     SaveCurrentMediaButton(modifier = it, onClick = onSaveMedia)
                 },
                 shareButton = {
+                    if (onCleanUp != null && uiState.viewerUiState is MediaViewerUiState.Content.Video) {
+                        CleanUpButton(onClick = onCleanUp)
+                    }
                     if (uiState.shareButtonUiState is ShareButtonUiState.Ready) {
                         ShareCurrentMediaButton(
                             modifier = it,
