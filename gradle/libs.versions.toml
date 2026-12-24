@@ -54,6 +54,8 @@ mlkitBarcodeScanning = "17.3.0"
 mlkitSubjectSegmentation = "16.0.0-beta1"
 mlkitTextRecognition = "16.0.1"
 mlkitTranslate = "17.0.3"
+mlkitEntityExtraction = "16.0.0-beta6"
+mlkitGenaiPrompt = "1.0.0"
 mlkitLanguageId = "17.0.6"
 mlkitImageLabeling = "17.0.9"
 mlkitDocumentScanner = "16.0.0"
@@ -134,6 +136,8 @@ arcore = { module = "com.google.ar:core", version.ref = "arcore" }
 litert = { module = "com.google.ai.edge.litert:litert", version.ref = "litert" }
 mlkit-barcode-scanning = { module = "com.google.mlkit:barcode-scanning", version.ref = "mlkitBarcodeScanning" }
 mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version.ref = "mlkitTextRecognition" }
+mlkit-entity-extraction = { module = "com.google.mlkit:entity-extraction", version.ref = "mlkitEntityExtraction" }
+mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkitGenaiPrompt" }
 mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkitTranslate" }
 mlkit-language-id = { module = "com.google.mlkit:language-id", version.ref = "mlkitLanguageId" }
 mlkit-image-labeling = { module = "com.google.mlkit:image-labeling", version.ref = "mlkitImageLabeling" }

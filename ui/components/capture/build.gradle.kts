@@ -105,6 +105,9 @@ dependencies {
     // FilmMaster: Scan mode (Phase 4). All on-device and free.
     implementation(libs.mlkit.text.recognition)
     implementation(libs.mlkit.translate)
+    // FilmMaster: Phase 8, flyer to calendar, and Ask (Gemini Nano on the phone).
+    implementation(libs.mlkit.entity.extraction)
+    implementation(libs.mlkit.genai.prompt)
     implementation(libs.mlkit.language.id)
     implementation(libs.mlkit.image.labeling)
     implementation(libs.mlkit.document.scanner)
