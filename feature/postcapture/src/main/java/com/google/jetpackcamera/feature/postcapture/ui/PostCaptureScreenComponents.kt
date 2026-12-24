@@ -17,43 +17,40 @@ package com.google.jetpackcamera.feature.postcapture.ui
 
 import android.graphics.Bitmap
 import android.net.Uri
-import androidx.annotation.OptIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonColors
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.compose.ContentFrame
-import androidx.media3.ui.compose.modifiers.resizeWithContentScale
-import androidx.media3.ui.compose.state.rememberPresentationState
 import com.google.jetpackcamera.feature.postcapture.R
 import com.google.jetpackcamera.ui.uistate.postcapture.MediaViewerUiState
 
@@ -63,11 +60,15 @@ fun MediaViewer(
     onLoadVideo: () -> Unit,
     modifier: Modifier = Modifier,
     // FilmMaster: Phase 8, a motion photo plays by itself.
-    photoUri: Uri? = null
+    photoUri: Uri? = null,
+    // FilmMaster: whether the viewer's buttons show, and a tap that shows or hides them.
+    controls: Boolean = true,
+    onTap: () -> Unit = {},
+    onZoomed: (Boolean) -> Unit = {}
 ) {
     when (uiState) {
         is MediaViewerUiState.Content.Image -> {
-            ImageFromBitmap(modifier, uiState.imageBitmap, photoUri)
+            ImageFromBitmap(modifier, uiState.imageBitmap, photoUri, controls, onTap, onZoomed)
         }
 
         is MediaViewerUiState.Content.Video.Loading -> {
@@ -75,7 +76,13 @@ fun MediaViewer(
         }
 
         is MediaViewerUiState.Content.Video.Ready -> {
-            VideoPlayerWithControls(modifier = modifier, player = uiState.player)
+            VideoPlayerWithControls(
+                modifier = modifier,
+                player = uiState.player,
+                controls = controls,
+                onTap = onTap,
+                onZoomed = onZoomed
+            )
             LaunchedEffect(Unit) {
                 onLoadVideo()
             }
@@ -92,16 +99,29 @@ fun MediaViewer(
 }
 
 /** FilmMaster: the photo viewer, with pinch-to-zoom, pan and double-tap zoom. */
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ImageFromBitmap(modifier: Modifier, bitmap: Bitmap, photoUri: Uri? = null) {
+fun ImageFromBitmap(
+    modifier: Modifier,
+    bitmap: Bitmap,
+    photoUri: Uri? = null,
+    controls: Boolean = true,
+    onTap: () -> Unit = {},
+    onZoomed: (Boolean) -> Unit = {}
+) {
     val motion = rememberMotionPhotoState(photoUri)
     val zoomState = remember(bitmap) { MediaZoomState() }
+    val currentOnTap by rememberUpdatedState(onTap)
+    ReportZoom(zoomState, onZoomed)
     Box(
         modifier = modifier
             .clipToBounds()
             .pinchToZoom(zoomState)
             .pointerInput(zoomState) {
-                detectTapGestures(onDoubleTap = { zoomState.toggleAt(it, size) })
+                detectTapGestures(
+                    onTap = { currentOnTap() },
+                    onDoubleTap = { zoomState.toggleAt(it, size) }
+                )
             }
     ) {
         Image(
@@ -113,11 +133,16 @@ fun ImageFromBitmap(modifier: Modifier, bitmap: Bitmap, photoUri: Uri? = null) {
                 .testTag(VIEWER_POST_CAPTURE_IMAGE)
         )
         MotionPhotoLayer(motion, Modifier.align(Alignment.Center).zoomedBy(zoomState))
-        if (motion.clip != null) {
+        if (motion.clip != null && controls) {
             MotionPhotoButton(
                 playing = motion.playing,
                 onClick = motion::toggle,
-                modifier = Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(12.dp)
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .windowInsetsPadding(
+                        WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+                    )
+                    .padding(start = 12.dp, top = 68.dp)
             )
         }
     }
@@ -138,130 +163,10 @@ private fun MotionPhotoButton(playing: Boolean, onClick: () -> Unit, modifier: M
     }
 }
 
-@OptIn(UnstableApi::class)
+/** FilmMaster: tells the viewer when the picture is zoomed, so swiping sideways pans instead. */
 @Composable
-fun VideoPlayer(modifier: Modifier, player: Player?) {
-    val presentationState = rememberPresentationState(player)
-    ContentFrame(
-        modifier = modifier
-            .testTag(VIEWER_POST_CAPTURE_VIDEO)
-            .resizeWithContentScale(
-                ContentScale.Fit,
-                presentationState.videoSizeDp
-            ),
-        player = player
-    )
-}
-
-/**
- * A button to exit post capture.
- *
- * @param onExitPostCapture the action to be performed when the button is clicked.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun ExitPostCaptureButton(onExitPostCapture: () -> Unit, modifier: Modifier = Modifier) {
-    PostCaptureIconButton(
-        modifier = modifier
-            .testTag(BUTTON_POST_CAPTURE_EXIT),
-        onClick = onExitPostCapture
-    ) {
-        Icon(
-            modifier = it,
-
-            painter = painterResource(
-                id = com.google.jetpackcamera.ui.components.capture.R.drawable.ic_close
-            ),
-            contentDescription = stringResource(R.string.button_exit_description)
-        )
-    }
-}
-
-@Composable
-fun ShareCurrentMediaButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true
-) {
-    PostCaptureIconButton(
-        onClick = onClick,
-        modifier = modifier
-            .testTag(BUTTON_POST_CAPTURE_SHARE),
-        enabled = enabled
-
-    ) {
-        Icon(
-            modifier = it,
-
-            painter = painterResource(id = R.drawable.ic_share),
-            contentDescription = stringResource(R.string.button_share_media_description),
-            tint = MaterialTheme.colorScheme.onSurface
-        )
-    }
-}
-
-/**
- * A button to save the current media.
- *
- * @param onClick the action to be performed when the button is clicked.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun SaveCurrentMediaButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    PostCaptureIconButton(
-        modifier = modifier
-            .testTag(BUTTON_POST_CAPTURE_SAVE),
-        onClick = onClick
-    ) {
-        Icon(
-            modifier = it,
-
-            painter = painterResource(id = R.drawable.ic_save),
-            contentDescription = stringResource(R.string.button_save_media_description)
-        )
-    }
-}
-
-@Composable
-fun DeleteCurrentMediaButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true
-) {
-    PostCaptureIconButton(
-        modifier = modifier.testTag(BUTTON_POST_CAPTURE_DELETE),
-        onClick = onClick,
-        enabled = enabled
-    ) {
-        Icon(
-            modifier = it,
-            painter = painterResource(id = R.drawable.ic_delete),
-            contentDescription = stringResource(
-                R.string.button_delete_media_description
-            )
-        )
-    }
-}
-
-@kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun PostCaptureIconButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    colors: IconButtonColors? = null,
-    content: @Composable (Modifier) -> Unit
-) {
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier
-            .size(IconButtonDefaults.mediumContainerSize())
-            .shadow(10.dp, CircleShape),
-        colors = colors ?: IconButtonDefaults.iconButtonColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
-    ) {
-        content(Modifier.size(IconButtonDefaults.mediumIconSize))
-    }
+internal fun ReportZoom(state: MediaZoomState, onZoomed: (Boolean) -> Unit) {
+    val current by rememberUpdatedState(onZoomed)
+    LaunchedEffect(state) { snapshotFlow { state.isZoomed }.collect { current(it) } }
+    DisposableEffect(state) { onDispose { current(false) } }
 }

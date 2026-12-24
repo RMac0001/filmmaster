@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,23 +61,28 @@ import androidx.media3.ui.compose.state.rememberPresentationState
 import com.google.jetpackcamera.feature.postcapture.R
 import kotlinx.coroutines.delay
 
-private const val CONTROLS_AUTO_HIDE_MS = 3000L
 private const val POSITION_POLL_MS = 200L
 
 /**
  * FilmMaster video viewer: the original JCA video surface plus playback controls
  * (play/pause, a seek bar with elapsed and total time, and mute).
  *
- * Tap the video to show or hide the controls. They hide on their own after a few seconds
- * while the video is playing. Pinch to zoom, drag to pan while zoomed, double-tap to zoom in
+ * Tap the video to show or hide the controls, with the rest of the viewer's buttons. Pinch to zoom, drag to pan while zoomed, double-tap to zoom in
  * or back out. Zoom only affects the picture; the controls stay put.
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoPlayerWithControls(modifier: Modifier, player: Player?) {
+fun VideoPlayerWithControls(
+    modifier: Modifier,
+    player: Player?,
+    controls: Boolean = true,
+    onTap: () -> Unit = {},
+    onZoomed: (Boolean) -> Unit = {}
+) {
     val presentationState = rememberPresentationState(player)
-    var controlsVisible by remember { mutableStateOf(true) }
+    val currentOnTap by rememberUpdatedState(onTap)
     val zoomState = remember(player) { MediaZoomState() }
+    ReportZoom(zoomState, onZoomed)
 
     Box(
         modifier = modifier
@@ -84,7 +90,7 @@ fun VideoPlayerWithControls(modifier: Modifier, player: Player?) {
             .pinchToZoom(zoomState)
             .pointerInput(zoomState) {
                 detectTapGestures(
-                    onTap = { controlsVisible = !controlsVisible },
+                    onTap = { currentOnTap() },
                     onDoubleTap = { zoomState.toggleAt(it, size) }
                 )
             }
@@ -96,13 +102,14 @@ fun VideoPlayerWithControls(modifier: Modifier, player: Player?) {
                 .zoomedBy(zoomState)
                 .testTag(VIEWER_POST_CAPTURE_VIDEO)
                 .resizeWithContentScale(ContentScale.Fit, presentationState.videoSizeDp),
-            player = player
+            player = player,
+            // Until the first frame, the page's still picture shows through.
+            shutter = {}
         )
         if (player != null) {
             PlaybackControls(
                 player = player,
-                visible = controlsVisible,
-                onAutoHide = { controlsVisible = false },
+                visible = controls,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
@@ -113,7 +120,6 @@ fun VideoPlayerWithControls(modifier: Modifier, player: Player?) {
 private fun PlaybackControls(
     player: Player,
     visible: Boolean,
-    onAutoHide: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var isPlaying by remember(player) { mutableStateOf(player.isPlaying) }
@@ -141,13 +147,6 @@ private fun PlaybackControls(
         }
     }
 
-    LaunchedEffect(visible, isPlaying, isScrubbing) {
-        if (visible && isPlaying && !isScrubbing) {
-            delay(CONTROLS_AUTO_HIDE_MS)
-            onAutoHide()
-        }
-    }
-
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(),
@@ -159,7 +158,7 @@ private fun PlaybackControls(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 12.dp, end = 12.dp, bottom = 96.dp)
+                .padding(start = 12.dp, end = 12.dp, bottom = 144.dp)
                 .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(28.dp))
                 .padding(horizontal = 4.dp)
         ) {

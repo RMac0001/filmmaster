@@ -24,6 +24,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import com.google.common.truth.Truth.assertThat
 import com.google.jetpackcamera.feature.postcapture.R as PostCaptureR
+import com.google.jetpackcamera.feature.postcapture.ui.BUTTON_POST_CAPTURE_CONFIRM_DELETE
 import com.google.jetpackcamera.feature.postcapture.ui.BUTTON_POST_CAPTURE_DELETE
 import com.google.jetpackcamera.feature.postcapture.ui.BUTTON_POST_CAPTURE_EXIT
 import com.google.jetpackcamera.feature.postcapture.ui.BUTTON_POST_CAPTURE_SAVE
@@ -104,6 +105,9 @@ class PostCaptureTest {
         // delete most recent capture
         composeTestRule.waitForNodeWithTag(BUTTON_POST_CAPTURE_DELETE)
         composeTestRule.onNodeWithTag(BUTTON_POST_CAPTURE_DELETE).assertExists().performClick()
+        // FilmMaster: the viewer asks before deleting.
+        composeTestRule.waitForNodeWithTag(BUTTON_POST_CAPTURE_CONFIRM_DELETE)
+        composeTestRule.onNodeWithTag(BUTTON_POST_CAPTURE_CONFIRM_DELETE).performClick()
 
         // wait for capture button after automatically exiting post capture
         composeTestRule.waitForCaptureButton()
