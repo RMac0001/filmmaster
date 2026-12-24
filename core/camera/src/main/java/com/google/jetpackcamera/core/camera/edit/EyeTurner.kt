@@ -22,6 +22,7 @@ import com.google.jetpackcamera.core.camera.motion.glFramebuffer
 import com.google.jetpackcamera.core.camera.motion.glTexture
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
@@ -38,10 +39,12 @@ import kotlin.math.min
  */
 internal class EyeTurner(context: Context, private val hdr: Boolean) {
     private val faces = FaceFinder(context)
-    private val warp = SmallModel(context, "eye_warp.tflite")
     private val lookProgram = linkProgram(QUAD, LOOK)
     private val turnProgram = linkProgram(QUAD, TURN)
-    private val turns = List(2) { OneEye(it) }
+    private val turns = List(2) { OneEye(it, SmallModel(context, "eye_warp.tflite")) }
+
+    // The two eyes' models run side by side.
+    private val otherEye = Executors.newSingleThreadExecutor()
     private val looks = mutableMapOf<Pair<Int, Int>, Target>()
     private var finished: Target? = null
     private var lastTime: Long? = null
@@ -73,9 +76,13 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
             gazeRight.next(gaze.right, seconds)
         )
         val head = Gaze(face.head.up - contact.headUp, face.head.right)
-        var any = false
-        for (eye in turns) any = eye.prepare(view, face, needed, head, contact, seconds, fresh) or any
-        return if (any) draw(texture, width, height) else texture
+        val turning = turns.filter { it.start(view, face, needed, head, contact, seconds, fresh) }
+        if (turning.isEmpty()) return texture
+        val other = turning.getOrNull(1)?.let { otherEye.submit(it::work) }
+        turning[0].work()
+        other?.get()
+        turning.forEach { it.finish(view) }
+        return draw(texture, width, height)
     }
 
     private fun forget() {
@@ -107,8 +114,8 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
     private fun at(name: String) = GLES30.glGetUniformLocation(turnProgram, name)
 
     fun release() {
+        otherEye.shutdown()
         faces.close()
-        warp.close()
         looks.values.forEach { it.release() }
         finished?.release()
         turns.forEach { it.release() }
@@ -152,7 +159,7 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
     }
 
     /** One eye's turn, steadied from frame to frame. [side] 0 is the picture's left. */
-    private inner class OneEye(private val side: Int) {
+    private inner class OneEye(private val side: Int, private val warp: SmallModel) {
         // The model knows only the picture-left eye; the other is shown to it mirrored.
         private val mirrored = side == 1
         private var strength = 0f
@@ -160,6 +167,9 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
         /** Across, down and brightness for each pixel of the patch; null while not turning. */
         private var moves: FloatArray? = null
         private var box: EyeBox? = null
+        private var eye: Eye? = null
+        private var patch = FloatArray(0)
+        private var turn = Gaze(0f, 0f)
         private var lightBox = FloatArray(4)
         private var lightMove = FloatArray(2)
         private val movesTexture = glTexture(
@@ -175,8 +185,11 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
             box = null
         }
 
-        /** Works out this frame's turn; false if the eye stays as it is. */
-        fun prepare(
+        /**
+         * Works out this frame's turn; false if the eye stays as it is, or else [work], on any
+         * thread, and [finish] come next.
+         */
+        fun start(
             view: FaceView,
             face: FaceMesh,
             needed: Gaze,
@@ -190,7 +203,7 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
             val step = if (fresh) 1f else seconds / FADE_SECONDS
             strength += (target - strength).coerceIn(-step, step)
             // Less strength is a smaller turn, never a mix of two eyes.
-            val turn = needed * strength
+            turn = needed * strength
             val around = EyeBox.around(eye)
             if (strength < MIN_STRENGTH || turn.size < MIN_TURN || around == null) {
                 moves = null
@@ -198,21 +211,25 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
                 return false
             }
             box = around
-            val patch = view.look(around, WARP_WIDTH, WARP_HEIGHT)
-            val sign = if (mirrored) -1f else 1f
+            this.eye = eye
+            patch = view.look(around, WARP_WIDTH, WARP_HEIGHT)
+            return true
+        }
+
+        fun work() {
             val answers = warp.run(
                 if (mirrored) flipped(patch, WARP_WIDTH) else patch,
                 floatArrayOf(
                     turn.up.coerceIn(-MAX_TURN, MAX_TURN),
-                    (sign * turn.right).coerceIn(-MAX_TURN, MAX_TURN)
+                    (if (mirrored) -turn.right else turn.right).coerceIn(-MAX_TURN, MAX_TURN)
                 )
             )
-            val flow = answers.maxBy { it.size }
-            val bright = answers.minBy { it.size }
-            steady(flow, bright)
+            steady(flow = answers.maxBy { it.size }, bright = answers.minBy { it.size })
+        }
+
+        fun finish(view: FaceView) {
             upload()
-            liftLight(view, eye, around)
-            return true
+            liftLight(view, eye ?: return, box ?: return)
         }
 
         /** The model's answer shimmers a little even on a still eye, so it is eased in. */
@@ -310,7 +327,10 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
             GLES30.glUniform2fv(at("lightMove$side"), 1, lightMove, 0)
         }
 
-        fun release() = GLES30.glDeleteTextures(2, intArrayOf(movesTexture, lightTexture), 0)
+        fun release() {
+            warp.close()
+            GLES30.glDeleteTextures(2, intArrayOf(movesTexture, lightTexture), 0)
+        }
     }
 
     /** A texture to draw into. */
@@ -498,18 +518,28 @@ internal fun lightOnIris(
 ): IrisLight? {
     if (irisWidth < MIN_IRIS) return null
     val reach = lightReach(irisWidth)
+    // Only the iris and what the search reaches from it.
+    val half = irisWidth / 2 + 2 * reach + 1
+    val size = ceil(2 * half).toInt().coerceAtMost(side)
+    val left = (x - half).toInt().coerceIn(0, side - size)
+    val top = (y - half).toInt().coerceIn(0, side - size)
+    val near = FloatArray(size * size * 3) {
+        val pixel = it / 3
+        picture[3 * ((top + pixel / size) * side + left + pixel % size) + it % 3]
+    }
     // The darkest around each pixel, then the brightest of those: small bright spots are gone.
-    val without = spread(spread(picture, side, reach, brightest = false), side, reach, true)
+    val without = spread(spread(near, size, reach, brightest = false), size, reach, true)
     val layer = FloatArray(picture.size)
     var sum = 0f
     var sumX = 0f
     var sumY = 0f
-    for (row in 0 until side) {
-        for (column in 0 until side) {
+    for (row in top until top + size) {
+        for (column in left until left + size) {
             val i = 3 * (row * side + column)
-            val r = picture[i] - without[i]
-            val g = picture[i + 1] - without[i + 1]
-            val b = picture[i + 2] - without[i + 2]
+            val k = 3 * ((row - top) * size + column - left)
+            val r = near[k] - without[k]
+            val g = near[k + 1] - without[k + 1]
+            val b = near[k + 2] - without[k + 2]
             val light = 0.299f * r + 0.587f * g + 0.114f * b
             val away = hypot(column + 0.5f - x, row + 0.5f - y) / irisWidth
             val keep = smooth((light - LIGHT_NONE) / (LIGHT_FULL - LIGHT_NONE)) *
