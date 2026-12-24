@@ -17,6 +17,7 @@
 
 package com.google.jetpackcamera.core.camera
 
+import com.google.jetpackcamera.core.camera.looks.StampLayer
 import com.google.jetpackcamera.core.camera.motion.MotionRecorder
 import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.core.camera.panorama.Panorama
@@ -63,6 +64,7 @@ import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraEffect
+import com.google.jetpackcamera.core.camera.looks.LiveLookEffect
 import com.google.jetpackcamera.core.camera.portrait.PortraitEffect
 import com.google.jetpackcamera.core.camera.singletake.SINGLE_TAKE_MILLIS
 import com.google.jetpackcamera.core.camera.singletake.SingleTake
@@ -379,6 +381,16 @@ internal suspend fun runSingleCameraSession(
                         cameraEffect = PortraitEffect.create(
                             CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE,
                             looks = false
+                        )
+                    }
+                    // FilmMaster: filters.
+                    if (cameraEffect == null && sessionSettings.liveLook) {
+                        cameraEffect = LiveLookEffect.create(
+                            if (videoCaptureUseCase == null) {
+                                CameraEffect.PREVIEW
+                            } else {
+                                CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE
+                            }
                         )
                     }
                     if (cameraEffect == null) {
@@ -909,7 +921,9 @@ fun createUseCaseGroup(
     // FilmMaster: Time Lapse's and Motion mode's frame analysis.
     extraUseCase: UseCase? = null,
     // FilmMaster: Motion mode leaves the photo stream out, so its frames can be full size.
-    withImageCapture: Boolean = true
+    withImageCapture: Boolean = true,
+    // FilmMaster: Dual's frames are already upright when they reach the stamp.
+    composedFrames: Boolean = false
 ): UseCaseGroup {
     val previewUseCase =
         createPreviewUseCase(
@@ -955,12 +969,30 @@ fun createUseCaseGroup(
         videoCaptureUseCase?.let { addUseCase(videoCaptureUseCase) }
         extraUseCase?.let { addUseCase(it) }
 
+        // FilmMaster: which way up the date/time stamp goes.
+        videoCaptureUseCase?.let { video ->
+            StampLayer.videoRotation = {
+                if (composedFrames) {
+                    // Surface.ROTATION_0 to _270 are 0 to 3.
+                    (360 - video.targetRotation * 90) % 360
+                } else {
+                    cameraInfo.getSensorRotationDegrees(video.targetRotation)
+                }
+            }
+            StampLayer.videoMirrored = !composedFrames && when (video.mirrorMode) {
+                androidx.camera.core.MirrorMode.MIRROR_MODE_ON -> true
+                androidx.camera.core.MirrorMode.MIRROR_MODE_ON_FRONT_ONLY ->
+                    cameraInfo.lensFacing == CameraSelector.LENS_FACING_FRONT
+                else -> false
+            }
+        }
+
         effect?.let { addEffect(it) }
         // FilmMaster: date/time stamp in standard video, when no other effect is in use.
         if (effect == null && FilmMasterVideo.timestamp &&
             videoCaptureUseCase?.dynamicRange?.let { it.bitDepth == 8 } == true
         ) {
-            addEffect(TimestampOverlay.create())
+            addEffect(LiveLookEffect.create(CameraEffect.VIDEO_CAPTURE, filtered = false))
         }
     }.build()
 }

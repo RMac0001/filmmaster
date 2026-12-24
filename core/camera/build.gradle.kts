@@ -142,8 +142,6 @@ dependencies {
     // FilmMaster: Portrait's live people mask.
     implementation(libs.mlkit.selfie.segmentation)
     implementation(libs.mlkit.face.detection)
-    // FilmMaster: date/time stamp drawn into video frames.
-    implementation(libs.camera.effects)
     // FilmMaster: date/time stamp on photos and HEIF photos.
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.heifwriter)

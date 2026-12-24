@@ -186,7 +186,9 @@ internal fun CameraToolsPanel(
     underwater: Boolean? = null,
     onUnderwaterChange: (Boolean) -> Unit = {},
     // FilmMaster: Portrait mode's choices; null outside Portrait.
-    portrait: PortraitSettings? = null
+    portrait: PortraitSettings? = null,
+    // FilmMaster: the Filter row; null outside Photo and Video.
+    filterContent: (@Composable () -> Unit)? = null
 ) {
     Column(
         modifier
@@ -328,6 +330,7 @@ internal fun CameraToolsPanel(
                 }
             }
         }
+        filterContent?.invoke()
         // FilmMaster: Motion mode takes one multi-frame photo per press, so no burst.
         if (motionStyle == null) {
             OptionRow("Burst") {

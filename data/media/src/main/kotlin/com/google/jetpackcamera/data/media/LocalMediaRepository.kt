@@ -250,7 +250,8 @@ class LocalMediaRepository(
      */
     private suspend fun getCapturedMediaInternal(uri: Uri): MediaDescriptor {
         val cachedDesc = cachedMediaDescriptor
-        if (uri == cachedUri &&
+        val version = fileVersion(uri)
+        if (uri == cachedUri && version == cachedVersion &&
             cachedDesc is MediaDescriptor.Content &&
             cachedDesc.thumbnail != null
         ) {
@@ -265,6 +266,7 @@ class LocalMediaRepository(
 
         if (descriptor is MediaDescriptor.Content && descriptor.thumbnail != null) {
             cachedUri = uri
+            cachedVersion = version
             cachedMediaDescriptor = descriptor
             return descriptor
         }
@@ -275,6 +277,25 @@ class LocalMediaRepository(
         }
 
         return descriptor
+    }
+
+    // FilmMaster: filters, stamps and Portrait rewrite a photo after it is first saved, so a
+    // thumbnail is only good for the file it was made from.
+    private var cachedVersion: Pair<Long, Long>? = null
+
+    /** The size and date modified of the file at [uri], or null. */
+    private suspend fun fileVersion(uri: Uri): Pair<Long, Long>? = withContext(iODispatcher) {
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED),
+                null,
+                null,
+                null
+            )?.use { if (it.moveToFirst()) it.getLong(0) to it.getLong(1) else null }
+        } catch (e: Exception) {
+            null
+        }
     }
 
     override suspend fun getCapturedMediaList(): List<MediaDescriptor.Content> =

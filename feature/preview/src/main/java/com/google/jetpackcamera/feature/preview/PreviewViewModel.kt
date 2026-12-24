@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.core.camera.looks.PhotoFilter
+import com.google.jetpackcamera.core.camera.looks.FilterParams
 import com.google.jetpackcamera.core.camera.group.ExposureBlend
 import com.google.jetpackcamera.core.camera.group.MultiExposure
 import com.google.jetpackcamera.core.camera.group.Group
@@ -597,6 +599,30 @@ class PreviewViewModel @Inject constructor(
     fun deletePreset(preset: ProPreset) {
         val store = settingsToKeep ?: return
         viewModelScope.launch { store.setPresets(proPresets.value.filterNot { it == preset }) }
+    }
+
+    /** FilmMaster: My Filters, copied from photos. */
+    val myFilters: StateFlow<List<PhotoFilter>> =
+        (settingsToKeep?.myFilters ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+            .map { saved ->
+                saved.mapNotNull { (name, numbers) ->
+                    FilterParams.decode(numbers)?.let { PhotoFilter(name, it, custom = true) }
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Saves [filter], replacing one with the same name. */
+    fun saveFilter(filter: PhotoFilter) =
+        storeFilters(myFilters.value.filterNot { it.name == filter.name } + filter)
+
+    fun deleteFilter(filter: PhotoFilter) =
+        storeFilters(myFilters.value.filterNot { it.name == filter.name })
+
+    private fun storeFilters(filters: List<PhotoFilter>) {
+        val store = settingsToKeep ?: return
+        viewModelScope.launch {
+            store.setMyFilters(filters.map { it.name to it.params.encode() })
+        }
     }
 
     fun setProDials(keys: List<String>) {

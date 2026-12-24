@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.core.camera.group
 
+import com.google.jetpackcamera.core.camera.looks.PhotoLook
+import com.google.jetpackcamera.core.camera.looks.ActiveFilter
 import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -61,7 +63,7 @@ internal object BestTake {
     /** A face found in one frame, in that frame's full-size coordinates. */
     private class Found(val box: RectF, val score: Float)
 
-    suspend fun merge(resolver: ContentResolver, photo: Uri, extras: List<FrameJpeg>) {
+    suspend fun merge(resolver: ContentResolver, photo: Uri, extras: List<FrameJpeg>, filter: ActiveFilter? = null) {
         val baseJpeg = readPhoto(resolver, photo) ?: return
         val frames = listOf(FrameJpeg(baseJpeg, exifDegrees(baseJpeg))) + extras
         val faces = frames.map { findFaces(it) }
@@ -94,7 +96,9 @@ internal object BestTake {
         val base = decodeUpright(baseJpeg, frames[0].degrees) ?: return
         val canvas = Canvas(base)
         for ((frameIndex, faces) in swaps.groupBy({ it.first }, { it.second })) {
-            val source = decodeUpright(frames[frameIndex].jpeg, frames[frameIndex].degrees) ?: continue
+            val source = decodeUpright(frames[frameIndex].jpeg, frames[frameIndex].degrees)
+                // The photo already has its filter; the borrowed faces need the same one.
+                ?.let { if (filter != null) PhotoLook.render(it, filter) else it } ?: continue
             val sx = base.width.toFloat() / source.width
             val sy = base.height.toFloat() / source.height
             for ((target, better) in faces) paste(canvas, source, sx, sy, target, better)

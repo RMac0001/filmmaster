@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera.portrait
 
+import com.google.jetpackcamera.core.camera.looks.StampLayer
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.opengl.EGLSurface
@@ -129,7 +130,10 @@ private class PortraitProcessor(private val looks: Boolean) : SurfaceProcessor {
     private var segmenting = false
     private var frameCount = 0L
 
-    private class Target(val surface: EGLSurface, val size: Size)
+    private class Target(val surface: EGLSurface, val size: Size, val video: Boolean)
+
+    /** The date/time stamp, on Cinematic Blur's video. */
+    private val stamp = StampLayer()
 
     private fun gl(): EglCore = egl ?: EglCore().also { core ->
         egl = core
@@ -185,7 +189,11 @@ private class PortraitProcessor(private val looks: Boolean) : SurfaceProcessor {
             outputs.remove(output)?.let { core.destroy(it.surface) }
             output.close()
         }
-        outputs[output] = Target(core.windowSurface(surface), output.size)
+        outputs[output] = Target(
+            core.windowSurface(surface),
+            output.size,
+            video = output.targets and CameraEffect.VIDEO_CAPTURE != 0
+        )
     }
 
     private fun drawFrame() {
@@ -258,6 +266,7 @@ private class PortraitProcessor(private val looks: Boolean) : SurfaceProcessor {
                 if (looks) settings.light.ordinal else PortraitLight.NATURAL.ordinal
             )
             core.draw(compositeProgram)
+            if (target.video) stamp.draw(core, target.size, outputMatrix)
             core.swap(target.surface, st.timestamp)
         }
         core.makeCurrentOffscreen()

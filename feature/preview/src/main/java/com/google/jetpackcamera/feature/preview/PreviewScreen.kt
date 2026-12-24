@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.feature.preview.tools.FilterSection
+import com.google.jetpackcamera.core.camera.looks.Filters
 import com.google.jetpackcamera.core.camera.horizon.HorizonLock
 import com.google.jetpackcamera.ui.components.capture.LocalZoomStabilization
 import com.google.jetpackcamera.feature.preview.smart.SkyGuide
@@ -242,6 +244,8 @@ fun PreviewScreen(
     var proHistogram by rememberSaveable { mutableStateOf(false) }
     val proUiState by viewModel.proUiState.collectAsState()
     // FilmMaster: Phase 5 step 1.
+    val myFilters by viewModel.myFilters.collectAsState()
+    val filter by Filters.selected.collectAsState()
     val underwater by viewModel.underwater.collectAsState()
     val nightSuggested by viewModel.nightSuggested.collectAsState()
     val macroActive by viewModel.macroActive.collectAsState()
@@ -341,6 +345,7 @@ fun PreviewScreen(
                 open = toolsOpen,
                 active = burst.enabled || (photoMode && groupShot != GroupShot.OFF) ||
                     (photoMode && exposureBlend != ExposureBlend.OFF) || captureTimer.seconds > 0 || underwater ||
+                    (proMode && filter != null) ||
                     (proMode && !proUiState.controls.isAllAuto),
                 onClick = { toolsOpen = !toolsOpen },
                 modifier = slotModifier
@@ -488,6 +493,20 @@ fun PreviewScreen(
                     underwater = underwater.takeIf { proMode },
                     portrait = portraitSettings.takeIf { portraitMode },
                     onUnderwaterChange = viewModel::setUnderwater,
+                    // Cinematic Blur and the Flat profile draw their own picture.
+                    filterContent = if (proMode && cinematicBlur != true &&
+                        !proUiState.controls.flatProfile
+                    ) {
+                        {
+                            FilterSection(
+                                myFilters = myFilters,
+                                onSave = viewModel::saveFilter,
+                                onDelete = viewModel::deleteFilter
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     proContent = if (proMode) {
                         {
                             ProDialsSection(
