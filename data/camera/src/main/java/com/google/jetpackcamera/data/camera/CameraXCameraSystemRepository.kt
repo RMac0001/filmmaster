@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.data.camera
 
+import com.google.jetpackcamera.core.camera.ai.AiZoom
 import com.google.jetpackcamera.core.camera.FilmMasterPhoto
 import com.google.jetpackcamera.core.camera.FilmMasterVideo
 import android.util.Log
@@ -116,6 +117,7 @@ class CameraXCameraSystemRepository(
                     FilmMasterPhoto.heif = it.heif
                     FilmMasterVideo.voiceCleanup = it.voiceCleanup
                     FilmMasterVideo.windFilter = it.windFilter
+                    AiZoom.enabled = it.aiZoom
                 }
                 scope.launch {
                     store.extras.collect {
@@ -126,6 +128,7 @@ class CameraXCameraSystemRepository(
                         FilmMasterPhoto.heif = it.heif
                         FilmMasterVideo.voiceCleanup = it.voiceCleanup
                         FilmMasterVideo.windFilter = it.windFilter
+                        AiZoom.enabled = it.aiZoom
                     }
                 }
             }

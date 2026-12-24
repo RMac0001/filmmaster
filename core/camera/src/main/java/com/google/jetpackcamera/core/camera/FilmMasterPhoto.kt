@@ -181,7 +181,7 @@ object FilmMasterPhoto {
     }
 
     /** Copies the original photo's EXIF onto [encoded], marked upright at the new size. */
-    private fun copyExif(source: ExifInterface, encoded: ByteArray, width: Int, height: Int): ByteArray {
+    internal fun copyExif(source: ExifInterface, encoded: ByteArray, width: Int, height: Int): ByteArray {
         val temp = File.createTempFile("filmmaster_", ".jpg")
         try {
             temp.writeBytes(encoded)
