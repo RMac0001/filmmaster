@@ -393,8 +393,9 @@ class PreviewViewModel @Inject constructor(
     init {
         // FilmMaster: Selfie Framing is remembered between launches.
         viewModelScope.launch {
-            cameraExtras.map { it.selfieFraming }.distinctUntilChanged()
-                .collect { SelfieFraming.set(it) }
+            // From the store itself: cameraExtras is made after this runs.
+            settingsToKeep?.extras?.map { it.selfieFraming }?.distinctUntilChanged()
+                ?.collect { SelfieFraming.set(it) }
         }
         viewModelScope.launch {
             proBaseMode.drop(1).collect {
