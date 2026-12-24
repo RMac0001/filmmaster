@@ -58,11 +58,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -73,6 +75,8 @@ import com.google.jetpackcamera.core.camera.scan3d.LaserMeter
 import com.google.jetpackcamera.core.camera.scan3d.MeasureEngine
 import com.google.jetpackcamera.core.camera.scan3d.MeshFormat
 import com.google.jetpackcamera.core.camera.scan3d.ModelView
+import com.google.jetpackcamera.core.camera.scan3d.ObjectEngine
+import com.google.jetpackcamera.core.camera.scan3d.ObjectSize
 import com.google.jetpackcamera.core.camera.scan3d.ScanEngine
 import com.google.jetpackcamera.core.camera.scan3d.ScanMesh
 import com.google.jetpackcamera.core.camera.scan3d.ScanSize
@@ -94,7 +98,8 @@ private object Scan3dTokens {
 }
 
 private enum class Scan3dTab(val label: String) {
-    SCAN("3D Scan"),
+    SCAN("Scan"),
+    OBJECT("Object"),
     MEASURE("Measure"),
     LASER("Laser")
 }
@@ -109,6 +114,7 @@ fun Scan3dScreen(onNavigateBack: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         when (tab) {
             Scan3dTab.SCAN -> ScanTab(onWorking = { working = it })
+            Scan3dTab.OBJECT -> ObjectTab(onWorking = { working = it })
             Scan3dTab.MEASURE -> MeasureTab()
             Scan3dTab.LASER -> LaserTab()
         }
@@ -188,9 +194,16 @@ private fun BoxScope.ScanTab(onWorking: (Boolean) -> Unit) {
     }
 }
 
-/** Turns the finished model with the fingers, and saves or shares it. */
+/**
+ * Turns the finished model with the fingers, and saves or shares it. [onSavePhotos] saves the
+ * photos it was made from; null when it wasn't made from photos.
+ */
 @Composable
-internal fun BoxScope.ModelResult(mesh: ScanMesh, onAgain: () -> Unit) {
+private fun BoxScope.ModelResult(
+    mesh: ScanMesh,
+    onAgain: () -> Unit,
+    onSavePhotos: (() -> Uri?)? = null
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var clay by remember { mutableStateOf(false) }
@@ -205,15 +218,15 @@ internal fun BoxScope.ModelResult(mesh: ScanMesh, onAgain: () -> Unit) {
         }
     }
 
-    fun save(format: MeshFormat, then: (Uri) -> Unit = {}) {
+    fun save(work: () -> Uri?, then: (Uri) -> Unit = {}) {
         if (saving) return
         saving = true
         note = "Saving…"
         scope.launch {
-            val uri = withContext(Dispatchers.IO) { saveMesh(context, mesh, format) }
+            val uri = withContext(Dispatchers.IO) { work() }
             saving = false
             saved = saved || uri != null
-            note = if (uri != null) "Saved to Documents/FilmMaster" else "Couldn't save the model"
+            note = if (uri != null) "Saved to Documents/FilmMaster" else "Couldn't save it"
             uri?.let(then)
         }
     }
@@ -264,7 +277,7 @@ internal fun BoxScope.ModelResult(mesh: ScanMesh, onAgain: () -> Unit) {
             Chip("Color", !clay) { clay = false }
             Chip("Shape", clay) { clay = true }
             Chip("Share", false) {
-                save(MeshFormat.GLB) { uri ->
+                save({ saveMesh(context, mesh, MeshFormat.GLB) }) { uri ->
                     val send = Intent(Intent.ACTION_SEND)
                         .setType("model/gltf-binary")
                         .putExtra(Intent.EXTRA_STREAM, uri)
@@ -275,12 +288,150 @@ internal fun BoxScope.ModelResult(mesh: ScanMesh, onAgain: () -> Unit) {
             Chip("New Scan", false) { leave() }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MeshFormat.entries.forEach { Chip("Save ${it.name}", false) { save(it) } }
+            MeshFormat.entries.forEach { format ->
+                Chip("Save ${format.name}", false) { save({ saveMesh(context, mesh, format) }) }
+            }
+            onSavePhotos?.let { Chip("Photos", false) { save(it) } }
         }
     }
 }
 
 private const val LEAVING = "Not saved. Do that again to drop this model."
+
+// ---- Object -------------------------------------------------------------------------------------
+
+@Composable
+private fun BoxScope.ObjectTab(onWorking: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val activity = rememberActivity()
+    val scope = rememberCoroutineScope()
+    val engine = remember { ObjectEngine(context.applicationContext) }
+    val state by engine.state.collectAsState()
+    var size by remember { mutableStateOf(ObjectSize.SMALL) }
+    var photosNote by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            onWorking(false)
+            engine.release()
+        }
+    }
+    val result = state.result
+    val building = state.building
+    LaunchedEffect(state.shooting, building == null, result) {
+        onWorking(state.shooting || building != null || result != null)
+    }
+    if (result != null) {
+        ModelResult(result, onAgain = engine::reset, onSavePhotos = engine::savePhotos)
+        return
+    }
+    if (building != null) {
+        // The camera rests, so the phone's graphics chip can do nothing but the model.
+        BackHandler {}
+        KeepScreenOn()
+        Text(
+            "Making the model… ${(building * 100).toInt()}%",
+            color = Color.White,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.align(Alignment.Center)
+        )
+        return
+    }
+    LifecycleResumeEffect(Unit) {
+        activity?.let { engine.resume(it) }
+        onPauseOrDispose { engine.pause() }
+    }
+    BackHandler(enabled = state.shooting) { engine.reset() }
+    Box(Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(ArDoodleEngine.ASPECT)) {
+        ArSurface(engine, Modifier.fillMaxSize())
+        Crosshair(state.aimed || state.shooting, Modifier.align(Alignment.Center))
+    }
+    Note(
+        photosNote ?: when {
+            state.hint != null -> state.hint
+            state.shooting -> when (state.advice) {
+                ObjectEngine.Advice.AIM -> "Keep the object in the middle"
+                ObjectEngine.Advice.SLOWER -> "Slower, for sharp photos"
+                ObjectEngine.Advice.FULL -> "That's plenty. Tap to finish."
+                else -> "Walk around it, low and then higher · ${state.photos} photos"
+            }
+            state.failed -> "No model came out. Try more photos, and an object with more pattern."
+            state.aimed -> "Put the ring on the object and tap the button"
+            else -> "Move the phone slowly until the ring turns yellow"
+        },
+        Modifier.align(Alignment.TopCenter).padding(top = if (state.shooting) 0.dp else 48.dp)
+    )
+    Controls {
+        if (state.shooting) {
+            Coverage(state.covered, state.at)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ObjectSize.entries.forEach { Chip(it.label, it == size) { size = it } }
+                if (state.failed) {
+                    Chip("Save Photos", false) {
+                        scope.launch {
+                            val uri = withContext(Dispatchers.IO) { engine.savePhotos() }
+                            photosNote =
+                                if (uri != null) "Saved to Documents/FilmMaster" else "Couldn't save them"
+                            delay(Scan3dTokens.NOTE_MILLIS)
+                            photosNote = null
+                        }
+                    }
+                }
+            }
+        }
+        Round(
+            description = if (state.shooting) "Finish object photos" else "Start object photos",
+            active = state.shooting,
+            enabled = if (state.shooting) {
+                state.photos >= ObjectEngine.MIN_PHOTOS
+            } else {
+                state.ready && state.aimed
+            }
+        ) {
+            if (state.shooting) engine.finish() else engine.start(size)
+        }
+    }
+}
+
+/** Which sides have photos, seen from above: the outer ring from low down, the inner from higher. */
+@Composable
+private fun Coverage(covered: List<Boolean>, at: Int?) = Canvas(
+    Modifier
+        .size(110.dp)
+        .clip(CircleShape)
+        .background(Scan3dTokens.Back)
+        .semantics { contentDescription = "Sides photographed" }
+) {
+    val sides = ObjectEngine.SIDES
+    val slice = 360f / sides
+    covered.forEachIndexed { i, done ->
+        val width = 12.dp.toPx()
+        val inset = 10.dp.toPx() + if (i >= sides) width * 1.5f else 0f
+        drawArc(
+            color = when {
+                i == at -> Color.White
+                done -> Scan3dTokens.Selected
+                else -> Color.DarkGray
+            },
+            // From the front, which is at the bottom, counterclockwise as seen from above.
+            startAngle = 90f - (i % sides + 1) * slice + 2f,
+            sweepAngle = slice - 4f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = Size(size.width - inset * 2, size.height - inset * 2),
+            style = stroke(width)
+        )
+    }
+}
+
+@Composable
+private fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+}
 
 // ---- Measure ------------------------------------------------------------------------------------
 

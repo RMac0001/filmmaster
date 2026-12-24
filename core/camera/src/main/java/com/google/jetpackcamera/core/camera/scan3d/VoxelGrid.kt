@@ -49,7 +49,11 @@ class ColorPicture(val lens: Lens, val rgb: (x: Int, y: Int) -> Int)
  * its average color (a truncated signed distance field). Cubes are kept in blocks of 8 x 8 x 8,
  * made only where something was seen. Not thread safe.
  */
-class VoxelGrid(val voxel: Float, private val maxBlocks: Int = MAX_BLOCKS) {
+class VoxelGrid(
+    val voxel: Float,
+    private val maxBlocks: Int = MAX_BLOCKS,
+    leastTruncation: Float = MIN_TRUNCATION
+) {
     internal class Block(val x: Int, val y: Int, val z: Int) {
         /** Distance to the surface as a share of [truncation]: positive in front, up to 1. */
         val distance = FloatArray(CUBES) { 1f }
@@ -64,7 +68,7 @@ class VoxelGrid(val voxel: Float, private val maxBlocks: Int = MAX_BLOCKS) {
     internal val blocks = HashMap<Long, Block>()
 
     /** How far around a surface distances are kept; wider than the depth's own error. */
-    private val truncation = max(voxel * 4f, MIN_TRUNCATION)
+    private val truncation = max(voxel * 4f, leastTruncation)
     private val blockSize = voxel * SIDE
     private val touched = LinkedHashSet<Block>()
 

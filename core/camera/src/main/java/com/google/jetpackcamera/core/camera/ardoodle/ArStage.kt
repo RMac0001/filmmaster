@@ -80,6 +80,9 @@ abstract class ArStage internal constructor(protected val context: Context) {
 
     // ---- What each screen adds -----------------------------------------------------------------
 
+    /** Whether the pictures the app can read should be as big as they come. */
+    protected open val sharpPhotos = false
+
     /** Sets what this screen needs beyond autofocus. */
     protected abstract fun configure(session: Session, config: Config)
 
@@ -202,11 +205,15 @@ abstract class ArStage internal constructor(protected val context: Context) {
         val s = Session(context)
         s.cameraConfig = s.getSupportedCameraConfigs(
             CameraConfigFilter(s).setFacingDirection(CameraConfig.FacingDirection.BACK)
-        ).maxBy { config ->
-            // The sharpest picture up to 1080p, at 30 frames a second.
-            val pixels = config.textureSize.width * config.textureSize.height
-            (if (pixels <= MAX_PIXELS) pixels else 0) + if (config.fpsRange.upper <= 30) 1 else 0
-        }
+        ).maxWith(
+            compareBy<CameraConfig> { config ->
+                if (sharpPhotos) config.imageSize.width * config.imageSize.height else 0
+            }.thenBy { config ->
+                // The sharpest picture up to 1080p, at 30 frames a second.
+                val pixels = config.textureSize.width * config.textureSize.height
+                (if (pixels <= MAX_PIXELS) pixels else 0) + if (config.fpsRange.upper <= 30) 1 else 0
+            }
+        )
         s.configure(
             Config(s).apply {
                 focusMode = Config.FocusMode.AUTO

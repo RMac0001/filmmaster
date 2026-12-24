@@ -16,7 +16,6 @@
 package com.google.jetpackcamera.core.camera.scan3d
 
 import android.content.Context
-import android.media.Image
 import android.opengl.GLES30
 import android.opengl.Matrix
 import android.os.Handler
@@ -26,7 +25,6 @@ import android.util.Log
 import android.util.Size
 import com.google.ar.core.Anchor
 import com.google.ar.core.Camera
-import com.google.ar.core.CameraIntrinsics
 import com.google.ar.core.Config
 import com.google.ar.core.Frame
 import com.google.ar.core.Pose
@@ -38,7 +36,6 @@ import com.google.jetpackcamera.core.camera.portrait.framebuffer
 import com.google.jetpackcamera.core.camera.portrait.texture2d
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -244,47 +241,13 @@ class ScanEngine(context: Context) : ArStage(context) {
         null
     }
 
-    private fun rows(image: Image): ByteArray {
-        val plane = image.planes[0]
-        val bytes = ByteArray(image.width * image.height)
-        for (y in 0 until image.height) {
-            plane.buffer.position(y * plane.rowStride)
-            plane.buffer.get(bytes, y * image.width, image.width)
-        }
-        return bytes
-    }
-
     private fun readColor(frame: Frame, camera: Camera): ColorPicture? = try {
-        frame.acquireCameraImage().use { image ->
-            val light = rows(image)
-            val width = image.width
-            val blue = image.planes[1]
-            val red = image.planes[2]
-            val row = blue.rowStride
-            val pixel = blue.pixelStride
-            val u = ByteArray(blue.buffer.remaining()).also(blue.buffer::get)
-            val v = ByteArray(red.buffer.remaining()).also(red.buffer::get)
-            ColorPicture(camera.imageIntrinsics.lens()) { x, y ->
-                val at = y / 2 * row + x / 2 * pixel
-                rgb(light[y * width + x].toInt() and 255, u[at].toInt() and 255, v[at].toInt() and 255)
-            }
+        frame.acquireCameraImage().use { YuvPicture(it) }.let { picture ->
+            ColorPicture(camera.imageIntrinsics.lens(), picture::rgb)
         }
     } catch (_: NotYetAvailableException) {
         null
     }
-
-    private fun rgb(y: Int, u: Int, v: Int): Int {
-        val r = y + 1.402f * (v - 128)
-        val g = y - 0.344f * (u - 128) - 0.714f * (v - 128)
-        val b = y + 1.772f * (u - 128)
-        fun byte(value: Float) = value.roundToInt().coerceIn(0, 255)
-        return byte(r) shl 16 or (byte(g) shl 8) or byte(b)
-    }
-
-    private fun CameraIntrinsics.lens(): Lens = Lens(
-        focalLength[0], focalLength[1], principalPoint[0], principalPoint[1],
-        imageDimensions[0], imageDimensions[1]
-    )
 
     override fun draw(size: Size, tracking: Boolean) {
         val home = anchor
