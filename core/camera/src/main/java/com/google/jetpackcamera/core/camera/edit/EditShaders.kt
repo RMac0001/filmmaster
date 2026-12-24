@@ -26,6 +26,32 @@ internal object EditShaders {
     const val PHOTO_BEHIND = 4
 
     /**
+     * With the uniform `hdr` over 0.5, video frames are linear BT.2020 light where 1 is 1000 nits.
+     * `toSdr` squeezes them into the range the edits work in and `toHdr` is its exact inverse, so
+     * HDR stays HDR. Otherwise both do nothing.
+     */
+    const val HDR = """
+const mat3 TO_709 = mat3(1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187);
+const mat3 TO_2020 = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0114, 0.8956);
+const float WHITE = 4.926;
+
+vec3 toSdr(vec3 c) {
+    if (hdr < 0.5) return c;
+    c = max(TO_709 * c * WHITE, 0.0);
+    c = c * (1.0 + c / (WHITE * WHITE)) / (1.0 + c);
+    return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+}
+
+vec3 toHdr(vec3 c) {
+    if (hdr < 0.5) return c;
+    c = pow(c, vec3(2.2));
+    vec3 less = 1.0 - c;
+    c = 0.5 * WHITE * WHITE * (sqrt(less * less + 4.0 * c / (WHITE * WHITE)) - less);
+    return max(TO_2020 * c / WHITE, 0.0);
+}
+"""
+
+    /**
      * Needs `src` filled and [setEditUniforms] called; `srcAt` is where a source position (from the
      * top left) is in the texture. `edited(sharpened(sourceAt(p)).rgb, p)` is the finished color at
      * the position `p`, from the top left.

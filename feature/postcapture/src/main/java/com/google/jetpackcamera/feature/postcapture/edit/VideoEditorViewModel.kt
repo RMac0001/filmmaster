@@ -30,6 +30,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import com.google.jetpackcamera.core.camera.edit.CropRect
+import com.google.jetpackcamera.core.camera.edit.EyeAim
+import com.google.jetpackcamera.core.camera.edit.EyeContacts
 import com.google.jetpackcamera.core.camera.edit.VideoEdit
 import com.google.jetpackcamera.core.camera.edit.VideoEdits
 import com.google.jetpackcamera.core.camera.edit.VideoFacts
@@ -63,7 +65,8 @@ internal enum class VideoEditTool(val label: String) {
     TRIM("Trim"),
     CROP("Crop"),
     ADJUST("Adjust"),
-    FILTERS("Filters")
+    FILTERS("Filters"),
+    EYES("Eye Contact")
 }
 
 /** FilmMaster: how the video editor stands. */
@@ -82,6 +85,8 @@ internal data class VideoEditorState(
     val position: Long = 0,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    /** 0 to 1 while finding out where the person looks. */
+    val finding: Float? = null,
     /** 0 to 1 while saving. */
     val saving: Float? = null,
     val message: String? = null
@@ -120,6 +125,7 @@ internal class VideoEditorViewModel @Inject constructor(
     private var player: ExoPlayer? = null
     private var work: Job? = null
     private var saving: Job? = null
+    private var finding: Job? = null
     private var steps = EditSteps(VideoEdit())
 
     fun open(video: Uri) {
@@ -169,7 +175,7 @@ internal class VideoEditorViewModel @Inject constructor(
             val now = _state.value ?: return
             val position = player.currentPosition
             val end = now.edit.endMillis
-            if (now.saving != null) {
+            if (now.saving != null || now.finding != null) {
                 player.pause()
             } else if (player.isPlaying && !now.comparing &&
                 (position < now.edit.startMillis - 50 || (end != null && position >= end))
@@ -240,6 +246,41 @@ internal class VideoEditorViewModel @Inject constructor(
         it?.copy(edit = steps.now, canUndo = steps.canUndo, canRedo = steps.canRedo)
     }
 
+    /** Turns Eye Contact on, by where the person looks, or off for null. */
+    fun aimEyes(aim: EyeAim?) {
+        val now = _state.value ?: return
+        val facts = now.facts ?: return
+        if (now.finding != null) return
+        if (aim == null) {
+            edit { it.copy(eyes = null) }
+            return
+        }
+        val at = player?.currentPosition ?: 0
+        _state.update { it?.copy(finding = 0f, message = null) }
+        finding = viewModelScope.launch {
+            val found = try {
+                when (aim) {
+                    EyeAim.USUAL -> EyeContacts.usual(context, now.video, facts.millis) { progress ->
+                        _state.update { it?.copy(finding = progress) }
+                    }
+                    EyeAim.LENS -> EyeContacts.lookingAtLens(context, now.video, at)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Couldn't look for the eyes", e)
+                null
+            }
+            _state.update { it?.copy(finding = null) }
+            if (found == null) {
+                _state.update { it?.copy(message = "Couldn't find a face with open eyes") }
+            } else {
+                // The strength already chosen stays.
+                edit { it.copy(eyes = found.copy(strength = it.eyes?.strength ?: found.strength)) }
+            }
+        }
+    }
+
     fun save(onSaved: (Uri) -> Unit) {
         val now = _state.value ?: return
         if (now.saving != null) return
@@ -260,13 +301,16 @@ internal class VideoEditorViewModel @Inject constructor(
         }
     }
 
-    fun cancelSaving() {
+    /** Stops saving or looking for the eyes. */
+    fun cancelBusy() {
         saving?.cancel()
-        _state.update { it?.copy(saving = null) }
+        finding?.cancel()
+        _state.update { it?.copy(saving = null, finding = null) }
     }
 
     fun close() {
         work?.cancel()
+        finding?.cancel()
         val unfinished = _state.value?.saving != null
         if (unfinished) saving?.cancel()
         _state.value = null

@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.ContentFrame
+import com.google.jetpackcamera.core.camera.edit.EyeAim
+import com.google.jetpackcamera.core.camera.edit.EyeContact
 import com.google.jetpackcamera.core.camera.edit.VideoEdit
 import com.google.jetpackcamera.core.camera.looks.Filters
 import com.google.jetpackcamera.feature.postcapture.R
@@ -78,9 +80,10 @@ internal fun VideoEditorScreen(
     val facts = state.facts
     EditorFrame(
         changed = edit != VideoEdit(),
-        busy = state.saving?.let { "Saving a copy… ${(it * 100).roundToInt()}%" },
-        progress = state.saving,
-        onCancelBusy = viewModel::cancelSaving,
+        busy = state.saving?.let { "Saving a copy… ${(it * 100).roundToInt()}%" }
+            ?: state.finding?.let { "Finding where the eyes look…" },
+        progress = state.saving ?: state.finding,
+        onCancelBusy = viewModel::cancelBusy,
         message = state.message,
         canUndo = state.canUndo,
         canRedo = state.canRedo,
@@ -164,6 +167,7 @@ internal fun VideoEditorScreen(
                         onFinished = viewModel::finishStep
                     )
                 }
+                VideoEditTool.EYES -> EyesPanel(edit.eyes, viewModel)
             }
         },
         tabs = {
@@ -201,6 +205,63 @@ private fun PlayRow(state: VideoEditorState, viewModel: VideoEditorViewModel) {
             modifier = Modifier
                 .weight(1f)
                 .semantics { contentDescription = "Position" }
+        )
+    }
+}
+
+private enum class EyeSlider(val label: String) {
+    STRENGTH("Strength"),
+    UP("Up / Down"),
+    RIGHT("Left / Right")
+}
+
+@Composable
+private fun EyesPanel(eyes: EyeContact?, viewModel: VideoEditorViewModel) {
+    var slider by remember { mutableStateOf(EyeSlider.STRENGTH) }
+    ChipRow {
+        EditorChip("Off", eyes == null) { viewModel.aimEyes(null) }
+        EditorChip("Auto", eyes?.aim == EyeAim.USUAL) { viewModel.aimEyes(EyeAim.USUAL) }
+        EditorChip("Looking at Lens Here", eyes?.aim == EyeAim.LENS) {
+            viewModel.aimEyes(EyeAim.LENS)
+        }
+    }
+    if (eyes == null) {
+        Text(
+            "Turns the eyes toward the lens. Auto suits someone reading the screen.",
+            color = EditorTokens.Hint,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
+        return
+    }
+    ChipRow {
+        EyeSlider.entries.forEach { EditorChip(it.label, slider == it) { slider = it } }
+    }
+    fun change(eyes: EyeContact) = viewModel.edit(finished = false) { it.copy(eyes = eyes) }
+    val trim = eyes.trim
+    when (slider) {
+        EyeSlider.STRENGTH -> EditorSlider(
+            label = "Strength",
+            shown = "${(eyes.strength * 100).roundToInt()}%",
+            value = eyes.strength,
+            range = 0f..1f,
+            onChange = { change(eyes.copy(strength = it)) },
+            onFinished = viewModel::finishStep
+        )
+        EyeSlider.UP -> EditorSlider(
+            label = "Up",
+            shown = "${trim.up.roundToInt()}°",
+            value = trim.up,
+            range = -EyeContact.MAX_TRIM_UP..EyeContact.MAX_TRIM_UP,
+            onChange = { change(eyes.copy(trim = trim.copy(up = it))) },
+            onFinished = viewModel::finishStep
+        )
+        EyeSlider.RIGHT -> EditorSlider(
+            label = "Right",
+            shown = "${trim.right.roundToInt()}°",
+            value = trim.right,
+            range = -EyeContact.MAX_TRIM_RIGHT..EyeContact.MAX_TRIM_RIGHT,
+            onChange = { change(eyes.copy(trim = trim.copy(right = it))) },
+            onFinished = viewModel::finishStep
         )
     }
 }

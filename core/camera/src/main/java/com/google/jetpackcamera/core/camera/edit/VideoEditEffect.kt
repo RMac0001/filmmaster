@@ -39,9 +39,11 @@ data class VideoEdit(
     val look: EditLook = EditLook(),
     val startMillis: Long = 0,
     val endMillis: Long? = null,
-    val muted: Boolean = false
+    val muted: Boolean = false,
+    /** Turns the eyes to the lens; null leaves them alone. */
+    val eyes: EyeContact? = null
 ) {
-    val changesPicture get() = geometry != EditGeometry() || look != EditLook()
+    val changesPicture get() = geometry != EditGeometry() || look != EditLook() || eyes != null
 }
 
 /** FilmMaster: the photo editor's changes, on a video. */
@@ -53,7 +55,7 @@ internal class VideoEditEffect(
     private val fitInto: Size?
 ) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-        VideoEditProgram(useHdr, edit, fitInto)
+        VideoEditProgram(context, useHdr, edit, fitInto)
 }
 
 /**
@@ -66,13 +68,15 @@ fun videoEditPreview(width: Int, height: Int, edit: () -> VideoEdit): Effect =
 
 @OptIn(UnstableApi::class)
 private class VideoEditProgram(
+    private val context: Context,
     private val hdr: Boolean,
     private val edit: () -> VideoEdit,
     private val fitInto: Size?
 ) : BaseGlShaderProgram(hdr, /* texturePoolCapacity = */ 1) {
-    private val program = link(VERTEX, FRAGMENT)
+    private val program = linkProgram(VERTEX, FRAGMENT)
     private val lut = lutTexture()
     private var lutFor: FilterParams? = null
+    private var eyes: EyeTurner? = null
     private var input = Size(1, 1)
     private var output = Size(1, 1)
 
@@ -88,6 +92,10 @@ private class VideoEditProgram(
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         try {
             val now = edit()
+            val frame = now.eyes?.let { contact ->
+                val turner = eyes ?: EyeTurner(context, hdr).also { eyes = it }
+                turner.turn(inputTexId, input.width, input.height, presentationTimeUs, contact)
+            } ?: inputTexId
             GLES30.glClearColor(0f, 0f, 0f, 1f)
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
             if (fitInto != null) {
@@ -106,7 +114,7 @@ private class VideoEditProgram(
                 uploadLut(lut, params)
                 lutFor = params
             }
-            bindSampler(program, "src", 0, GLES30.GL_TEXTURE_2D, inputTexId)
+            bindSampler(program, "src", 0, GLES30.GL_TEXTURE_2D, frame)
             bindSampler(program, "lut", 1, GLES30.GL_TEXTURE_3D, lut)
             setEditUniforms(program, now.geometry, now.look, input.width, input.height)
             GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "hdr"), if (hdr) 1f else 0f)
@@ -120,6 +128,7 @@ private class VideoEditProgram(
 
     override fun release() {
         super.release()
+        eyes?.release()
         GLES30.glDeleteProgram(program)
         GLES30.glDeleteTextures(1, intArrayOf(lut), 0)
     }
@@ -136,9 +145,7 @@ void main() {
 }
 """
 
-        // Media3 keeps the first row at the bottom. HDR frames come as linear BT.2020 light where
-        // 1 is 1000 nits. They are squeezed into the range the edits work in and let out again by the
-        // exact inverse, so HDR stays HDR.
+        // Media3 keeps the first row at the bottom.
         const val FRAGMENT = """#version 300 es
 precision highp float;
 in vec2 uv;
@@ -146,32 +153,18 @@ uniform sampler2D src;
 uniform float hdr;
 vec2 srcAt(vec2 at) { return vec2(at.x, 1.0 - at.y); }
 ${EditShaders.EDIT}
-const mat3 TO_709 = mat3(1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187);
-const mat3 TO_2020 = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0114, 0.8956);
-const float WHITE = 4.926;
+${EditShaders.HDR}
 out vec4 outColor;
 void main() {
-    vec3 c = sharpened(sourceAt(uv)).rgb;
-    if (hdr > 0.5) {
-        c = max(TO_709 * c * WHITE, 0.0);
-        c = c * (1.0 + c / (WHITE * WHITE)) / (1.0 + c);
-        c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
-    }
-    c = edited(c, uv);
-    if (hdr > 0.5) {
-        c = pow(c, vec3(2.2));
-        vec3 less = 1.0 - c;
-        c = 0.5 * WHITE * WHITE * (sqrt(less * less + 4.0 * c / (WHITE * WHITE)) - less);
-        c = max(TO_2020 * c / WHITE, 0.0);
-    }
-    outColor = vec4(c, 1.0);
+    vec3 c = toSdr(sharpened(sourceAt(uv)).rgb);
+    outColor = vec4(toHdr(edited(c, uv)), 1.0);
 }
 """
     }
 }
 
 /** Compiles and links a GL program. */
-private fun link(vertex: String, fragment: String): Int {
+internal fun linkProgram(vertex: String, fragment: String): Int {
     val program = GLES30.glCreateProgram()
     val status = IntArray(1)
     for ((type, source) in listOf(
