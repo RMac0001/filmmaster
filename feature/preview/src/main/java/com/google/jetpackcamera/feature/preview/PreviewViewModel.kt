@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import kotlinx.coroutines.flow.mapLatest
+import com.google.jetpackcamera.settings.keep.TeleprompterSettings
 import com.google.jetpackcamera.core.camera.looks.PhotoFilter
 import com.google.jetpackcamera.core.camera.looks.FilterParams
 import com.google.jetpackcamera.core.camera.group.ExposureBlend
@@ -601,6 +603,31 @@ class PreviewViewModel @Inject constructor(
         viewModelScope.launch { store.setPresets(proPresets.value.filterNot { it == preset }) }
     }
 
+    // ---- FilmMaster: Phase 6, Teleprompter and Instant View ----
+
+    val teleprompter: StateFlow<TeleprompterSettings> =
+        (settingsToKeep?.teleprompter ?: kotlinx.coroutines.flow.flowOf(TeleprompterSettings()))
+            .stateIn(viewModelScope, SharingStarted.Eagerly, TeleprompterSettings())
+
+    fun setTeleprompter(settings: TeleprompterSettings) {
+        viewModelScope.launch { settingsToKeep?.setTeleprompter(settings) }
+    }
+
+    /** The latest shots, newest first; empty while Instant View is off. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val recentShots: StateFlow<List<MediaDescriptor.Content>> =
+        (settingsToKeep?.extras?.map { it.instantView } ?: kotlinx.coroutines.flow.flowOf(false))
+            .distinctUntilChanged()
+            .combine(mediaRepository.lastCapturedMedia) { on, _ -> on }
+            .mapLatest { on ->
+                if (on) mediaRepository.getCapturedMediaList().take(RECENT_SHOTS) else emptyList()
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Makes [shot] the one the viewer opens with; null for the newest. */
+    fun chooseShot(shot: MediaDescriptor.Content?) =
+        mediaRepository.setCurrentMedia(shot ?: mediaRepository.lastCapturedMedia.value)
+
     /** FilmMaster: My Filters, copied from photos. */
     val myFilters: StateFlow<List<PhotoFilter>> =
         (settingsToKeep?.myFilters ?: kotlinx.coroutines.flow.flowOf(emptyList()))
@@ -1007,3 +1034,6 @@ private const val MACRO_MIN_ZOOM = 0.95f
 
 /** Night mode's sub-mode id (core/camera/night's NIGHT_SUB_MODE_ID). */
 private const val NIGHT_SUB_MODE = "night"
+
+/** FilmMaster: how many shots Instant View shows. */
+private const val RECENT_SHOTS = 12
