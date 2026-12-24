@@ -64,6 +64,12 @@ internal fun CleanUpButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     TextButton(onClick = onClick, modifier = modifier) { Text("Clean Up", color = Color.White) }
 }
 
+/** FilmMaster: opens the editor. */
+@Composable
+internal fun EditButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    TextButton(onClick = onClick, modifier = modifier) { Text("Edit", color = Color.White) }
+}
+
 /** FilmMaster: Clean Up for a video: picture switches, sound levels, and Save Copy. */
 @Composable
 internal fun CleanUpPanel(

@@ -137,6 +137,8 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:model"))
     implementation(project(":data:media"))
+    // FilmMaster: My Filters, for the editor.
+    implementation(project(":data:settings"))
     implementation(project(":ui:controller"))
     implementation(project(":ui:controller:impl"))
     implementation(project(":ui:uistate"))

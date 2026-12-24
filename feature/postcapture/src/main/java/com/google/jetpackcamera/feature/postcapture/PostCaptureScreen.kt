@@ -28,7 +28,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.media3.common.util.UnstableApi
 import com.google.jetpackcamera.feature.postcapture.PostCaptureViewModel.PostCaptureEvent
+import com.google.jetpackcamera.feature.postcapture.edit.PhotoEditorScreen
+import com.google.jetpackcamera.feature.postcapture.edit.PhotoEditorViewModel
 import com.google.jetpackcamera.feature.postcapture.ui.DeleteCurrentMediaButton
+import com.google.jetpackcamera.feature.postcapture.ui.EditButton
 import com.google.jetpackcamera.feature.postcapture.ui.ExitPostCaptureButton
 import com.google.jetpackcamera.feature.postcapture.ui.MediaViewer
 import com.google.jetpackcamera.feature.postcapture.ui.PostCaptureLayout
@@ -71,6 +74,8 @@ fun PostCaptureScreen(
     val browsePosition by viewModel.browsePosition.collectAsState()
     val cleanUpViewModel: CleanUpViewModel = hiltViewModel()
     val cleanUp by cleanUpViewModel.state.collectAsState()
+    val photoEditor: PhotoEditorViewModel = hiltViewModel()
+    val photoEdit by photoEditor.state.collectAsState()
 
     PostCaptureComponent(
         uiState = uiState,
@@ -89,8 +94,11 @@ fun PostCaptureScreen(
                 viewModel.pauseVideo()
                 cleanUpViewModel.open(it)
             }
-        }
+        },
+        onEdit = { viewModel.currentPhoto?.let(photoEditor::open) }
     )
+    // FilmMaster: the photo editor, over the viewer (Phase 7).
+    photoEdit?.let { PhotoEditorScreen(it, photoEditor, onSaved = viewModel::showNew) }
     // FilmMaster: Clean Up, over the viewer.
     cleanUp?.let { state ->
         CleanUpPanel(
@@ -121,7 +129,9 @@ fun PostCaptureComponent(
     onShowNext: () -> Unit = {},
     onShowPrevious: () -> Unit = {},
     // FilmMaster: opens Clean Up, for videos.
-    onCleanUp: (() -> Unit)? = null
+    onCleanUp: (() -> Unit)? = null,
+    // FilmMaster: opens the editor.
+    onEdit: (() -> Unit)? = null
 ) {
     when (uiState) {
         PostCaptureUiState.Loading -> {
@@ -158,6 +168,9 @@ fun PostCaptureComponent(
                     SaveCurrentMediaButton(modifier = it, onClick = onSaveMedia)
                 },
                 shareButton = {
+                    if (onEdit != null && uiState.viewerUiState is MediaViewerUiState.Content.Image) {
+                        EditButton(onClick = onEdit)
+                    }
                     if (onCleanUp != null && uiState.viewerUiState is MediaViewerUiState.Content.Video) {
                         CleanUpButton(onClick = onCleanUp)
                     }
