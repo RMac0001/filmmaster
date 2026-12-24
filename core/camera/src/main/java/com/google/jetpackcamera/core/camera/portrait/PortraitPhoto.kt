@@ -45,21 +45,39 @@ private const val TAG = "PortraitPhoto"
 object PortraitPhoto {
     /** Returns the finished picture; [upright] is recycled. If anything fails, [upright]. */
     fun render(upright: Bitmap, settings: PortraitSettings): Bitmap {
+        val finished = try {
+            blurred(upright, settings)
+        } catch (e: Exception) {
+            Log.w(TAG, "Portrait failed; keeping the photo as taken", e)
+            null
+        }
+        if (finished == null) return upright
+        upright.recycle()
+        return finished
+    }
+
+    /**
+     * [upright] with the blur, or null when it has no subject. [sharp] says what stays sharp, for
+     * the picture shrunk to a given size, instead of the subject found here.
+     */
+    internal fun blurred(
+        upright: Bitmap,
+        settings: PortraitSettings,
+        sharp: ((width: Int, height: Int) -> ByteArray)? = null
+    ): Bitmap? {
         val scale = SMALL_LONG_SIDE.toFloat() / max(upright.width, upright.height)
         val small = upright.scale(
             (upright.width * scale).roundToInt().coerceAtLeast(1),
             (upright.height * scale).roundToInt().coerceAtLeast(1)
         )
         try {
-            val mask = subjectMask(small) ?: selfieMask(small) ?: run {
-                Log.w(TAG, "No subject mask; keeping the photo as taken")
-                return upright
-            }
+            val mask = sharp?.invoke(small.width, small.height)
+                ?: subjectMask(small) ?: selfieMask(small) ?: run {
+                    Log.w(TAG, "No subject mask; keeping the photo as taken")
+                    return null
+                }
             val faces = if (settings.retouch) faces(small) else emptyList()
-            return renderOnGpu(upright, small, mask, faces, settings).also { upright.recycle() }
-        } catch (e: Exception) {
-            Log.w(TAG, "Portrait failed; keeping the photo as taken", e)
-            return upright
+            return renderOnGpu(upright, small, mask, faces, settings)
         } finally {
             small.recycle()
         }
@@ -191,6 +209,13 @@ object PortraitPhoto {
                     GLES30.glGetUniformLocation(bokehProgram, "radius"),
                     settings.blurRadius * longSide / w,
                     settings.blurRadius * longSide / h
+                )
+                GLES30.glUniform1i(
+                    GLES30.glGetUniformLocation(bokehProgram, "style"), settings.style.ordinal
+                )
+                GLES30.glUniform1f(GLES30.glGetUniformLocation(bokehProgram, "sideways"), 0f)
+                GLES30.glUniform1i(
+                    GLES30.glGetUniformLocation(bokehProgram, "taps"), PortraitShaders.SAVED_TAPS
                 )
                 // The photo is already upright: the mask lines up with the picture.
                 val identity = FloatArray(16).also { android.opengl.Matrix.setIdentityM(it, 0) }

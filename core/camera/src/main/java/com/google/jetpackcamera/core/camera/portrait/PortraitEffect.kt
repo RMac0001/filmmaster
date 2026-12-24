@@ -16,6 +16,7 @@
 package com.google.jetpackcamera.core.camera.portrait
 
 import com.google.jetpackcamera.core.camera.looks.StampLayer
+import com.google.jetpackcamera.core.camera.looks.Upright
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.opengl.EGLSurface
@@ -237,6 +238,16 @@ private class PortraitProcessor(private val looks: Boolean) : SurfaceProcessor {
         GLES30.glUniformMatrix4fv(
             GLES30.glGetUniformLocation(bokehProgram, "bToQ"), 1, false, bToQ, 0
         )
+        GLES30.glUniform1i(
+            GLES30.glGetUniformLocation(bokehProgram, "style"), settings.style.ordinal
+        )
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(bokehProgram, "taps"), PortraitShaders.LIVE_TAPS)
+        // Whether up, as the phone is held, runs along b's x.
+        val turned = kotlin.math.abs(bToQ[0]) < kotlin.math.abs(bToQ[4])
+        val held = (Upright.shotRotation() - Upright.viewRotation) % 180 != 0
+        GLES30.glUniform1f(
+            GLES30.glGetUniformLocation(bokehProgram, "sideways"), if (turned != held) 1f else 0f
+        )
         core.draw(bokehProgram)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
 
@@ -264,6 +275,11 @@ private class PortraitProcessor(private val looks: Boolean) : SurfaceProcessor {
             GLES30.glUniform1i(
                 GLES30.glGetUniformLocation(compositeProgram, "light"),
                 if (looks) settings.light.ordinal else PortraitLight.NATURAL.ordinal
+            )
+            // The blur goes into the video after it is saved, so that it can be changed later.
+            GLES30.glUniform1f(
+                GLES30.glGetUniformLocation(compositeProgram, "allSharp"),
+                if (target.video && CinematicBlur.recordsClean) 1f else 0f
             )
             core.draw(compositeProgram)
             if (target.video) stamp.draw(core, target.size, outputMatrix)

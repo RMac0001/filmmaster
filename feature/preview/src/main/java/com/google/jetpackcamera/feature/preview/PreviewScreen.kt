@@ -30,6 +30,7 @@ import com.google.jetpackcamera.core.camera.looks.Stickers
 import com.google.jetpackcamera.feature.preview.tools.FilterSection
 import com.google.jetpackcamera.core.camera.looks.Filters
 import com.google.jetpackcamera.core.camera.horizon.HorizonLock
+import com.google.jetpackcamera.core.camera.portrait.CinematicBlur
 import com.google.jetpackcamera.core.camera.widescreen.Widescreen
 import com.google.jetpackcamera.ui.components.capture.LocalWidescreen
 import com.google.jetpackcamera.ui.components.capture.UnderwaterLock
@@ -248,6 +249,7 @@ fun PreviewScreen(
     val addMeGhost by AddMe.ghost.collectAsState()
     val exposureStack by MultiExposure.stack.collectAsState()
     val exposureBlend by MultiExposure.blend.collectAsState()
+    val blurWorking by CinematicBlur.working.collectAsState()
     val fanCamWorking by FanCam.working.collectAsState()
     val motionStatus by Motion.status.collectAsState()
     val motionStyle by viewModel.motionStyle.collectAsState()
@@ -325,6 +327,7 @@ fun PreviewScreen(
             ),
         LocalModeNote provides when {
             fanCamWorking -> "Making FanCam copy…"
+            blurWorking -> "Adding the blur…"
             cinematicPan == true -> "Cinematic Pan · Saved at half speed, no sound"
             fanCam == true -> "FanCam · Tap a person, then record"
             cinematicBlur == true -> "Cinematic Blur · Background blurred behind people"

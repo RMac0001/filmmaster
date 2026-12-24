@@ -45,8 +45,8 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
 
     // The two eyes' models run side by side.
     private val otherEye = Executors.newSingleThreadExecutor()
-    private val looks = mutableMapOf<Pair<Int, Int>, Target>()
-    private var finished: Target? = null
+    private val looks = mutableMapOf<Pair<Int, Int>, GlTarget>()
+    private var finished: GlTarget? = null
     private var lastTime: Long? = null
     private val points = List(FACE_POINTS * 3) { SteadyValue(POINT_CUTOFF, POINT_BETA) }
     private val gazeUp = SteadyValue(GAZE_CUTOFF, GAZE_BETA)
@@ -95,7 +95,7 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
 
     private fun draw(texture: Int, width: Int, height: Int): Int {
         val target = finished?.takeIf { it.width == width && it.height == height }
-            ?: Target(width, height, hdr).also {
+            ?: GlTarget(width, height, hdr).also {
                 finished?.release()
                 finished = it
             }
@@ -130,7 +130,7 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
         override val height: Int
     ) : FaceView {
         override fun look(box: EyeBox, columns: Int, rows: Int): FloatArray {
-            val target = looks.getOrPut(columns to rows) { Target(columns, rows, false) }
+            val target = looks.getOrPut(columns to rows) { GlTarget(columns, rows, false) }
             val bytes = ByteBuffer.allocateDirect(columns * rows * 4).order(ByteOrder.nativeOrder())
             target.draw {
                 GLES30.glUseProgram(lookProgram)
@@ -334,42 +334,6 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
     }
 
     /** A texture to draw into. */
-    private class Target(val width: Int, val height: Int, half: Boolean) {
-        val texture: Int
-        private val framebuffer: Int
-
-        init {
-            val before = IntArray(1)
-            GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, before, 0)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-            texture = if (half) {
-                glTexture(GLES30.GL_RGBA16F, width, height, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT)
-            } else {
-                glTexture(GLES30.GL_RGBA8, width, height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE)
-            }
-            framebuffer = glFramebuffer(texture)
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, before[0])
-        }
-
-        /** Runs [draw] into this and puts back what was drawn into before. */
-        inline fun draw(draw: () -> Unit) {
-            val before = IntArray(1)
-            val port = IntArray(4)
-            GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, before, 0)
-            GLES30.glGetIntegerv(GLES30.GL_VIEWPORT, port, 0)
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, framebuffer)
-            GLES30.glViewport(0, 0, width, height)
-            draw()
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, before[0])
-            GLES30.glViewport(port[0], port[1], port[2], port[3])
-        }
-
-        fun release() {
-            GLES30.glDeleteFramebuffers(1, intArrayOf(framebuffer), 0)
-            GLES30.glDeleteTextures(1, intArrayOf(texture), 0)
-        }
-    }
-
     private companion object {
         const val MAX_TURN = 30f
         const val MIN_TURN = 0.05f

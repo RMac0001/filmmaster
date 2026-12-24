@@ -29,6 +29,7 @@ import androidx.media3.effect.GlShaderProgram
 import com.google.jetpackcamera.core.camera.looks.FilterParams
 import com.google.jetpackcamera.core.camera.looks.lutTexture
 import com.google.jetpackcamera.core.camera.looks.uploadLut
+import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
 import com.google.jetpackcamera.core.camera.portrait.bindSampler
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -41,9 +42,12 @@ data class VideoEdit(
     val endMillis: Long? = null,
     val muted: Boolean = false,
     /** Turns the eyes to the lens; null leaves them alone. */
-    val eyes: EyeContact? = null
+    val eyes: EyeContact? = null,
+    /** Blurs what is behind the people, or the people; null leaves all sharp. */
+    val blur: PortraitSettings? = null
 ) {
-    val changesPicture get() = geometry != EditGeometry() || look != EditLook() || eyes != null
+    val changesPicture get() = geometry != EditGeometry() || look != EditLook() || eyes != null ||
+        blur != null
 }
 
 /** FilmMaster: the photo editor's changes, on a video. */
@@ -77,6 +81,7 @@ private class VideoEditProgram(
     private val lut = lutTexture()
     private var lutFor: FilterParams? = null
     private var eyes: EyeTurner? = null
+    private var blur: FrameBlur? = null
     private var input = Size(1, 1)
     private var output = Size(1, 1)
 
@@ -92,10 +97,14 @@ private class VideoEditProgram(
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         try {
             val now = edit()
-            val frame = now.eyes?.let { contact ->
+            val turned = now.eyes?.let { contact ->
                 val turner = eyes ?: EyeTurner(context, hdr).also { eyes = it }
                 turner.turn(inputTexId, input.width, input.height, presentationTimeUs, contact)
             } ?: inputTexId
+            val frame = now.blur?.let { settings ->
+                val blurrer = blur ?: FrameBlur(hdr).also { blur = it }
+                blurrer.blur(turned, input.width, input.height, presentationTimeUs, settings)
+            } ?: turned
             GLES30.glClearColor(0f, 0f, 0f, 1f)
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
             if (fitInto != null) {
@@ -129,6 +138,7 @@ private class VideoEditProgram(
     override fun release() {
         super.release()
         eyes?.release()
+        blur?.release()
         GLES30.glDeleteProgram(program)
         GLES30.glDeleteTextures(1, intArrayOf(lut), 0)
     }

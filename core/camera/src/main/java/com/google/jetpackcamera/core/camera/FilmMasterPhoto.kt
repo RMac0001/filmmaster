@@ -37,6 +37,7 @@ import com.google.jetpackcamera.core.camera.looks.PhotoLook
 import com.google.jetpackcamera.core.camera.looks.SelfieFraming
 import com.google.jetpackcamera.core.camera.portrait.PortraitPhoto
 import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
+import com.google.jetpackcamera.core.camera.portrait.SharpOriginals
 import com.google.jetpackcamera.core.camera.widescreen.Widescreen
 import com.google.jetpackcamera.core.camera.widescreen.WidescreenFraming
 import java.io.ByteArrayInputStream
@@ -118,6 +119,10 @@ object FilmMasterPhoto {
     ): Uri {
         val jpeg = resolver.openInputStream(uri)!!.use { it.readBytes() }
         val exif = ExifInterface(ByteArrayInputStream(jpeg))
+        // FilmMaster: the sharp photo is kept, for changing the blur later (Phase 8).
+        if (portrait != null) {
+            SharpOriginals.keep(resolver, uri, portrait) { it.writeBytes(jpeg) }
+        }
         val bitmap = uprightBitmap(jpeg, exif)
             // FilmMaster: Selfie Framing's crop (Phase 8).
             .let { if (framing != null) SelfieFraming.crop(it, framing, exif.isFlipped) else it }

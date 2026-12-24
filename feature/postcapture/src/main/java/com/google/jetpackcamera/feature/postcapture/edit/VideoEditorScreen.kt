@@ -61,7 +61,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.ContentFrame
 import com.google.jetpackcamera.core.camera.edit.EyeAim
 import com.google.jetpackcamera.core.camera.edit.EyeContact
-import com.google.jetpackcamera.core.camera.edit.VideoEdit
 import com.google.jetpackcamera.core.camera.looks.Filters
 import com.google.jetpackcamera.feature.postcapture.R
 import java.util.Locale
@@ -79,7 +78,7 @@ internal fun VideoEditorScreen(
     val edit = state.edit
     val facts = state.facts
     EditorFrame(
-        changed = edit != VideoEdit(),
+        changed = edit != state.opening,
         busy = state.saving?.let { "Saving a copy… ${(it * 100).roundToInt()}%" }
             ?: state.finding?.let { "Finding where the eyes look…" },
         progress = state.saving ?: state.finding,
@@ -167,6 +166,11 @@ internal fun VideoEditorScreen(
                         onFinished = viewModel::finishStep
                     )
                 }
+                VideoEditTool.BLUR -> BlurPanel(
+                    blur = edit.blur,
+                    hint = "Works on videos with people in them",
+                    onChange = { blur -> viewModel.edit { it.copy(blur = blur) } }
+                )
                 VideoEditTool.EYES -> EyesPanel(edit.eyes, viewModel)
             }
         },

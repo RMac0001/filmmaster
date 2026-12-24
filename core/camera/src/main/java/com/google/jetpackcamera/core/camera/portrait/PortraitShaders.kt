@@ -25,6 +25,10 @@ package com.google.jetpackcamera.core.camera.portrait
 // because some phones (this one) already turn the texture upright in that matrix.
 
 internal object PortraitShaders {
+    /** [BOKEH] samples, live and for saved pictures, where too few would show as ripples. */
+    const val LIVE_TAPS = 64
+    const val SAVED_TAPS = 200
+
     const val VERTEX = """#version 300 es
 in vec2 pos;
 out vec2 uv;
@@ -79,9 +83,10 @@ void main() {
 """
 
     /**
-     * A lens-like disc blur: 64 taps on a sunflower spiral. Taps on the subject count for little,
-     * so the subject doesn't bleed into the background, and bright taps count more, so lights
-     * become round bokeh balls.
+     * A lens-like blur: `taps` samples on a sunflower spiral, bent to the lens style. Taps on the subject
+     * count for little, so the subject doesn't bleed into the background, and bright taps count
+     * more, so lights become bokeh balls. `style` is a BlurStyle; `sideways` says that the
+     * picture's up runs along x.
      */
     const val BOKEH = """#version 300 es
 precision highp float;
@@ -89,23 +94,44 @@ in vec2 uv;
 uniform sampler2D src;
 uniform sampler2D mask;
 uniform vec2 radius;
+uniform int style;
+uniform float sideways;
+uniform int taps;
 $MASK_UV
 out vec4 color;
 void main() {
     vec3 sum = vec3(0.0);
     float total = 0.0;
-    for (int i = 0; i < 64; i++) {
-        float r = sqrt((float(i) + 0.5) / 64.0);
+    // From the middle of the picture, 1 at the corners.
+    vec2 fromMiddle = (uv - 0.5) / radius;
+    float far = length(fromMiddle) / length(0.5 / radius);
+    vec2 outward = far > 0.001 ? normalize(fromMiddle) : vec2(1.0, 0.0);
+    vec2 around = vec2(-outward.y, outward.x);
+    float swirl = smoothstep(0.1, 0.9, far);
+    float glow = style == 3 ? 1.0 : 0.0;
+    for (int i = 0; i < taps; i++) {
+        float r = sqrt((float(i) + 0.5) / float(taps));
         float a = float(i) * 2.39996323;
-        vec2 p = uv + vec2(cos(a), sin(a)) * r * radius;
+        vec2 k = vec2(cos(a), sin(a)) * r;
+        if (style == 1) {
+            k = outward * k.x * (1.0 - 0.75 * swirl) + around * k.y * (1.0 + 0.7 * swirl);
+        } else if (style == 2) {
+            k *= sideways > 0.5 ? vec2(1.25, 0.55) : vec2(0.55, 1.25);
+        } else if (style == 3) {
+            k *= 1.35;
+        }
+        vec2 p = uv + k * radius;
         vec3 c = texture(src, p).rgb;
         float background = 1.0 - smoothstep(0.3, 0.7, texture(mask, maskUv(p)).r);
-        float bright = 1.0 + 6.0 * smoothstep(0.8, 1.0, max(c.r, max(c.g, c.b)));
-        float w = bright * (0.03 + background);
+        float light = smoothstep(mix(0.8, 0.6, glow), 1.0, max(c.r, max(c.g, c.b)));
+        float bright = 1.0 + mix(6.0, 11.0, glow) * light;
+        float w = bright * (0.03 + background) * mix(1.0, exp(-2.2 * r * r), glow);
         sum += c * w;
         total += w;
     }
-    color = vec4(sum / total, 1.0);
+    vec3 c = sum / total;
+    // The haze a soft lens spreads around lights.
+    color = vec4(mix(c, 1.0 - (1.0 - c) * (1.0 - 0.18 * c), glow), 1.0);
 }
 """
 
@@ -148,6 +174,7 @@ uniform sampler2D blurred;
 uniform sampler2D mask;
 uniform mat4 st;
 uniform mat4 toB;
+uniform float allSharp;
 $MASK_UV
 $LOOK
 out vec4 color;
@@ -155,7 +182,7 @@ void main() {
     vec2 b = (toB * vec4(uv, 0.0, 1.0)).xy;
     vec3 sharp = texture(cam, (st * vec4(b, 0.0, 1.0)).xy).rgb;
     vec2 m = maskUv(b);
-    float subject = smoothstep(0.3, 0.7, texture(mask, m).r);
+    float subject = max(smoothstep(0.3, 0.7, texture(mask, m).r), allSharp);
     color = vec4(portrait(sharp, texture(blurred, b).rgb, subject, m), 1.0);
 }
 """

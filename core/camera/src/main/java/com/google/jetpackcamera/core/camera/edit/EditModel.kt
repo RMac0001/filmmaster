@@ -16,6 +16,7 @@
 package com.google.jetpackcamera.core.camera.edit
 
 import com.google.jetpackcamera.core.camera.looks.PhotoFilter
+import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -155,5 +156,9 @@ data class PhotoEdit(
     val backdrop: Backdrop = Backdrop.Original,
     /** The subjects, by number, that count as background. */
     val leftOut: Set<Int> = emptySet(),
-    val stickers: List<PlacedSticker> = emptyList()
+    val stickers: List<PlacedSticker> = emptyList(),
+    val blur: PhotoBlur? = null
 )
+
+/** The lens blur, and the subjects by number that stay sharp; null is all of them. */
+data class PhotoBlur(val settings: PortraitSettings, val sharp: Set<Int>? = null)

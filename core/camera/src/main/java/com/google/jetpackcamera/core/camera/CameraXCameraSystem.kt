@@ -33,6 +33,7 @@ import com.google.jetpackcamera.core.camera.motion.MOTION_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.panorama.PANORAMA_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.panorama.Panorama
 import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_SUB_MODE_ID
+import com.google.jetpackcamera.core.camera.portrait.SharpOriginals
 import com.google.jetpackcamera.core.camera.widescreen.WIDESCREEN_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.widescreen.Widescreen
 import com.google.jetpackcamera.core.camera.motionphoto.MotionPhoto
@@ -304,6 +305,8 @@ class CameraXCameraSystem(
     private val lowLightBoostEffectProvider: LowLightBoostEffectProvider?
 
     init {
+        // FilmMaster: where Portrait and Cinematic Blur keep what the camera saw.
+        SharpOriginals.setUp(application)
         val entry = availabilityCheckers.entries.firstOrNull()
         if (entry == null) {
             Log.d(TAG, "No LowLightBoost implementation found.")

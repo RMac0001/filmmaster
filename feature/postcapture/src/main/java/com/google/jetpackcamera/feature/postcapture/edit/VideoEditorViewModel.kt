@@ -38,11 +38,13 @@ import com.google.jetpackcamera.core.camera.edit.VideoFacts
 import com.google.jetpackcamera.core.camera.edit.videoEditPreview
 import com.google.jetpackcamera.core.camera.looks.FilterParams
 import com.google.jetpackcamera.core.camera.looks.PhotoFilter
+import com.google.jetpackcamera.core.camera.portrait.SharpOriginals
 import com.google.jetpackcamera.settings.keep.SettingsToKeepStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +56,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val TAG = "VideoEditor"
 private const val STRIP_PICTURES = 8
@@ -66,6 +69,7 @@ internal enum class VideoEditTool(val label: String) {
     CROP("Crop"),
     ADJUST("Adjust"),
     FILTERS("Filters"),
+    BLUR("Blur"),
     EYES("Eye Contact")
 }
 
@@ -79,6 +83,10 @@ internal data class VideoEditorState(
     val preview: IntSize? = null,
     val strip: List<Bitmap> = emptyList(),
     val edit: VideoEdit = VideoEdit(),
+    /** What the edits are made on: the video, or a Cinematic Blur video before its blur. */
+    val source: Uri = video,
+    /** The edit it opened with: nothing, or a Cinematic Blur video's own blur. */
+    val opening: VideoEdit = VideoEdit(),
     val tool: VideoEditTool = VideoEditTool.TRIM,
     val comparing: Boolean = false,
     val playing: Boolean = false,
@@ -94,7 +102,7 @@ internal data class VideoEditorState(
     /** What the preview shows: the whole picture while it is being cropped. */
     val previewed: VideoEdit
         get() = when {
-            comparing -> VideoEdit()
+            comparing -> opening
             tool == VideoEditTool.CROP ->
                 edit.copy(geometry = edit.geometry.copy(crop = CropRect.FULL))
             else -> edit
@@ -132,8 +140,11 @@ internal class VideoEditorViewModel @Inject constructor(
         close()
         _state.value = VideoEditorState(video)
         work = viewModelScope.launch {
+            val sharp = withContext(Dispatchers.IO) { SharpOriginals.of(context, video) }
+            val source = sharp?.let { Uri.fromFile(it.file) } ?: video
+            val opening = VideoEdit(blur = sharp?.settings)
             val facts = try {
-                VideoEdits.facts(context, video)
+                VideoEdits.facts(context, source)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -144,7 +155,7 @@ internal class VideoEditorViewModel @Inject constructor(
             val opened = ExoPlayer.Builder(context).build().apply {
                 repeatMode = Player.REPEAT_MODE_ONE
                 setSeekParameters(SeekParameters.EXACT)
-                setMediaItem(MediaItem.fromUri(video))
+                setMediaItem(MediaItem.fromUri(source))
                 addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(playing: Boolean) {
                         _state.update { it?.copy(playing = playing) }
@@ -157,10 +168,19 @@ internal class VideoEditorViewModel @Inject constructor(
                 })
             }
             player = opened
-            previewed = VideoEdit()
-            _state.update { it?.copy(facts = facts, player = opened) }
+            previewed = opening
+            steps = EditSteps(opening)
+            _state.update {
+                it?.copy(
+                    facts = facts,
+                    player = opened,
+                    source = source,
+                    opening = opening,
+                    edit = opening
+                )
+            }
             launch {
-                VideoEdits.strip(context, video, facts.millis, STRIP_PICTURES) { picture ->
+                VideoEdits.strip(context, source, facts.millis, STRIP_PICTURES) { picture ->
                     _state.update { it?.copy(strip = it.strip + picture) }
                 }
             }
@@ -260,10 +280,10 @@ internal class VideoEditorViewModel @Inject constructor(
         finding = viewModelScope.launch {
             val found = try {
                 when (aim) {
-                    EyeAim.USUAL -> EyeContacts.usual(context, now.video, facts.millis) { progress ->
+                    EyeAim.USUAL -> EyeContacts.usual(context, now.source, facts.millis) { progress ->
                         _state.update { it?.copy(finding = progress) }
                     }
-                    EyeAim.LENS -> EyeContacts.lookingAtLens(context, now.video, at)
+                    EyeAim.LENS -> EyeContacts.lookingAtLens(context, now.source, at)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -287,7 +307,7 @@ internal class VideoEditorViewModel @Inject constructor(
         _state.update { it?.copy(saving = 0f, message = null) }
         saving = viewModelScope.launch {
             try {
-                val copy = VideoEdits.save(context, now.video, now.edit) { progress ->
+                val copy = VideoEdits.save(context, now.source, now.edit) { progress ->
                     _state.update { it?.copy(saving = progress) }
                 }
                 close()
