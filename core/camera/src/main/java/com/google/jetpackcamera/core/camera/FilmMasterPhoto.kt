@@ -35,6 +35,8 @@ import com.google.jetpackcamera.core.camera.looks.ActiveFilter
 import com.google.jetpackcamera.core.camera.looks.PhotoLook
 import com.google.jetpackcamera.core.camera.portrait.PortraitPhoto
 import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
+import com.google.jetpackcamera.core.camera.widescreen.Widescreen
+import com.google.jetpackcamera.core.camera.widescreen.WidescreenFraming
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -73,20 +75,23 @@ object FilmMasterPhoto {
         uri: Uri,
         portrait: PortraitSettings? = null,
         filter: ActiveFilter? = null,
-        stickers: PhotoStickers? = null
+        stickers: PhotoStickers? = null,
+        widescreen: WidescreenFraming? = null
     ): Uri {
         val stamp = timestamp
         val toHeif = heif && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
         val look = sceneLook
         if (!stamp && !toHeif && look == null && portrait == null && filter == null &&
-            stickers == null
+            stickers == null && widescreen == null
         ) {
             return uri
         }
         return mutex.withLock {
             withContext(Dispatchers.IO) {
                 try {
-                    processLocked(resolver, uri, stamp, toHeif, look, portrait, filter, stickers)
+                    processLocked(
+                        resolver, uri, stamp, toHeif, look, portrait, filter, stickers, widescreen
+                    )
                 } catch (e: Exception) {
                     Log.w(TAG, "Couldn't finish the photo; keeping the JPEG", e)
                     uri
@@ -103,17 +108,21 @@ object FilmMasterPhoto {
         look: SceneLook?,
         portrait: PortraitSettings?,
         filter: ActiveFilter?,
-        stickers: PhotoStickers?
+        stickers: PhotoStickers?,
+        widescreen: WidescreenFraming?
     ): Uri {
         val jpeg = resolver.openInputStream(uri)!!.use { it.readBytes() }
         val exif = ExifInterface(ByteArrayInputStream(jpeg))
         val bitmap = uprightBitmap(jpeg, exif)
+            // FilmMaster: Widescreen's 65:24 strip (Phase 8).
+            .let { if (widescreen != null) Widescreen.crop(it, widescreen) else it }
             // FilmMaster: Portrait mode's background blur and light (Phase 5).
             .let { if (portrait != null) PortraitPhoto.render(it, portrait) else it }
             .let { look?.applyTo(it) ?: it }
             .let { if (filter != null) PhotoLook.render(it, filter) else it }
         stickers?.drawOn(bitmap, exif.isFlipped)
         if (stamp) drawStamp(bitmap, captureDate(exif))
+        if (widescreen != null) Widescreen.develop(bitmap, exif.rotationDegrees, exif.isFlipped)
 
         // The pixels are now upright, so the copied EXIF says so too.
         val encoded = ByteArrayOutputStream().also {

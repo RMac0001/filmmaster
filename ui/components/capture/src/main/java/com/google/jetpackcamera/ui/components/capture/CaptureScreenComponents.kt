@@ -1016,6 +1016,8 @@ fun PreviewDisplay(
                     implementationMode = implementationMode,
                     coordinateTransformer = coordinateTransformer
                 )
+                // FilmMaster: Widescreen's strip and developing photo.
+                if (LocalWidescreen.current) WidescreenOverlay(Modifier.fillMaxSize())
                 // FilmMaster: rule-of-thirds grid.
                 if (LocalShowThirdsGrid.current) {
                     ThirdsGrid(Modifier.fillMaxSize())
