@@ -32,7 +32,9 @@ import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import androidx.heifwriter.HeifWriter
 import com.google.jetpackcamera.core.camera.looks.ActiveFilter
+import com.google.jetpackcamera.core.camera.looks.Framing
 import com.google.jetpackcamera.core.camera.looks.PhotoLook
+import com.google.jetpackcamera.core.camera.looks.SelfieFraming
 import com.google.jetpackcamera.core.camera.portrait.PortraitPhoto
 import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
 import com.google.jetpackcamera.core.camera.widescreen.Widescreen
@@ -76,13 +78,14 @@ object FilmMasterPhoto {
         portrait: PortraitSettings? = null,
         filter: ActiveFilter? = null,
         stickers: PhotoStickers? = null,
-        widescreen: WidescreenFraming? = null
+        widescreen: WidescreenFraming? = null,
+        framing: Framing? = null
     ): Uri {
         val stamp = timestamp
         val toHeif = heif && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
         val look = sceneLook
         if (!stamp && !toHeif && look == null && portrait == null && filter == null &&
-            stickers == null && widescreen == null
+            stickers == null && widescreen == null && framing == null
         ) {
             return uri
         }
@@ -90,7 +93,8 @@ object FilmMasterPhoto {
             withContext(Dispatchers.IO) {
                 try {
                     processLocked(
-                        resolver, uri, stamp, toHeif, look, portrait, filter, stickers, widescreen
+                        resolver, uri, stamp, toHeif, look, portrait, filter, stickers, widescreen,
+                        framing
                     )
                 } catch (e: Exception) {
                     Log.w(TAG, "Couldn't finish the photo; keeping the JPEG", e)
@@ -109,11 +113,14 @@ object FilmMasterPhoto {
         portrait: PortraitSettings?,
         filter: ActiveFilter?,
         stickers: PhotoStickers?,
-        widescreen: WidescreenFraming?
+        widescreen: WidescreenFraming?,
+        framing: Framing?
     ): Uri {
         val jpeg = resolver.openInputStream(uri)!!.use { it.readBytes() }
         val exif = ExifInterface(ByteArrayInputStream(jpeg))
         val bitmap = uprightBitmap(jpeg, exif)
+            // FilmMaster: Selfie Framing's crop (Phase 8).
+            .let { if (framing != null) SelfieFraming.crop(it, framing, exif.isFlipped) else it }
             // FilmMaster: Widescreen's 65:24 strip (Phase 8).
             .let { if (widescreen != null) Widescreen.crop(it, widescreen) else it }
             // FilmMaster: Portrait mode's background blur and light (Phase 5).

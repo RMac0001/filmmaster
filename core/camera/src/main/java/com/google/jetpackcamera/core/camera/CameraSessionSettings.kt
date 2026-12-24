@@ -80,7 +80,9 @@ sealed interface PerpetualSessionSettings {
         // FilmMaster: Video mode's Single Take.
         val singleTake: Boolean = false,
         // FilmMaster: a filter is drawn into the viewfinder and the video.
-        val liveLook: Boolean = false
+        val liveLook: Boolean = false,
+        // FilmMaster: Selfie Framing crops the front camera's picture around the faces.
+        val selfieFraming: Boolean = false
     ) : PerpetualSessionSettings
 
     /**

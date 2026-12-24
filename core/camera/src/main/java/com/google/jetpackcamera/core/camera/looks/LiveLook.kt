@@ -32,6 +32,7 @@ import com.google.jetpackcamera.core.camera.portrait.EglCore
 import com.google.jetpackcamera.core.camera.portrait.bindSampler
 import com.google.jetpackcamera.core.camera.portrait.textureParameters
 import java.util.concurrent.Executor
+import kotlin.math.abs
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
@@ -84,14 +85,22 @@ internal class LiveLookEffect private constructor(
          * is released once its session is gone.
          */
         @Synchronized
-        fun create(targets: Int, filtered: Boolean = true): LiveLookEffect {
+        fun create(
+            targets: Int,
+            filtered: Boolean = true,
+            framing: Boolean = false
+        ): LiveLookEffect {
             current?.processor?.releaseLater()
-            return LiveLookEffect(targets, LiveLookProcessor(filtered)).also { current = it }
+            SelfieFraming.current = null
+            return LiveLookEffect(targets, LiveLookProcessor(filtered, framing)).also { current = it }
         }
     }
 }
 
-private class LiveLookProcessor(private val filtered: Boolean) : SurfaceProcessor {
+private class LiveLookProcessor(
+    private val filtered: Boolean,
+    private val framing: Boolean
+) : SurfaceProcessor {
     private val thread = HandlerThread("FilmMasterLook").apply { start() }
     private val handler = Handler(thread.looper)
     val executor = Executor { handler.post(it) }
@@ -105,6 +114,8 @@ private class LiveLookProcessor(private val filtered: Boolean) : SurfaceProcesso
     private var surfaceTexture: SurfaceTexture? = null
     private val stMatrix = FloatArray(16)
     private val outputMatrix = FloatArray(16)
+    private val wholeMatrix = FloatArray(16)
+    private val mover = FramingMover()
     private val stamp = StampLayer()
     private val stickers = if (filtered) StickerLayer(executor) else null
     private var inputSize = Size(1, 1)
@@ -172,15 +183,18 @@ private class LiveLookProcessor(private val filtered: Boolean) : SurfaceProcesso
             return
         }
         st.getTransformMatrix(stMatrix)
-        stickers?.track(core, cameraTexture, inputSize)
+        stickers?.track(core, cameraTexture, inputSize, framing)
         val filter = if (filtered) Filters.selected.value else null
         if (filter != null && filter.params != lutParams || lutParams == null) {
             lutParams = filter?.params ?: FilterParams()
             uploadLut(lut, lutParams!!)
         }
         val strength = if (filter == null) 0f else Filters.strength.value
+        if (framing) moveFraming(st.timestamp)
         for ((output, target) in outputs) {
-            output.updateTransformMatrix(outputMatrix, stMatrix)
+            output.updateTransformMatrix(wholeMatrix, stMatrix)
+            wholeMatrix.copyInto(outputMatrix)
+            if (framing) crop(outputMatrix, target)
             if (!core.makeCurrent(target.surface)) continue
             GLES30.glViewport(0, 0, target.size.width, target.size.height)
             GLES30.glUseProgram(program)
@@ -191,11 +205,70 @@ private class LiveLookProcessor(private val filtered: Boolean) : SurfaceProcesso
                 GLES30.glGetUniformLocation(program, "st"), 1, false, outputMatrix, 0
             )
             core.draw(program)
-            stickers?.draw(core, target.size, outputMatrix, inputSize)
-            if (target.video) stamp.draw(core, target.size, outputMatrix)
+            stickers?.draw(core, target.size, outputMatrix, inputSize, wholeMatrix)
+            if (target.video) stamp.draw(core, target.size, wholeMatrix)
             core.swap(target.surface, st.timestamp)
         }
         core.makeCurrentOffscreen()
+    }
+
+    /** The part of the sensor's picture an output shows: its middle and its size, as fractions. */
+    private class Shown(m: FloatArray) {
+        val x = (m[0] + m[4]) / 2 + m[12]
+        val y = (m[1] + m[5]) / 2 + m[13]
+        val width = abs(m[0]) + abs(m[4])
+        val height = abs(m[1]) + abs(m[5])
+    }
+
+    /** FilmMaster: Selfie Framing's next crop, from the faces the sticker layer follows. */
+    private fun moveFraming(nanos: Long) {
+        val output = outputs.entries.firstOrNull { !it.value.video } ?: outputs.entries.firstOrNull()
+            ?: return
+        output.key.updateTransformMatrix(wholeMatrix, stMatrix)
+        val shown = Shown(wholeMatrix)
+        val degrees = Upright.shotRotation()
+        val sideways = degrees % 180 != 0
+        val width = shown.width * inputSize.width
+        val height = shown.height * inputSize.height
+        val uprightWidth = if (sideways) height else width
+        val uprightHeight = if (sideways) width else height
+        val heads = stickers?.frames().orEmpty().map { face ->
+            val p = Upright.toBuffer(
+                (face.x / inputSize.width - shown.x) / shown.width,
+                (face.y / inputSize.height - shown.y) / shown.height,
+                -degrees
+            )
+            val across = face.unit / uprightWidth
+            val down = face.unit / uprightHeight
+            HeadBox(
+                0.5f + p.x - HEAD_SIDE * across,
+                0.5f + p.y - HEAD_UP * down,
+                0.5f + p.x + HEAD_SIDE * across,
+                0.5f + p.y + HEAD_DOWN * down
+            )
+        }
+        // Drawing on the picture needs it to hold still.
+        SelfieFraming.current = mover.step(heads, hold = Stickers.drawing.value, nanos)
+    }
+
+    /** Narrows [m], an output's matrix, to Selfie Framing's crop. */
+    private fun crop(m: FloatArray, target: Target) {
+        val now = mover.now
+        val shown = Shown(m)
+        val off = Upright.toBuffer(now.x - 0.5f, now.y - 0.5f, Upright.shotRotation())
+        val dx = off.x * shown.width
+        val dy = off.y * shown.height
+        if (!target.video) {
+            // The same crop in the viewfinder's own picture, for tap to focus.
+            val a = (dx * m[0] + dy * m[1]) / (m[0] * m[0] + m[1] * m[1])
+            val b = (dx * m[4] + dy * m[5]) / (m[4] * m[4] + m[5] * m[5])
+            SelfieFraming.inView = Framing(0.5f + a, 0.5f - b, now.size)
+            SelfieFraming.viewWidth = target.size.width.toFloat()
+            SelfieFraming.viewHeight = target.size.height.toFloat()
+        }
+        for (i in intArrayOf(0, 1, 4, 5)) m[i] *= now.size
+        m[12] = shown.x + dx - (m[0] + m[4]) / 2
+        m[13] = shown.y + dy - (m[1] + m[5]) / 2
     }
 
     private fun releaseInput() {
@@ -232,5 +305,10 @@ private class LiveLookProcessor(private val filtered: Boolean) : SurfaceProcesso
 
     private companion object {
         const val RELEASE_DELAY_MS = 3_000L
+
+        /** A head around the eyes, in units of the distance between them. */
+        const val HEAD_SIDE = 1.2f
+        const val HEAD_UP = 1.6f
+        const val HEAD_DOWN = 2f
     }
 }

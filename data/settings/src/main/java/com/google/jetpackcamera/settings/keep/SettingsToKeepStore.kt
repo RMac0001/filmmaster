@@ -119,7 +119,9 @@ data class CameraExtras(
     // Phase 8: a hint to wipe the lens when the picture looks hazy.
     val dirtyLens: Boolean = false,
     // Phase 8: the play/pause button on earbuds presses the shutter.
-    val earbudShutter: Boolean = false
+    val earbudShutter: Boolean = false,
+    // Phase 8: the front camera follows faces (a Camera Tools row).
+    val selfieFraming: Boolean = false
 )
 
 /** Phase 6: the Teleprompter's script and how it scrolls. */
@@ -189,7 +191,8 @@ class SettingsToKeepStore @Inject constructor(
             instantView = prefs[INSTANT_VIEW] ?: defaults.instantView,
             aiZoom = prefs[AI_ZOOM] ?: defaults.aiZoom,
             dirtyLens = prefs[DIRTY_LENS] ?: defaults.dirtyLens,
-            earbudShutter = prefs[EARBUD_SHUTTER] ?: defaults.earbudShutter
+            earbudShutter = prefs[EARBUD_SHUTTER] ?: defaults.earbudShutter,
+            selfieFraming = prefs[SELFIE_FRAMING] ?: defaults.selfieFraming
         )
     }
 
@@ -215,6 +218,7 @@ class SettingsToKeepStore @Inject constructor(
             prefs[AI_ZOOM] = extras.aiZoom
             prefs[DIRTY_LENS] = extras.dirtyLens
             prefs[EARBUD_SHUTTER] = extras.earbudShutter
+            prefs[SELFIE_FRAMING] = extras.selfieFraming
         }
     }
 
@@ -311,6 +315,7 @@ class SettingsToKeepStore @Inject constructor(
         val AI_ZOOM = booleanPreferencesKey("ai_zoom")
         val DIRTY_LENS = booleanPreferencesKey("dirty_lens")
         val EARBUD_SHUTTER = booleanPreferencesKey("earbud_shutter")
+        val SELFIE_FRAMING = booleanPreferencesKey("selfie_framing")
         val PROMPTER_SCRIPT = stringPreferencesKey("prompter_script")
         val PROMPTER_SPEED = intPreferencesKey("prompter_speed")
         val PROMPTER_SIZE = intPreferencesKey("prompter_size")

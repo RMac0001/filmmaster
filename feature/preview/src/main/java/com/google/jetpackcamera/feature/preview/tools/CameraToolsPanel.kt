@@ -193,6 +193,9 @@ internal fun CameraToolsPanel(
     onUnderwaterLock: () -> Unit = {},
     // FilmMaster: Portrait mode's choices; null outside Portrait.
     portrait: PortraitSettings? = null,
+    // FilmMaster: the crop that follows faces; null when the front camera isn't in use.
+    selfieFraming: Boolean? = null,
+    onSelfieFramingChange: (Boolean) -> Unit = {},
     // FilmMaster: Widescreen mode's framing; null outside Widescreen.
     widescreen: WidescreenFraming? = null,
     // FilmMaster: the Filter row; null outside Photo and Video.
@@ -235,6 +238,12 @@ internal fun CameraToolsPanel(
                 ToolChip("8x", slowMotionFps == SLOW_MOTION_FPS_8X) {
                     onSlowMotionFpsChange(SLOW_MOTION_FPS_8X)
                 }
+            }
+        }
+        if (selfieFraming != null) {
+            OptionRow("Selfie Framing") {
+                ToolChip("Off", !selfieFraming) { onSelfieFramingChange(false) }
+                ToolChip("On", selfieFraming) { onSelfieFramingChange(true) }
             }
         }
         if (widescreen != null) {

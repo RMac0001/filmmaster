@@ -67,6 +67,7 @@ import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraEffect
 import com.google.jetpackcamera.core.camera.looks.LiveLookEffect
+import com.google.jetpackcamera.core.camera.looks.SelfieFraming
 import com.google.jetpackcamera.core.camera.portrait.PortraitEffect
 import com.google.jetpackcamera.core.camera.singletake.SINGLE_TAKE_MILLIS
 import com.google.jetpackcamera.core.camera.singletake.SingleTake
@@ -374,6 +375,8 @@ internal suspend fun runSingleCameraSession(
                             )
                         }
                     }
+                    // FilmMaster: no Selfie Framing here, so no crop left over for photos.
+                    if (!sessionSettings.selfieFraming) SelfieFraming.current = null
                     // FilmMaster: Portrait mode's live background blur.
                     if (cameraEffect == null && sessionSettings.portrait) {
                         cameraEffect = PortraitEffect.create(CameraEffect.PREVIEW, looks = true)
@@ -392,7 +395,8 @@ internal suspend fun runSingleCameraSession(
                                 CameraEffect.PREVIEW
                             } else {
                                 CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE
-                            }
+                            },
+                            framing = sessionSettings.selfieFraming
                         )
                     }
                     if (cameraEffect == null) {

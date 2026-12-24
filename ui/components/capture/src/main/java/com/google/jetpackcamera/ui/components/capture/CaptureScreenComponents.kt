@@ -133,6 +133,8 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.geometry.Offset
+import com.google.jetpackcamera.core.camera.looks.SelfieFraming
 import com.google.jetpackcamera.core.camera.VideoRecordingState
 import com.google.jetpackcamera.model.AspectRatio
 import com.google.jetpackcamera.model.CaptureMode
@@ -982,7 +984,7 @@ fun PreviewDisplay(
                                 },
                                 onTap = {
                                     with(coordinateTransformer) {
-                                        val surfaceCoords = it.transform()
+                                        val surfaceCoords = it.transform().unframed()
                                         Log.d(
                                             "TAG",
                                             "onTapToFocus: " +
@@ -1000,7 +1002,7 @@ fun PreviewDisplay(
                                     if (ShutterTouch.held) return@longPress
                                     currentTracker?.stop()
                                     with(coordinateTransformer) {
-                                        val surfaceCoords = it.transform()
+                                        val surfaceCoords = it.transform().unframed()
                                         exposureOverlay.touch(it)
                                         currentExposureAdjust?.onLock(
                                             surfaceCoords.x,
@@ -1029,7 +1031,7 @@ fun PreviewDisplay(
                         state = tracker,
                         onFocus = { point ->
                             with(coordinateTransformer) {
-                                val surface = point.transform()
+                                val surface = point.transform().unframed()
                                 trackFocus(surface.x, surface.y)
                             }
                         },
@@ -1910,3 +1912,7 @@ internal fun CaptureModeToggleVideoSelectedPreview() {
 internal fun CaptureModeToggleDisabledPreview() {
     PreviewCaptureModeToggleButton(selectedCaptureMode = CaptureMode.IMAGE_ONLY, enabled = false)
 }
+
+/** FilmMaster: undoes Selfie Framing's crop, so focus lands where the finger did. */
+private fun Offset.unframed(): Offset =
+    SelfieFraming.toWholePicture(x, y).let { (wholeX, wholeY) -> Offset(wholeX, wholeY) }
