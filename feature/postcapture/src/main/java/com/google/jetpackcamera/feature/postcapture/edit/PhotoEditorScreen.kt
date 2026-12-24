@@ -222,6 +222,13 @@ internal fun PhotoEditorScreen(
                     onChange = { look -> viewModel.edit(finished = false) { it.copy(look = look) } },
                     onFinished = viewModel::finishStep
                 )
+                EditTool.TEXTURE -> TexturePanel(
+                    look = edit.look,
+                    onChange = { finished, look ->
+                        viewModel.edit(finished) { it.copy(look = look) }
+                    },
+                    onFinished = viewModel::finishStep
+                )
                 EditTool.BLUR -> BlurPanel(
                     blur = edit.blur?.settings,
                     hint = "Tap a person or thing to focus on it, or tap the background",
@@ -571,10 +578,10 @@ internal fun FilterPanel(
     onFinished: () -> Unit
 ) {
     ChipRow {
-        EditorChip("Off", look.filter == null) { onChange(true, look.copy(filter = null)) }
+        EditorChip("Off", look.filter == null) { onChange(true, look.with(null as PhotoFilter?)) }
         filters.forEach { filter ->
             EditorChip(filter.name, look.filter == filter) {
-                onChange(true, look.copy(filter = filter))
+                onChange(true, look.with(filter))
             }
         }
     }

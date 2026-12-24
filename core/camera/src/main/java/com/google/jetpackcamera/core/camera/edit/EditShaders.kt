@@ -16,6 +16,7 @@
 package com.google.jetpackcamera.core.camera.edit
 
 import android.opengl.GLES30
+import com.google.jetpackcamera.core.camera.looks.TextureShaders
 
 /** FilmMaster: the editor's shader, the same for photos and videos. */
 internal object EditShaders {
@@ -67,6 +68,10 @@ uniform vec4 tone;
 uniform vec3 color;
 uniform float sharpness;
 uniform float vignette;
+// Grain, the texture and its strength, and the grain's seed.
+uniform vec4 finish;
+${TextureShaders.GRAIN}
+${TextureShaders.TEXTURE}
 const vec3 LUMA = vec3(0.299, 0.587, 0.114);
 
 vec3 edited(vec3 c, vec2 p) {
@@ -87,7 +92,9 @@ vec3 edited(vec3 c, vec2 p) {
     const float n = 33.0;
     c = mix(c, texture(lut, (c * (n - 1.0) + 0.5) / n).rgb, strength);
     vec2 d = (p - 0.5) * shape;
-    return c * (1.0 - vignette * 0.85 * smoothstep(0.25, 1.05, length(d) * 1.414));
+    c *= 1.0 - vignette * 0.85 * smoothstep(0.25, 1.05, length(d) * 1.414);
+    c = textured(c, p, shape, finish.y, finish.z);
+    return grained(c, p, shape, finish.x, finish.w);
 }
 
 vec2 sourceAt(vec2 p) {
@@ -147,6 +154,7 @@ internal fun setEditUniforms(
     look: EditLook,
     width: Int,
     height: Int,
+    seed: Float,
     floats: (String, FloatArray) -> Unit
 ) {
     val m = geometry.toSource(width, height)
@@ -176,6 +184,10 @@ internal fun setEditUniforms(
         )
     )
     floats("sharpness", floatArrayOf(look[Adjustment.SHARPNESS]))
+    floats(
+        "finish",
+        floatArrayOf(look.grain, look.texture.ordinal.toFloat(), look.textureStrength, seed)
+    )
     floats("vignette", floatArrayOf(look[Adjustment.VIGNETTE]))
     floats("strength", floatArrayOf(if (look.filter == null) 0f else look.strength))
 }
@@ -186,8 +198,9 @@ internal fun setEditUniforms(
     geometry: EditGeometry,
     look: EditLook,
     width: Int,
-    height: Int
-) = setEditUniforms(geometry, look, width, height) { name, v ->
+    height: Int,
+    seed: Float = 0f
+) = setEditUniforms(geometry, look, width, height, seed) { name, v ->
     val at = GLES30.glGetUniformLocation(program, name)
     when (v.size) {
         1 -> GLES30.glUniform1f(at, v[0])

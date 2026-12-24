@@ -44,10 +44,18 @@ data class VideoEdit(
     /** Turns the eyes to the lens; null leaves them alone. */
     val eyes: EyeContact? = null,
     /** Blurs what is behind the people, or the people; null leaves all sharp. */
-    val blur: PortraitSettings? = null
+    val blur: PortraitSettings? = null,
+    /** The part of a slow-motion video that stays slow; null is all of it. */
+    val slow: SlowPart? = null
 ) {
     val changesPicture get() = geometry != EditGeometry() || look != EditLook() || eyes != null ||
         blur != null
+}
+
+/** Slow from [startMillis] to [endMillis]; the rest plays [times] faster, at its real speed. */
+data class SlowPart(val startMillis: Long, val endMillis: Long, val times: Int) {
+    fun speedAt(millis: Long): Float =
+        if (millis in startMillis until endMillis) 1f else times.toFloat()
 }
 
 /** FilmMaster: the photo editor's changes, on a video. */
@@ -125,7 +133,9 @@ private class VideoEditProgram(
             }
             bindSampler(program, "src", 0, GLES30.GL_TEXTURE_2D, frame)
             bindSampler(program, "lut", 1, GLES30.GL_TEXTURE_3D, lut)
-            setEditUniforms(program, now.geometry, now.look, input.width, input.height)
+            // The same frame gets the same grain each time it is drawn.
+            val seed = (presentationTimeUs / 1000 % 1009).toFloat()
+            setEditUniforms(program, now.geometry, now.look, input.width, input.height, seed)
             GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "hdr"), if (hdr) 1f else 0f)
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)

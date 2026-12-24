@@ -53,6 +53,7 @@ import com.google.jetpackcamera.core.camera.looks.Filters
 import com.google.jetpackcamera.core.camera.looks.PhotoFilter
 import com.google.jetpackcamera.feature.preview.pro.LabeledChips
 import com.google.jetpackcamera.feature.preview.pro.PanelChip
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -109,8 +110,8 @@ internal fun FilterSection(
             }
             PanelChip("Done", true) { deleting = false }
         } else {
-            PanelChip("Off", selected == null) { Filters.select(null) }
-            (Filters.BUILT_IN + myFilters).forEach { filter ->
+            PanelChip("Off", selected?.film != false) { Filters.select(null) }
+            (Filters.BUILT_IN.filterNot { it.film } + myFilters).forEach { filter ->
                 PanelChip(filter.name, selected == filter) { Filters.select(filter) }
             }
             PanelChip("+ From Photo", false) {
@@ -119,6 +120,23 @@ internal fun FilterSection(
                 )
             }
             if (myFilters.isNotEmpty()) PanelChip("Edit", false) { deleting = true }
+        }
+    }
+    // FilmMaster: Phase 8, the film looks and their grain.
+    val grain by Filters.grain.collectAsState()
+    LabeledChips("Film Look") {
+        PanelChip("Off", selected?.film != true) { Filters.select(null) }
+        Filters.BUILT_IN.filter { it.film }.forEach { filter ->
+            PanelChip(filter.name, selected == filter) { Filters.select(filter) }
+        }
+    }
+    if (selected != null) {
+        LabeledChips("Grain") {
+            // A look's own amount lights up the nearest chip.
+            val nearest = Filters.GRAINS.minBy { abs(it.second - grain) }
+            Filters.GRAINS.forEach { choice ->
+                PanelChip(choice.first, choice == nearest) { Filters.setGrain(choice.second) }
+            }
         }
     }
     if (failed) Text("Couldn't read that photo.", color = Color.White)

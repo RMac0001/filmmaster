@@ -16,6 +16,7 @@
 package com.google.jetpackcamera.core.camera.edit
 
 import com.google.jetpackcamera.core.camera.looks.PhotoFilter
+import com.google.jetpackcamera.core.camera.looks.Texture
 import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
 import kotlin.math.abs
 import kotlin.math.cos
@@ -134,9 +135,19 @@ enum class Adjustment(val label: String, val min: Float = -1f) {
 data class EditLook(
     val adjustments: Map<Adjustment, Float> = emptyMap(),
     val filter: PhotoFilter? = null,
-    val strength: Float = 1f
+    val strength: Float = 1f,
+    /** Film grain, 0 to 1. */
+    val grain: Float = 0f,
+    val texture: Texture = Texture.NONE,
+    val textureStrength: Float = 0.6f
 ) {
     operator fun get(adjustment: Adjustment): Float = adjustments[adjustment] ?: 0f
+
+    /** [filter] with the grain it comes with, unless the grain was already set by hand. */
+    fun with(filter: PhotoFilter?): EditLook = copy(
+        filter = filter,
+        grain = if (grain == (this.filter?.grain ?: 0f)) filter?.grain ?: 0f else grain
+    )
 
     fun with(adjustment: Adjustment, value: Float): EditLook = copy(
         adjustments = if (value == 0f) {

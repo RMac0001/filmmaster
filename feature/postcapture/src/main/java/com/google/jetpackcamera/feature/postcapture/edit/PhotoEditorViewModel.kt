@@ -64,6 +64,7 @@ internal enum class EditTool(val label: String) {
     CROP("Crop"),
     ADJUST("Adjust"),
     FILTERS("Filters"),
+    TEXTURE("Texture"),
     ERASE("Erase"),
     BLUR("Blur"),
     BACKGROUND("Background"),

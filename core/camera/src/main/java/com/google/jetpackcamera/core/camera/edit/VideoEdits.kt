@@ -19,9 +19,13 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.FrameDropEffect
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -32,7 +36,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** A video's upright size and its length. */
-data class VideoFacts(val width: Int, val height: Int, val millis: Long)
+data class VideoFacts(
+    val width: Int,
+    val height: Int,
+    val millis: Long,
+    /** How many times slower than life it was recorded, or 1. */
+    val slowedBy: Int = 1
+)
 
 /** FilmMaster: reads videos for the editor and saves edited copies. */
 @OptIn(UnstableApi::class)
@@ -48,9 +58,20 @@ object VideoEdits {
             VideoFacts(
                 if (sideways) height else width,
                 if (sideways) width else height,
-                number(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                number(MediaMetadataRetriever.METADATA_KEY_DURATION),
+                slowedBy(context, video, reader)
             )
         }
+    }
+
+    private fun slowedBy(context: Context, video: Uri, reader: MediaMetadataRetriever): Int {
+        val name = context.contentResolver.query(
+            video, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null
+        )?.use { if (it.moveToFirst()) it.getString(0) else null }
+        if (name == null || SLOW_MOTION !in name) return 1
+        val rate = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)
+            ?.toFloatOrNull() ?: 0f
+        return if (rate in 90f..180f) 4 else 8
     }
 
     /** [count] small pictures spread over [video], for the trim strip; [onEach] gets each one. */
@@ -108,11 +129,15 @@ object VideoEdits {
             )
                 .setRemoveAudio(edit.muted)
                 .apply {
-                    if (edit.changesPicture) {
-                        setEffects(
-                            Effects(emptyList(), listOf(VideoEditEffect({ edit }, fitInto = null)))
-                        )
+                    val effects = buildList {
+                        // Sped-up parts would have hundreds of frames a second.
+                        if (edit.slow != null) {
+                            add(FrameDropEffect.createDefaultFrameDropEffect(SPED_UP_FPS))
+                        }
+                        if (edit.changesPicture) add(VideoEditEffect({ edit }, fitInto = null))
                     }
+                    if (effects.isNotEmpty()) setEffects(Effects(emptyList(), effects))
+                    edit.slow?.let { setSpeed(SlowPartSpeed(it, edit.startMillis)) }
                 }
                 .build()
             val composition = Composition.Builder(EditedMediaItemSequence.Builder(item).build()).build()
@@ -136,4 +161,24 @@ object VideoEdits {
     }
 
     private const val STRIP_SIDE = 160
+    private const val SPED_UP_FPS = 30f
+
+    /** In the names of Slow Motion's videos. */
+    private const val SLOW_MOTION = "SlowMotion"
+}
+
+/** [slow] for the exporter, whose clock starts at the trimmed start, [offsetMillis]. */
+@OptIn(UnstableApi::class)
+internal class SlowPartSpeed(private val slow: SlowPart, offsetMillis: Long) : SpeedProvider {
+    private val startUs = (slow.startMillis - offsetMillis) * 1000
+    private val endUs = (slow.endMillis - offsetMillis) * 1000
+
+    override fun getSpeed(timeUs: Long): Float =
+        if (timeUs in startUs until endUs) 1f else slow.times.toFloat()
+
+    override fun getNextSpeedChangeTimeUs(timeUs: Long): Long = when {
+        timeUs < startUs -> startUs
+        timeUs < endUs -> endUs
+        else -> C.TIME_UNSET
+    }
 }

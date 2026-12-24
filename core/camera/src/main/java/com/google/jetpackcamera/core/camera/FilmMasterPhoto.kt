@@ -120,8 +120,9 @@ object FilmMasterPhoto {
         val jpeg = resolver.openInputStream(uri)!!.use { it.readBytes() }
         val exif = ExifInterface(ByteArrayInputStream(jpeg))
         // FilmMaster: the sharp photo is kept, for changing the blur later (Phase 8).
-        if (portrait != null) {
-            SharpOriginals.keep(resolver, uri, portrait) { it.writeBytes(jpeg) }
+        // One with stickers or doodles isn't: they would be missing from it.
+        if (portrait != null && stickers == null) {
+            SharpOriginals.keep(resolver, uri, portrait, filter) { it.writeBytes(jpeg) }
         }
         val bitmap = uprightBitmap(jpeg, exif)
             // FilmMaster: Selfie Framing's crop (Phase 8).
@@ -131,6 +132,11 @@ object FilmMasterPhoto {
             // FilmMaster: Portrait mode's background blur and light (Phase 5).
             .let { if (portrait != null) PortraitPhoto.render(it, portrait) else it }
             .let { look?.applyTo(it) ?: it }
+            .also {
+                if (filter != null && portrait == null && stickers == null) {
+                    keepUnfiltered(resolver, uri, it, exif, stamp, filter)
+                }
+            }
             .let { if (filter != null) PhotoLook.render(it, filter) else it }
         stickers?.drawOn(bitmap, exif.isFlipped)
         if (stamp) drawStamp(bitmap, captureDate(exif))
@@ -153,6 +159,28 @@ object FilmMasterPhoto {
         bitmap.recycle()
         resolver.delete(uri, null, null)
         return heifUri
+    }
+
+    /** FilmMaster: keeps [picture] from before its filter, so the editor can change it (Phase 8). */
+    private fun keepUnfiltered(
+        resolver: ContentResolver,
+        uri: Uri,
+        picture: Bitmap,
+        exif: ExifInterface,
+        stamp: Boolean,
+        filter: ActiveFilter
+    ) {
+        val plain = if (stamp) {
+            picture.copy(Bitmap.Config.ARGB_8888, true).also { drawStamp(it, captureDate(exif)) }
+        } else {
+            picture
+        }
+        val jpeg = ByteArrayOutputStream().also {
+            plain.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it)
+        }.toByteArray()
+        if (plain !== picture) plain.recycle()
+        val withExif = copyExif(exif, jpeg, picture.width, picture.height)
+        SharpOriginals.keep(resolver, uri, null, filter) { it.writeBytes(withExif) }
     }
 
     internal fun uprightBitmap(jpeg: ByteArray, exif: ExifInterface): Bitmap {

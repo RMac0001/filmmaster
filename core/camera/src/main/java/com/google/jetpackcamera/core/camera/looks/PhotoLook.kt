@@ -60,6 +60,7 @@ internal object PhotoLook {
             bindSampler(program, "src", 0, GLES30.GL_TEXTURE_2D, ids[0])
             bindSampler(program, "lut", 1, GLES30.GL_TEXTURE_3D, lut)
             GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "strength"), filter.strength)
+            setGrain(program, w, h, filter.grain, 0f)
             egl.draw(program)
 
             val pixels = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
@@ -74,6 +75,15 @@ internal object PhotoLook {
             egl.release()
         }
     }
+}
+
+/** Film grain on a [w] x [h] picture; [program], one of [LookShaders], must be in use. */
+internal fun setGrain(program: Int, w: Int, h: Int, grain: Float, seed: Float) {
+    fun at(name: String) = GLES30.glGetUniformLocation(program, name)
+    val long = maxOf(w, h).toFloat()
+    GLES30.glUniform2f(at("shape"), w / long, h / long)
+    GLES30.glUniform1f(at("grain"), grain)
+    GLES30.glUniform1f(at("seed"), seed)
 }
 
 /** An empty 3D texture for a color table. */
@@ -100,10 +110,14 @@ internal object LookShaders {
     private const val LOOK = """
 uniform highp sampler3D lut;
 uniform float strength;
+uniform vec2 shape;
+uniform float grain;
+uniform float seed;
+${TextureShaders.GRAIN}
 vec3 look(vec3 c) {
     const float n = float($LUT_SIZE);
     vec3 filtered = texture(lut, (c * (n - 1.0) + 0.5) / n).rgb;
-    return mix(c, filtered, strength);
+    return grained(mix(c, filtered, strength), uv, shape, grain, seed);
 }
 """
 

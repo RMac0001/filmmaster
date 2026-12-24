@@ -21,18 +21,23 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Log
+import com.google.jetpackcamera.core.camera.edit.EditLook
+import com.google.jetpackcamera.core.camera.looks.ActiveFilter
+import com.google.jetpackcamera.core.camera.looks.FilterParams
+import com.google.jetpackcamera.core.camera.looks.Filters
+import com.google.jetpackcamera.core.camera.looks.PhotoFilter
 import java.io.File
 import java.util.Properties
 
 private const val TAG = "SharpOriginals"
 
-/** A picture from before its blur, and the blur it was given. */
-class SharpOriginal(val file: File, val settings: PortraitSettings)
+/** A picture from before its blur and filter, and what it was given; null for neither. */
+class SharpOriginal(val file: File, val settings: PortraitSettings?, val look: EditLook)
 
 /**
- * FilmMaster: Phase 8. Portrait photos and Cinematic Blur videos keep what the camera saw, in the
- * app's own storage under the gallery file's name, so the editor can change the blur and the
- * focus. One is dropped once its photo or video is gone from the gallery and its trash.
+ * FilmMaster: Phase 8. Portrait photos, Cinematic Blur videos and photos taken with a filter keep
+ * what the camera saw, in the app's own storage under the gallery file's name, so the editor can
+ * change the blur, the focus and the filter. One is dropped once its photo or video is gone from the gallery and its trash.
  */
 object SharpOriginals {
     private const val FOLDER = "sharp_originals"
@@ -48,7 +53,8 @@ object SharpOriginals {
     internal fun keep(
         resolver: ContentResolver,
         uri: Uri,
-        settings: PortraitSettings,
+        settings: PortraitSettings?,
+        filter: ActiveFilter? = null,
         write: (File) -> Unit
     ): File? {
         val home = folder ?: return null
@@ -58,7 +64,7 @@ object SharpOriginals {
             home.mkdirs()
             prune(resolver, home)
             write(file)
-            File(home, "$name.blur").outputStream().use { encode(settings).store(it, null) }
+            File(home, "$name.blur").outputStream().use { encode(settings, filter).store(it, null) }
             file
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't keep the sharp original", e)
@@ -74,9 +80,8 @@ object SharpOriginals {
         val file = File(home, "$name.original")
         val blur = File(home, "$name.blur")
         if (file.exists() && blur.exists()) {
-            SharpOriginal(
-                file, decode(Properties().apply { blur.inputStream().use { load(it) } })
-            )
+            val saved = Properties().apply { blur.inputStream().use { load(it) } }
+            SharpOriginal(file, decode(saved), decodeLook(saved))
         } else {
             null
         }
@@ -85,7 +90,29 @@ object SharpOriginals {
         null
     }
 
-    internal fun encode(settings: PortraitSettings) = Properties().apply {
+    internal fun encode(settings: PortraitSettings?, filter: ActiveFilter? = null) =
+        Properties().apply {
+            if (settings != null) putBlur(settings)
+            if (filter != null) {
+                setProperty("filter", filter.params.encode())
+                setProperty("filterName", filter.name)
+                setProperty("filterStrength", filter.strength.toString())
+                setProperty("grain", filter.grain.toString())
+            }
+        }
+
+    internal fun decodeLook(from: Properties): EditLook {
+        val params = from.getProperty("filter")?.let(FilterParams::decode) ?: return EditLook()
+        val name = from.getProperty("filterName").orEmpty()
+        return EditLook(
+            filter = Filters.BUILT_IN.firstOrNull { it.name == name && it.params == params }
+                ?: PhotoFilter(name, params, custom = true),
+            strength = from.getProperty("filterStrength")?.toFloatOrNull() ?: 1f,
+            grain = from.getProperty("grain")?.toFloatOrNull() ?: 0f
+        )
+    }
+
+    private fun Properties.putBlur(settings: PortraitSettings) {
         setProperty("light", settings.light.name)
         setProperty("fNumber", settings.fNumber.toString())
         setProperty("retouch", settings.retouch.toString())
@@ -93,7 +120,8 @@ object SharpOriginals {
         setProperty("onBackground", settings.onBackground.toString())
     }
 
-    internal fun decode(from: Properties) = PortraitSettings(
+    /** Null when it had no blur. */
+    internal fun decode(from: Properties): PortraitSettings? = if (from["style"] == null) null else PortraitSettings(
         light = PortraitLight.entries.firstOrNull { it.name == from["light"] }
             ?: PortraitLight.NATURAL,
         fNumber = from.getProperty("fNumber")?.toFloatOrNull() ?: DEFAULT_F_NUMBER,
