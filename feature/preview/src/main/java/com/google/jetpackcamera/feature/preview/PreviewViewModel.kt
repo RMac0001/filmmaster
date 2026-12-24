@@ -16,6 +16,7 @@
 package com.google.jetpackcamera.feature.preview
 
 import kotlinx.coroutines.flow.mapLatest
+import com.google.jetpackcamera.core.camera.looks.SelfieFraming
 import com.google.jetpackcamera.settings.keep.TeleprompterSettings
 import com.google.jetpackcamera.core.camera.looks.PhotoFilter
 import com.google.jetpackcamera.core.camera.looks.FilterParams
@@ -390,6 +391,11 @@ class PreviewViewModel @Inject constructor(
     }
 
     init {
+        // FilmMaster: Selfie Framing is remembered between launches.
+        viewModelScope.launch {
+            cameraExtras.map { it.selfieFraming }.distinctUntilChanged()
+                .collect { SelfieFraming.set(it) }
+        }
         viewModelScope.launch {
             proBaseMode.drop(1).collect {
                 // FilmMaster: Underwater and Macro end with the mode, like the Pro settings.
@@ -588,6 +594,21 @@ class PreviewViewModel @Inject constructor(
     val cameraExtras: StateFlow<CameraExtras> =
         (settingsToKeep?.extras ?: kotlinx.coroutines.flow.flowOf(CameraExtras()))
             .stateIn(viewModelScope, SharingStarted.Eagerly, CameraExtras())
+
+    /** FilmMaster: Selfie Framing works in Photo and Video on the front camera. */
+    val canFrameSelfies: StateFlow<Boolean> = cameraSystemRepository.currentSettings
+        .map {
+            it != null && it.cameraLensFacing == LensFacing.FRONT &&
+                it.captureSubModeId == CaptureSubModeId.DEFAULT &&
+                it.captureMode != CaptureMode.IMAGE_ONLY
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setSelfieFraming(on: Boolean) {
+        val store = settingsToKeep ?: return
+        viewModelScope.launch { store.setExtras(cameraExtras.value.copy(selfieFraming = on)) }
+    }
 
     // FilmMaster: Pro presets and the choice of dials (Phase 2 group 4).
     val proPresets: StateFlow<List<ProPreset>> =

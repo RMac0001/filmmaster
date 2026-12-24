@@ -27,6 +27,7 @@ import com.google.jetpackcamera.core.camera.looks.StampLayer
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.Flow
 import com.google.jetpackcamera.core.camera.looks.LiveLook
+import com.google.jetpackcamera.core.camera.looks.SelfieFraming
 import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.core.camera.motion.MOTION_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.panorama.PANORAMA_SUB_MODE_ID
@@ -757,7 +758,9 @@ class CameraXCameraSystem(
                         currentCameraSettings.captureMode == CaptureMode.VIDEO_ONLY
                     // FilmMaster: filters in plain Photo and Video, in standard range. The Flat
                     // profile and Cinematic Blur have their own picture.
-                    val liveLook = wantsLiveLook && activeSubMode == null && !cinematicBlur &&
+                    val liveLook = (wantsLiveLook.look || wantsLiveLook.framing &&
+                        currentCameraSettings.cameraLensFacing == LensFacing.FRONT) &&
+                        activeSubMode == null && !cinematicBlur &&
                         currentCameraSettings.captureMode != CaptureMode.IMAGE_ONLY &&
                         !currentCameraSettings.manualControls.flatProfile
                     val fanCam4k = fanCam && cameraConstraints.supportedVideoQualitiesMap[
@@ -826,7 +829,9 @@ class CameraXCameraSystem(
                         singleTake = currentCameraSettings.singleTake && !cinematicPan &&
                             !fanCam && !cinematicBlur && activeSubMode == null &&
                             currentCameraSettings.captureMode == CaptureMode.VIDEO_ONLY,
-                        liveLook = liveLook
+                        liveLook = liveLook,
+                        selfieFraming = liveLook && wantsLiveLook.framing &&
+                            currentCameraSettings.cameraLensFacing == LensFacing.FRONT
                     )
                 }
             }
@@ -972,6 +977,10 @@ class CameraXCameraSystem(
         val plainPhoto = currentSettings.value?.captureMode == CaptureMode.STANDARD &&
             currentSettings.value?.activeCaptureSubModeId == CaptureSubModeId.DEFAULT
         val filter = LiveLook.photoFilter().takeIf { plainPhoto }
+        // FilmMaster: Selfie Framing's crop when the shutter was pressed.
+        val framing = SelfieFraming.current?.takeIf {
+            plainPhoto && !it.isFull && currentSettings.value?.cameraLensFacing == LensFacing.FRONT
+        }
         val stickers = LiveLook.photoStickers().takeIf {
             plainPhoto && Group.shot.value == GroupShot.OFF
         }
@@ -1088,6 +1097,7 @@ class CameraXCameraSystem(
                         },
                         filter = filter,
                         stickers = stickers,
+                        framing = framing,
                         // FilmMaster: Widescreen mode keeps a 65:24 strip.
                         widescreen = Widescreen.framing.value.takeIf {
                             currentSettings.value?.activeCaptureSubModeId == WIDESCREEN_SUB_MODE_ID
@@ -1242,14 +1252,17 @@ class CameraXCameraSystem(
         currentSettings.update { old -> old?.copy(timeLapseSpeed = speed) }
     }
 
-    /** FilmMaster: [LiveLook.wanted], held as it was while a recording runs. */
-    private fun liveLook(): Flow<Boolean> = combine(
-        LiveLook.wanted,
+    /** FilmMaster: what the drawing effect is wanted for. */
+    private data class LookWants(val look: Boolean = false, val framing: Boolean = false)
+
+    /** FilmMaster: [LookWants], held as they were while a recording runs. */
+    private fun liveLook(): Flow<LookWants> = combine(
+        combine(LiveLook.wanted, SelfieFraming.wanted) { look, framing -> LookWants(look, framing) },
         currentCameraState.map { it.videoRecordingState is VideoRecordingState.Inactive }
             .distinctUntilChanged()
             .onEach { idle -> StampLayer.recording = !idle }
     ) { wanted, idle -> wanted to idle }
-        .scan(false) { shown, (wanted, idle) -> if (idle) wanted else shown }
+        .scan(LookWants()) { shown, (wanted, idle) -> if (idle) wanted else shown }
         .distinctUntilChanged()
 
     // FilmMaster: Time Lapse's style; Night and Star Trails bind a 4K frame stream.

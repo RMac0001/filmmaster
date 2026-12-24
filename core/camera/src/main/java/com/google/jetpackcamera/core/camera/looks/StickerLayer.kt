@@ -225,8 +225,8 @@ internal class StickerLayer(private val executor: Executor) {
         get() = Stickers.sticker.value != null || Stickers.strokes.value.isNotEmpty()
 
     /** Looks for faces in the frame now in [cameraTexture], when the last search is done. */
-    fun track(core: EglCore, cameraTexture: Int, buffer: Size) {
-        val needed = Stickers.sticker.value != null || Stickers.drawing.value ||
+    fun track(core: EglCore, cameraTexture: Int, buffer: Size, framing: Boolean = false) {
+        val needed = framing || Stickers.sticker.value != null || Stickers.drawing.value ||
             Stickers.strokes.value.any { it.onFace }
         if (!needed) {
             faces = emptyList()
@@ -304,6 +304,9 @@ internal class StickerLayer(private val executor: Executor) {
         )
     }
 
+    /** The faces in the sensor's pixels, for Selfie Framing. */
+    fun frames(): List<FaceFrame> = faces.map { it.frame }
+
     /** Tells the drawing screen where the faces are in the portrait viewfinder, unmirrored. */
     private fun publish(buffer: Size) {
         val degrees = Upright.viewRotation
@@ -322,8 +325,17 @@ internal class StickerLayer(private val executor: Executor) {
         )
     }
 
-    /** Draws over the frame just drawn; [matrix] is CameraX's matrix for this output. */
-    fun draw(core: EglCore, output: Size, matrix: FloatArray, buffer: Size) {
+    /**
+     * Draws over the frame just drawn; [matrix] is the one it was drawn with and [whole] the one
+     * without Selfie Framing's crop, for doodles that stay put on the screen.
+     */
+    fun draw(
+        core: EglCore,
+        output: Size,
+        matrix: FloatArray,
+        buffer: Size,
+        whole: FloatArray = matrix
+    ) {
         if (!active) return
         if (layerProgram == 0) layerProgram = core.program(QUAD_VERTEX, QUAD_FRAGMENT)
         Matrix.invertM(inverse, 0, matrix, 0)
@@ -369,6 +381,7 @@ internal class StickerLayer(private val executor: Executor) {
                 }
             }
             bindSampler(layerProgram, "layer", 0, GLES30.GL_TEXTURE_2D, pictureTexture)
+            Matrix.invertM(inverse, 0, whole, 0)
             quad { u, v ->
                 Upright.toBuffer(u - 0.5f, v - 0.5f, Upright.viewRotation)
                     .let { DoodlePoint(it.x + 0.5f, it.y + 0.5f) }

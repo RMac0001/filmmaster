@@ -280,6 +280,7 @@ fun PreviewScreen(
     val portraitMode by viewModel.portraitMode.collectAsState()
     val nightMode by viewModel.nightMode.collectAsState()
     val widescreenMode by viewModel.widescreenMode.collectAsState()
+    val canFrameSelfies by viewModel.canFrameSelfies.collectAsState()
     val widescreenFraming by Widescreen.framing.collectAsState()
     val portraitSettings by Portrait.settings.collectAsState()
     var nightDismissed by remember { mutableStateOf(false) }
@@ -577,6 +578,8 @@ fun PreviewScreen(
                     onZebraChange = { zebra = it },
                     scope = scope,
                     onScopeChange = { scope = it },
+                    selfieFraming = extras.selfieFraming.takeIf { canFrameSelfies },
+                    onSelfieFramingChange = viewModel::setSelfieFraming,
                     widescreen = widescreenFraming.takeIf { widescreenMode },
                     portrait = portraitSettings.takeIf { portraitMode },
                     onUnderwaterChange = viewModel::setUnderwater,
