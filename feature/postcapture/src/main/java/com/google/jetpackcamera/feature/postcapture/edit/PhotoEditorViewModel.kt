@@ -21,8 +21,10 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.jetpackcamera.core.camera.edit.EraseMarks
 import com.google.jetpackcamera.core.camera.edit.PhotoEdit
 import com.google.jetpackcamera.core.camera.edit.PhotoEditSession
+import com.google.jetpackcamera.core.camera.edit.PhotoSubject
 import com.google.jetpackcamera.core.camera.looks.FilterParams
 import com.google.jetpackcamera.core.camera.looks.PhotoFilter
 import com.google.jetpackcamera.settings.keep.SettingsToKeepStore
@@ -49,7 +51,8 @@ private const val SCREEN_SIDE = 1800
 internal enum class EditTool(val label: String) {
     CROP("Crop"),
     ADJUST("Adjust"),
-    FILTERS("Filters")
+    FILTERS("Filters"),
+    ERASE("Erase")
 }
 
 /** FilmMaster: how the photo editor stands. */
@@ -66,6 +69,9 @@ internal data class PhotoEditorState(
     val comparing: Boolean = false,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    /** What is marked for the eraser, and a number that moves on when it changes. */
+    val marks: EraseMarks? = null,
+    val marksChange: Int = 0,
     val busy: String? = null,
     val message: String? = null
 )
@@ -89,6 +95,8 @@ internal class PhotoEditorViewModel @Inject constructor(
 
     private var session: PhotoEditSession? = null
     private var work: Job? = null
+    private var finding: Job? = null
+    private var subjects: Pair<Int, List<PhotoSubject>>? = null
 
     // Finished steps, for Undo and Redo; [step] is the one in use.
     private val steps = mutableListOf<PhotoEdit>()
@@ -121,7 +129,54 @@ internal class PhotoEditorViewModel @Inject constructor(
         }
     }
 
-    fun choose(tool: EditTool) = _state.update { it?.copy(tool = tool, message = null) }
+    fun choose(tool: EditTool) {
+        val marks = if (tool == EditTool.ERASE) session?.newMarks() else null
+        _state.update { it?.copy(tool = tool, message = null, marks = marks) }
+        if (tool == EditTool.ERASE) findSubjects()
+    }
+
+    /** The subjects a tap can select; ready a moment after the Erase tab opens. */
+    private fun findSubjects() {
+        val open = session ?: return
+        val version = _state.value?.edit?.version ?: return
+        if (subjects?.first == version) return
+        finding?.cancel()
+        finding = viewModelScope.launch { subjects = version to open.subjects(version) }
+    }
+
+    /** Brush strokes and taps on the marks, all in the marks' own pixels. */
+    fun mark(change: (EraseMarks) -> Unit) {
+        change(_state.value?.marks ?: return)
+        _state.update { it?.copy(marksChange = it.marksChange + 1, message = null) }
+    }
+
+    /** Selects what is at ([x], [y]); without anything there, marks a dot [radius] wide. */
+    fun markAt(x: Float, y: Float, radius: Float) = mark { marks ->
+        val found = subjects?.takeIf { it.first == _state.value?.edit?.version }?.second
+            ?.firstOrNull { it.covers(x, y) }
+        if (found != null) marks.add(found) else marks.brush(x, y, x, y, radius)
+    }
+
+    fun erase() {
+        val now = _state.value ?: return
+        val open = session ?: return
+        val marks = now.marks ?: return
+        if (now.busy != null || marks.isEmpty) return
+        _state.update { it?.copy(busy = "Erasing…", message = null) }
+        viewModelScope.launch {
+            try {
+                val version = open.erase(context, now.edit.version, marks.bitmap)
+                marks.clear()
+                _state.update { it?.copy(busy = null, marksChange = it.marksChange + 1) }
+                edit { it.copy(version = version) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Couldn't erase", e)
+                _state.update { it?.copy(busy = null, message = "Couldn't erase that") }
+            }
+        }
+    }
 
     fun compare(on: Boolean) = _state.update { it?.copy(comparing = on) }
 
@@ -150,8 +205,11 @@ internal class PhotoEditorViewModel @Inject constructor(
         showStep()
     }
 
-    private fun showStep() = _state.update {
-        it?.copy(edit = steps[step], canUndo = step > 0, canRedo = step < steps.lastIndex)
+    private fun showStep() {
+        _state.update {
+            it?.copy(edit = steps[step], canUndo = step > 0, canRedo = step < steps.lastIndex)
+        }
+        if (_state.value?.tool == EditTool.ERASE) findSubjects()
     }
 
     fun save(onSaved: (Uri) -> Unit) {
@@ -176,6 +234,8 @@ internal class PhotoEditorViewModel @Inject constructor(
     fun close() {
         work?.cancel()
         work = null
+        finding?.cancel()
+        subjects = null
         session?.close()
         session = null
         steps.clear()

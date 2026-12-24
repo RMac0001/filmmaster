@@ -47,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,6 +78,7 @@ internal object EditorTokens {
     val LabelWidth = 150.dp
     val PanelHeight = 132.dp
     const val MAX_STRAIGHTEN = 45f
+    const val BRUSH = 16f
 }
 
 /** FilmMaster: the photo editor. */
@@ -87,6 +89,7 @@ internal fun PhotoEditorScreen(
     onSaved: (Uri) -> Unit
 ) {
     var shape by remember { mutableStateOf(CropShape.FREE) }
+    var brush by remember { mutableFloatStateOf(EditorTokens.BRUSH) }
     val edit = state.edit
     EditorFrame(
         changed = edit != PhotoEdit(),
@@ -117,7 +120,10 @@ internal fun PhotoEditorScreen(
                     contentDescription = "Edited photo",
                     modifier = Modifier
                         .fillMaxSize()
-                        .holdToCompare(state.tool != EditTool.CROP, viewModel::compare)
+                        .holdToCompare(
+                            state.tool != EditTool.CROP && state.tool != EditTool.ERASE,
+                            viewModel::compare
+                        )
                 )
                 if (state.tool == EditTool.CROP) {
                     CropOverlay(
@@ -130,6 +136,18 @@ internal fun PhotoEditorScreen(
                             }
                         },
                         onFinished = viewModel::finishStep
+                    )
+                }
+                val marks = state.marks
+                if (state.tool == EditTool.ERASE && marks != null) {
+                    EraseOverlay(
+                        marks = marks,
+                        change = state.marksChange,
+                        toSource = edit.geometry.toSource(state.width, state.height),
+                        picture = fitted(shown.width, shown.height, box),
+                        brush = brush.dp,
+                        onMark = viewModel::mark,
+                        onTap = viewModel::markAt
                     )
                 }
             }
@@ -157,6 +175,13 @@ internal fun PhotoEditorScreen(
                     look = edit.look,
                     onChange = { look -> viewModel.edit(finished = false) { it.copy(look = look) } },
                     onFinished = viewModel::finishStep
+                )
+                EditTool.ERASE -> ErasePanel(
+                    brush = brush,
+                    ready = state.marksChange >= 0 && state.marks?.isEmpty == false,
+                    onBrush = { brush = it },
+                    onClear = { viewModel.mark { it.clear() } },
+                    onErase = viewModel::erase
                 )
                 EditTool.FILTERS -> {
                     val mine by viewModel.myFilters.collectAsState()

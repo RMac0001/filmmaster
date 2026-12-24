@@ -18,6 +18,7 @@ package com.google.jetpackcamera.core.camera.edit
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.opengl.GLES30
 import android.opengl.GLUtils
@@ -58,15 +59,86 @@ class PhotoEditSession private constructor(
     val width: Int get() = full.width
     val height: Int get() = full.height
 
+    // The AI models share a thread, away from this session's GL context.
+    private val aiThread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private var eraser: Eraser? = null
+
+    /** What the eraser made: the picture it started from, and what goes over that. */
+    private class Version(val from: Int, val patches: List<Patch>)
+
     // Used on [thread] only.
     private var gl: Gl? = null
+    private val versions = mutableListOf(Version(0, emptyList()))
+    private var changed: Bitmap? = null
+    private var changedTo = 0
 
     private class Gl(preview: Bitmap) {
         val egl = EglCore()
         val program = egl.program(EditShaders.PHOTO)
         val lut = lutTexture()
         var lutFor: FilterParams? = null
-        val source = upload(preview)
+        var source = upload(preview)
+        var sourceFor = 0
+    }
+
+    /** The full-size photo at [version]. On [thread]. */
+    private fun picture(version: Int): Bitmap {
+        if (version == 0) return full
+        val now = changed ?: full.copy(Bitmap.Config.ARGB_8888, true).also { changed = it }
+        if (changedTo != version) {
+            val canvas = Canvas(now)
+            canvas.drawBitmap(full, 0f, 0f, null)
+            generateSequence(version) { versions[it].from }.takeWhile { it != 0 }.toList()
+                .reversed()
+                .flatMap { versions[it].patches }
+                .forEach { canvas.drawBitmap(it.pixels, it.left.toFloat(), it.top.toFloat(), null) }
+            changedTo = version
+        }
+        return now
+    }
+
+    /** The GL side, with the small picture of [version] ready. */
+    private fun ready(version: Int): Gl {
+        val now = gl ?: Gl(shrunk(full, PREVIEW_SIDE)).also { gl = it }
+        if (now.sourceFor != version) {
+            GLES30.glDeleteTextures(1, intArrayOf(now.source), 0)
+            now.source = upload(shrunk(picture(version), PREVIEW_SIDE))
+            now.sourceFor = version
+        }
+        return now
+    }
+
+    /** An empty set of marks for the eraser. */
+    fun newMarks(): EraseMarks {
+        val scale = min(1f, MARKS_SIDE.toFloat() / maxOf(width, height))
+        return EraseMarks((width * scale).roundToInt(), (height * scale).roundToInt())
+    }
+
+    /** The people, animals and things in the photo at [version], for selecting with a tap. */
+    suspend fun subjects(version: Int): List<PhotoSubject> {
+        val small = withContext(thread) {
+            shrunk(picture(version), MARKS_SIDE).copy(Bitmap.Config.ARGB_8888, false)
+        }
+        return withContext(Dispatchers.IO) { findSubjects(small) }
+    }
+
+    /** Takes out what [marks] marks from the photo at [version]; returns the new version. */
+    suspend fun erase(context: Context, version: Int, marks: Bitmap): Int {
+        val photo = withContext(thread) {
+            picture(version).copy(Bitmap.Config.ARGB_8888, false)
+        }
+        val patches = withContext(aiThread) {
+            val model = eraser ?: Eraser(context.applicationContext).also { eraser = it }
+            try {
+                model.erase(photo, marks)
+            } finally {
+                photo.recycle()
+            }
+        }
+        return withContext(thread) {
+            versions += Version(version, patches)
+            versions.lastIndex
+        }
     }
 
     /**
@@ -75,7 +147,7 @@ class PhotoEditSession private constructor(
      */
     suspend fun render(edit: PhotoEdit, maxSide: Int, whole: Boolean = false): Bitmap =
         withContext(thread) {
-            val now = gl ?: Gl(scaledPreview()).also { gl = it }
+            val now = ready(edit.version)
             val shown = if (whole) {
                 edit.copy(geometry = edit.geometry.copy(crop = CropRect.FULL))
             } else {
@@ -87,8 +159,8 @@ class PhotoEditSession private constructor(
     /** Saves the photo with [edit] as a new JPEG and returns it. Throws if it fails. */
     suspend fun save(context: Context, edit: PhotoEdit): Uri {
         val finished = withContext(thread) {
-            val now = gl ?: Gl(scaledPreview()).also { gl = it }
-            val texture = upload(full)
+            val now = ready(edit.version)
+            val texture = upload(picture(edit.version))
             try {
                 draw(now, texture, edit, Int.MAX_VALUE)
             } finally {
@@ -153,22 +225,23 @@ class PhotoEditSession private constructor(
         }
     }
 
-    private fun scaledPreview(): Bitmap {
-        val scale = PREVIEW_SIDE.toFloat() / maxOf(width, height)
-        if (scale >= 1f) return full
+    /** [from] with no side longer than [side]; [from] itself if it already fits. */
+    private fun shrunk(from: Bitmap, side: Int): Bitmap {
+        val scale = side.toFloat() / maxOf(width, height)
+        if (scale >= 1f) return from
         // Half first, so no pixels are skipped.
-        var current = full
+        var current = from
         while (current.width * 0.5f >= width * scale) {
             val half = Bitmap.createScaledBitmap(
                 current, current.width / 2, current.height / 2, true
             )
-            if (current !== full) current.recycle()
+            if (current !== from) current.recycle()
             current = half
         }
         val exact = Bitmap.createScaledBitmap(
             current, (width * scale).roundToInt(), (height * scale).roundToInt(), true
         )
-        if (current !== full && current !== exact) current.recycle()
+        if (current !== from && current !== exact) current.recycle()
         return exact
     }
 
@@ -178,7 +251,13 @@ class PhotoEditSession private constructor(
             gl?.egl?.release()
             gl = null
             full.recycle()
+            changed?.recycle()
             thread.close()
+        }
+        CoroutineScope(aiThread).launch {
+            eraser?.close()
+            eraser = null
+            aiThread.close()
         }
     }
 
@@ -198,6 +277,7 @@ class PhotoEditSession private constructor(
 
         private val NO_FILTER = FilterParams()
         private const val PREVIEW_SIDE = 2048
+        private const val MARKS_SIDE = 1024
         private const val JPEG_QUALITY = 95
 
         private fun upload(bitmap: Bitmap): Int {
