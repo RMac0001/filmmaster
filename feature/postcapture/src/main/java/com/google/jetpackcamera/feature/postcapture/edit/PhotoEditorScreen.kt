@@ -74,7 +74,6 @@ import com.google.jetpackcamera.core.camera.edit.Adjustment
 import com.google.jetpackcamera.core.camera.edit.Backdrop
 import com.google.jetpackcamera.core.camera.edit.EditGeometry
 import com.google.jetpackcamera.core.camera.edit.EditLook
-import com.google.jetpackcamera.core.camera.edit.PhotoEdit
 import com.google.jetpackcamera.core.camera.looks.Filters
 import com.google.jetpackcamera.core.camera.looks.PhotoFilter
 import kotlin.math.min
@@ -101,7 +100,7 @@ internal fun PhotoEditorScreen(
     var brush by remember { mutableFloatStateOf(EditorTokens.BRUSH) }
     val edit = state.edit
     EditorFrame(
-        changed = edit != PhotoEdit(),
+        changed = edit != state.opening,
         busy = state.busy,
         message = state.message,
         canUndo = state.canUndo,
@@ -137,15 +136,20 @@ internal fun PhotoEditorScreen(
                             state.tool !in listOf(EditTool.CROP, EditTool.ERASE, EditTool.STICKERS),
                             viewModel::compare
                         ) { at ->
-                            if (state.tool != EditTool.BACKGROUND) return@holdToCompare
+                            if (state.tool != EditTool.BACKGROUND && state.tool != EditTool.BLUR) {
+                                return@holdToCompare
+                            }
                             val place = fitted(shown.width, shown.height, box)
                             val x = (at.x - place.left) / place.width
                             val y = (at.y - place.top) / place.height
                             val m = edit.geometry.toSource(state.width, state.height)
-                            viewModel.switchSubject(
-                                m[0] * x + m[1] * y + m[2],
-                                m[3] * x + m[4] * y + m[5]
-                            )
+                            val sourceX = m[0] * x + m[1] * y + m[2]
+                            val sourceY = m[3] * x + m[4] * y + m[5]
+                            if (state.tool == EditTool.BLUR) {
+                                viewModel.focusAt(sourceX, sourceY)
+                            } else {
+                                viewModel.switchSubject(sourceX, sourceY)
+                            }
                         }
                 )
                 if (state.tool == EditTool.CROP) {
@@ -217,6 +221,11 @@ internal fun PhotoEditorScreen(
                     look = edit.look,
                     onChange = { look -> viewModel.edit(finished = false) { it.copy(look = look) } },
                     onFinished = viewModel::finishStep
+                )
+                EditTool.BLUR -> BlurPanel(
+                    blur = edit.blur?.settings,
+                    hint = "Tap a person or thing to focus on it, or tap the background",
+                    onChange = viewModel::setBlur
                 )
                 EditTool.BACKGROUND -> BackgroundPanel(
                     backdrop = edit.backdrop,

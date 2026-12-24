@@ -30,6 +30,8 @@ import com.google.jetpackcamera.core.camera.looks.FilterParams
 import com.google.jetpackcamera.core.camera.looks.lutTexture
 import com.google.jetpackcamera.core.camera.looks.uploadLut
 import com.google.jetpackcamera.core.camera.portrait.EglCore
+import com.google.jetpackcamera.core.camera.portrait.PortraitPhoto
+import com.google.jetpackcamera.core.camera.portrait.SharpOriginals
 import com.google.jetpackcamera.core.camera.portrait.bindSampler
 import com.google.jetpackcamera.core.camera.portrait.framebuffer
 import com.google.jetpackcamera.core.camera.portrait.texture2d
@@ -53,7 +55,9 @@ import kotlinx.coroutines.withContext
  */
 class PhotoEditSession private constructor(
     private val original: ByteArray,
-    private val full: Bitmap
+    private val full: Bitmap,
+    /** The edit the photo opens with: a Portrait photo's own blur. */
+    val opening: PhotoEdit
 ) {
     private val thread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
 
@@ -81,7 +85,7 @@ class PhotoEditSession private constructor(
         val lut = lutTexture()
         var lutFor: FilterParams? = null
         var source = upload(preview)
-        var sourceFor = 0
+        var sourceFor: Any = 0 to null
 
         // What is behind the subject, and what each was made for.
         var subject = 0
@@ -106,13 +110,39 @@ class PhotoEditSession private constructor(
         return now
     }
 
-    /** The GL side, with the small picture of [version] ready. */
-    private fun ready(version: Int): Gl {
+    /** [photo], whole or small, with [edit]'s lens blur; [photo] itself without one. */
+    private fun blurred(photo: Bitmap, edit: PhotoEdit): Bitmap {
+        val blur = edit.blur ?: return photo
+        val all = found[edit.version].orEmpty()
+        val sharp = blur.sharp?.let { chosen -> all.filterIndexed { i, _ -> i in chosen } }
+        // Without a choice the blur finds its subject itself, as when the photo was taken.
+        val mask: ((Int, Int) -> ByteArray)? = if (sharp == null && !blur.settings.onBackground) {
+            null
+        } else {
+            { w, h ->
+                val scale = min(1f, MARKS_SIDE.toFloat() / maxOf(width, height))
+                val marks = subjectsTogether(
+                    sharp ?: all, (width * scale).roundToInt(), (height * scale).roundToInt()
+                )
+                sharpPart(Bitmap.createScaledBitmap(marks, w, h, true), blur.settings.onBackground)
+            }
+        }
+        return try {
+            PortraitPhoto.blurred(photo, blur.settings, mask) ?: photo
+        } finally {
+            gl?.egl?.makeCurrentOffscreen()
+        }
+    }
+
+    /** The GL side, with the small picture of [edit]'s version and blur ready. */
+    private fun ready(edit: PhotoEdit): Gl {
+        val version = edit.version
         val now = gl ?: Gl(shrunk(full, PREVIEW_SIDE)).also { gl = it }
-        if (now.sourceFor != version) {
+        if (now.sourceFor != version to edit.blur) {
+            val small = blurred(shrunk(picture(version), PREVIEW_SIDE), edit)
             GLES30.glDeleteTextures(1, intArrayOf(now.source), 0)
-            now.source = upload(shrunk(picture(version), PREVIEW_SIDE))
-            now.sourceFor = version
+            now.source = upload(small)
+            now.sourceFor = version to edit.blur
         }
         return now
     }
@@ -239,8 +269,8 @@ class PhotoEditSession private constructor(
 
     /** [edit] at full size. On [thread]. */
     private fun drawFull(edit: PhotoEdit): Bitmap {
-        val now = ready(edit.version)
-        val texture = upload(picture(edit.version))
+        val now = ready(edit)
+        val texture = upload(blurred(picture(edit.version), edit))
         return try {
             draw(now, texture, edit, Int.MAX_VALUE)
         } finally {
@@ -272,9 +302,9 @@ class PhotoEditSession private constructor(
      * the Crop tab.
      */
     suspend fun render(edit: PhotoEdit, maxSide: Int, whole: Boolean = false): Bitmap {
-        if (edit.backdrop != Backdrop.Original) subjects(edit.version)
+        if (edit.needsSubjects) subjects(edit.version)
         return withContext(thread) {
-            val now = ready(edit.version)
+            val now = ready(edit)
             val shown = if (whole) {
                 edit.copy(geometry = edit.geometry.copy(crop = CropRect.FULL))
             } else {
@@ -289,7 +319,7 @@ class PhotoEditSession private constructor(
      * it. Throws if it fails.
      */
     suspend fun save(context: Context, edit: PhotoEdit): Uri {
-        if (edit.backdrop != Backdrop.Original) subjects(edit.version)
+        if (edit.needsSubjects) subjects(edit.version)
         val finished = withContext(thread) { drawFull(edit) }
         if (edit.backdrop == Backdrop.Clear || full.hasAlpha()) {
             return savePng(context, finished, "edit")
@@ -310,6 +340,10 @@ class PhotoEditSession private constructor(
             publish(context, "JCA-edit-${System.currentTimeMillis()}.jpg", "image/jpeg", withExif)
         }
     }
+
+    private val PhotoEdit.needsSubjects
+        get() = backdrop != Backdrop.Original || blur?.sharp != null ||
+            blur?.settings?.onBackground == true
 
     private fun draw(now: Gl, texture: Int, edit: PhotoEdit, maxSide: Int): Bitmap {
         val (fullWidth, fullHeight) = edit.geometry.outputSize(width, height)
@@ -388,13 +422,17 @@ class PhotoEditSession private constructor(
         /** Opens the photo at [uri]. Throws if it can't be read. */
         suspend fun open(context: Context, uri: Uri): PhotoEditSession =
             withContext(Dispatchers.IO) {
-                val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                // A Portrait photo opens as the camera saw it, with its blur on top.
+                val sharp = SharpOriginals.of(context, uri)
+                val bytes = sharp?.file?.readBytes()
+                    ?: context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
                 PhotoEditSession(
                     bytes,
                     FilmMasterPhoto.uprightBitmap(
                         bytes,
                         ExifInterface(ByteArrayInputStream(bytes))
-                    )
+                    ),
+                    PhotoEdit(blur = sharp?.let { PhotoBlur(it.settings) })
                 )
             }
 
@@ -412,6 +450,16 @@ class PhotoEditSession private constructor(
             GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
             return ids[0]
         }
+    }
+}
+
+/** How sharp each pixel stays: as [subjects] covers it, or the other way around with [turned]. */
+private fun sharpPart(subjects: Bitmap, turned: Boolean): ByteArray {
+    val pixels = IntArray(subjects.width * subjects.height)
+    subjects.getPixels(pixels, 0, subjects.width, 0, 0, subjects.width, subjects.height)
+    return ByteArray(pixels.size) {
+        val sure = pixels[it] ushr 24
+        (if (turned) 255 - sure else sure).toByte()
     }
 }
 

@@ -41,6 +41,20 @@ enum class PortraitLight(val label: String) {
     REFLECTOR("Reflector")
 }
 
+/** Phase 8: the character of the background blur, like different kinds of lenses. */
+enum class BlurStyle(val label: String) {
+    ROUND("Round"),
+
+    /** Blur that turns around the middle of the picture, stronger toward the corners. */
+    SWIRLY("Swirly"),
+
+    /** Tall oval highlights, as from a wide cinema lens. */
+    OVAL("Oval"),
+
+    /** Soft-edged blur with glowing highlights. */
+    SOFT_GLOW("Soft Glow")
+}
+
 /**
  * @param fNumber the virtual aperture: f/1.4 blurs the most, f/16 hardly at all.
  * @param retouch softens skin on faces in the saved photo.
@@ -48,7 +62,10 @@ enum class PortraitLight(val label: String) {
 data class PortraitSettings(
     val light: PortraitLight = PortraitLight.NATURAL,
     val fNumber: Float = DEFAULT_F_NUMBER,
-    val retouch: Boolean = true
+    val retouch: Boolean = true,
+    val style: BlurStyle = BlurStyle.ROUND,
+    /** The background is sharp and the subject blurred. */
+    val onBackground: Boolean = false
 ) {
     /** Blur radius as a share of the picture's long side. */
     val blurRadius: Float
@@ -70,5 +87,6 @@ object Portrait {
 
     fun setLight(light: PortraitLight) = _settings.update { it.copy(light = light) }
     fun setFNumber(fNumber: Float) = _settings.update { it.copy(fNumber = fNumber) }
+    fun setStyle(style: BlurStyle) = _settings.update { it.copy(style = style) }
     fun setRetouch(on: Boolean) = _settings.update { it.copy(retouch = on) }
 }

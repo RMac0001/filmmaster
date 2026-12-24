@@ -24,6 +24,7 @@ import com.google.jetpackcamera.core.camera.group.GroupShot
 import com.google.jetpackcamera.core.camera.group.ExposureBlend
 import com.google.jetpackcamera.core.camera.group.MultiExposure
 import com.google.jetpackcamera.core.camera.motion.MotionStyle
+import com.google.jetpackcamera.core.camera.portrait.BlurStyle
 import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_F_NUMBERS
 import com.google.jetpackcamera.core.camera.portrait.DEFAULT_F_NUMBER
 import com.google.jetpackcamera.core.camera.portrait.Portrait
@@ -265,6 +266,11 @@ internal fun CameraToolsPanel(
                     ToolChip(label, portrait.fNumber == f) { Portrait.setFNumber(f) }
                 }
             }
+            OptionRow("Blur Style") {
+                BlurStyle.entries.forEach { style ->
+                    ToolChip(style.label, portrait.style == style) { Portrait.setStyle(style) }
+                }
+            }
             OptionRow("Retouch") {
                 ToolChip("Off", !portrait.retouch) { Portrait.setRetouch(false) }
                 ToolChip("On", portrait.retouch) { Portrait.setRetouch(true) }
@@ -306,6 +312,14 @@ internal fun CameraToolsPanel(
                     PORTRAIT_F_NUMBERS.forEach { f ->
                         val label = if (f % 1f == 0f) "f/${f.toInt()}" else "f/$f"
                         ToolChip(label, blurFNumber == f) { Portrait.setFNumber(f) }
+                    }
+                }
+                val blurSettings by Portrait.settings.collectAsState()
+                OptionRow("Blur Style") {
+                    BlurStyle.entries.forEach { style ->
+                        ToolChip(style.label, blurSettings.style == style) {
+                            Portrait.setStyle(style)
+                        }
                     }
                 }
             }

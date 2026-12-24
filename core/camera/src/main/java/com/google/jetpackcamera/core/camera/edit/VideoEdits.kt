@@ -82,6 +82,23 @@ object VideoEdits {
     ): Uri {
         val scratch = File.createTempFile("edit", ".mp4", context.cacheDir)
         try {
+            render(context, video, edit, scratch, onProgress)
+            return withContext(Dispatchers.IO) {
+                VideoCleanUp.publish(context, scratch, "Edit")
+            }
+        } finally {
+            scratch.delete()
+        }
+    }
+
+    /** Writes [video] with [edit] into [into]. */
+    internal suspend fun render(
+        context: Context,
+        video: Uri,
+        edit: VideoEdit,
+        into: File,
+        onProgress: (Float) -> Unit
+    ) {
             val clip = MediaItem.ClippingConfiguration.Builder()
                 .setStartPositionMs(edit.startMillis)
                 .apply { edit.endMillis?.let(::setEndPositionMs) }
@@ -100,14 +117,8 @@ object VideoEdits {
                 .build()
             val composition = Composition.Builder(EditedMediaItemSequence.Builder(item).build()).build()
             VideoCleanUp.export(
-                context, composition, scratch, VideoCleanUp.bitrateOf(context, video), onProgress
+                context, composition, into, VideoCleanUp.bitrateOf(context, video), onProgress
             )
-            return withContext(Dispatchers.IO) {
-                VideoCleanUp.publish(context, scratch, "Edit")
-            }
-        } finally {
-            scratch.delete()
-        }
     }
 
     private inline fun <T> reading(

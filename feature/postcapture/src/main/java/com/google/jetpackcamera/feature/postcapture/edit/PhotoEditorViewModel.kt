@@ -24,7 +24,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.jetpackcamera.core.camera.edit.Backdrop
 import com.google.jetpackcamera.core.camera.edit.EraseMarks
+import com.google.jetpackcamera.core.camera.edit.PhotoBlur
 import com.google.jetpackcamera.core.camera.edit.PhotoEdit
+import com.google.jetpackcamera.core.camera.portrait.PortraitLight
+import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
 import com.google.jetpackcamera.core.camera.edit.PhotoEditSession
 import com.google.jetpackcamera.core.camera.edit.PhotoSubject
 import com.google.jetpackcamera.core.camera.edit.savePng
@@ -53,6 +56,7 @@ import kotlinx.coroutines.withContext
 
 private const val TAG = "PhotoEditor"
 private const val SCREEN_SIDE = 1800
+private val SUBJECT_TOOLS = setOf(EditTool.ERASE, EditTool.BLUR, EditTool.BACKGROUND)
 private const val NO_SUBJECT = "No clear subject found in this photo"
 
 /** FilmMaster: the editor's tabs. */
@@ -61,6 +65,7 @@ internal enum class EditTool(val label: String) {
     ADJUST("Adjust"),
     FILTERS("Filters"),
     ERASE("Erase"),
+    BLUR("Blur"),
     BACKGROUND("Background"),
     STICKERS("Stickers")
 }
@@ -74,6 +79,8 @@ internal data class PhotoEditorState(
     val width: Int = 1,
     val height: Int = 1,
     val edit: PhotoEdit = PhotoEdit(),
+    /** The edit it opened with: nothing, or a Portrait photo's own blur. */
+    val opening: PhotoEdit = PhotoEdit(),
     val tool: EditTool = EditTool.ADJUST,
     /** While the picture is held: the photo as it was. */
     val comparing: Boolean = false,
@@ -124,13 +131,21 @@ internal class PhotoEditorViewModel @Inject constructor(
                 return@launch
             }
             session = opened
-            _state.update { it?.copy(width = opened.width, height = opened.height) }
+            steps = EditSteps(opened.opening)
+            _state.update {
+                it?.copy(
+                    width = opened.width,
+                    height = opened.height,
+                    edit = opened.opening,
+                    opening = opened.opening
+                )
+            }
             // A StateFlow drops what it has no time for, so a moving slider never falls behind.
             _state.filterNotNull()
                 .map { (if (it.comparing) null else it.edit) to (it.tool == EditTool.CROP) }
                 .distinctUntilChanged()
                 .collect { (edit, whole) ->
-                    val picture = opened.render(edit ?: PhotoEdit(), SCREEN_SIDE, whole && edit != null)
+                    val picture = opened.render(edit ?: opened.opening, SCREEN_SIDE, whole && edit != null)
                     _state.update { it?.copy(shown = picture) }
                 }
         }
@@ -139,7 +154,7 @@ internal class PhotoEditorViewModel @Inject constructor(
     fun choose(tool: EditTool) {
         val marks = if (tool == EditTool.ERASE) session?.newMarks() else null
         _state.update { it?.copy(tool = tool, message = null, marks = marks) }
-        if (tool == EditTool.ERASE || tool == EditTool.BACKGROUND) findSubjects()
+        if (tool in SUBJECT_TOOLS) findSubjects()
     }
 
     /** The subjects a tap can select; ready a moment after the Erase tab opens. */
@@ -192,6 +207,43 @@ internal class PhotoEditorViewModel @Inject constructor(
                 edit { it.copy(backdrop = Backdrop.Photo(number)) }
             }
         }
+    }
+
+    /** Changes the lens blur; it needs a subject to tell what is behind it. */
+    fun setBlur(settings: PortraitSettings?) {
+        val now = _state.value ?: return
+        val open = session ?: return
+        // Turning the focus around starts again with every subject.
+        val sharp = now.edit.blur?.sharp?.takeIf { settings?.onBackground == false }
+        val blur = settings?.let { PhotoBlur(it, sharp) }
+        // A Portrait photo already has one, found by a second model if this one sees none.
+        if (blur == null || now.edit.blur != null && !blur.settings.onBackground) {
+            edit { it.copy(blur = blur) }
+            return
+        }
+        busy("Finding the subject…", "Couldn't blur the photo") {
+            if (open.subjects(now.edit.version).isEmpty()) {
+                _state.update { it?.copy(message = NO_SUBJECT) }
+            } else {
+                edit { it.copy(blur = blur) }
+            }
+        }
+    }
+
+    /** Focuses on what is at ([x], [y]), fractions of the untouched photo. */
+    fun focusAt(x: Float, y: Float) {
+        val now = _state.value ?: return
+        val blur = now.edit.blur ?: return
+        val (version, all) = subjects ?: return
+        if (version != now.edit.version || all.isEmpty()) return
+        val scale = minOf(1f, PhotoEditSession.MARKS_SIDE.toFloat() / maxOf(now.width, now.height))
+        val hit = all.indexOfFirst { it.covers(x * now.width * scale, y * now.height * scale) }
+        val focused = if (hit < 0) {
+            PhotoBlur(blur.settings.copy(onBackground = true, light = PortraitLight.NATURAL))
+        } else {
+            PhotoBlur(blur.settings.copy(onBackground = false), setOf(hit))
+        }
+        edit { it.copy(blur = focused) }
     }
 
     /** Leaves out the subject at ([x], [y]), fractions of the untouched photo, or puts it back. */
@@ -302,7 +354,7 @@ internal class PhotoEditorViewModel @Inject constructor(
             it?.copy(edit = steps.now, canUndo = steps.canUndo, canRedo = steps.canRedo)
         }
         val tool = _state.value?.tool
-        if (tool == EditTool.ERASE || tool == EditTool.BACKGROUND) findSubjects()
+        if (tool in SUBJECT_TOOLS) findSubjects()
     }
 
     fun save(onSaved: (Uri) -> Unit) {

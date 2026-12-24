@@ -27,6 +27,8 @@ import com.google.jetpackcamera.core.camera.cinematic.slowToHalfSpeed
 import com.google.jetpackcamera.core.camera.fancam.FanCam
 import com.google.jetpackcamera.core.camera.fancam.makeFanCam
 import com.google.jetpackcamera.core.camera.horizon.HorizonLock
+import com.google.jetpackcamera.core.camera.portrait.CinematicBlur
+import com.google.jetpackcamera.core.camera.portrait.Portrait
 import com.google.jetpackcamera.core.camera.horizon.makeLeveled
 import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.processTimeLapseControlEvents
@@ -269,7 +271,8 @@ internal suspend fun runSingleCameraSession(
                 withAudio = sessionSettings.highSpeedFps == null && !sessionSettings.cinematicPan,
                 halfSpeed = sessionSettings.cinematicPan,
                 fanCam = sessionSettings.fanCam,
-                singleTake = sessionSettings.singleTake
+                singleTake = sessionSettings.singleTake,
+                cinematicBlur = sessionSettings.cinematicBlur
             )
         }
     }
@@ -1707,7 +1710,9 @@ suspend fun processVideoControlEvents(
     // FilmMaster: FanCam makes a copy that follows the tracked subject once the video is saved.
     fanCam: Boolean = false,
     // FilmMaster: Single Take stops at 10 s and saves the best stills from the video.
-    singleTake: Boolean = false
+    singleTake: Boolean = false,
+    // FilmMaster: Cinematic Blur works the blur into the saved video.
+    cinematicBlur: Boolean = false
 ): Unit = coroutineScope {
     for (event in videoCaptureControlEvents) {
         when (event) {
@@ -1719,7 +1724,9 @@ suspend fun processVideoControlEvents(
                 }
                 if (fanCam) FanCam.begin(videoCapture.targetRotation)
                 // FilmMaster: Horizon Lock levels a copy of plain videos (not the other styles).
-                val horizon = HorizonLock.on.value && withAudio && !halfSpeed && !fanCam && !singleTake
+                val horizon = HorizonLock.on.value && withAudio && !halfSpeed && !fanCam && !singleTake &&
+                    !cinematicBlur
+                if (cinematicBlur) CinematicBlur.begin()
                 if (horizon) HorizonLock.begin(context, videoCapture.targetRotation)
                 runVideoRecording(
                     videoCapture,
@@ -1754,6 +1761,18 @@ suspend fun processVideoControlEvents(
                             if (recordEvent is OnVideoRecordEvent.OnVideoRecorded) {
                                 launch(backgroundDispatcher + NonCancellable) {
                                     SingleTake.makeStills(context, recordEvent.savedUri)
+                                }
+                            }
+                            Unit
+                        }
+                    } else if (cinematicBlur && CinematicBlur.recordsClean) {
+                        { recordEvent: OnVideoRecordEvent ->
+                            // FilmMaster: the video shows at once, and gets its blur shortly.
+                            event.onVideoRecord(recordEvent)
+                            if (recordEvent is OnVideoRecordEvent.OnVideoRecorded) {
+                                val settings = Portrait.settings.value
+                                launch(backgroundDispatcher + NonCancellable) {
+                                    CinematicBlur.finish(context, recordEvent.savedUri, settings)
                                 }
                             }
                             Unit
