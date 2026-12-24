@@ -112,7 +112,10 @@ internal data class Eye(
             val x = irisX - (leftX + rightX) / 2
             val y = irisY - (leftY + rightY) / 2
             fun angle(shift: Float) = degrees(asin((shift / radius).coerceIn(-1f, 1f)))
-            return Gaze(-angle((y * dx - x * dy) / length), angle((x * dx + y * dy) / length))
+            return Gaze(
+                -angle((y * dx - x * dy) / length) * GAIN_UP,
+                angle((x * dx + y * dy) / length) * GAIN_RIGHT
+            )
         }
 }
 
@@ -130,6 +133,27 @@ internal class FaceMesh(val points: FloatArray, val score: Float) {
             (gap(iris + 1, iris + 3) + gap(iris + 2, iris + 4)) / 2,
             gap(top, bottom) / gap(left, right).coerceAtLeast(1e-6f)
         )
+    }
+
+    /** The square the iris model looks at for an eye. */
+    fun irisSquare(side: Int): FaceSquare = eye(side).run {
+        FaceSquare(
+            (leftX + rightX) / 2,
+            (leftY + rightY) / 2,
+            hypot(rightX - leftX, rightY - leftY) * IRIS_ROOM,
+            atan2(rightY - leftY, rightX - leftX)
+        )
+    }
+
+    /** Puts the middle of an iris, and the points around it with it, somewhere else. */
+    fun moveIris(side: Int, x: Float, y: Float) {
+        val first = EYE_POINTS[side][2]
+        val dx = x - x(first)
+        val dy = y - y(first)
+        for (i in first..first + 4) {
+            points[3 * i] += dx
+            points[3 * i + 1] += dy
+        }
     }
 
     /** Which way the head faces, good to a few degrees. */
@@ -180,6 +204,7 @@ internal class FaceMesh(val points: FloatArray, val score: Float) {
     }
 
     private companion object {
+        const val IRIS_ROOM = 2.3f
         const val FOREHEAD = 10
         const val CHIN = 152
         const val LEFT_CHEEK = 234
@@ -303,3 +328,8 @@ private const val MIN_CORNERS = 10f
 
 /** An eyeball's radius over its iris's width, on average. */
 private const val EYEBALL_PER_IRIS = 12f / 11.7f
+
+// The iris model follows a turned eye only part of the way; these make up for it. Measured on
+// portraits whose eyes were turned by known angles.
+private const val GAIN_UP = 1.9f
+private const val GAIN_RIGHT = 1.2f

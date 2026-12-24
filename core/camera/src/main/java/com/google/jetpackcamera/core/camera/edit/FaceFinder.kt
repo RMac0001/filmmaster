@@ -71,6 +71,7 @@ internal class SmallModel(context: Context, name: String) : AutoCloseable {
 internal class FaceFinder(context: Context) : AutoCloseable {
     private val detector = SmallModel(context, "face_detector.tflite")
     private val landmarks = SmallModel(context, "face_landmarks_detector.tflite")
+    private val iris = SmallModel(context, "iris_landmark.tflite")
     private var square: FaceSquare? = null
 
     fun find(view: FaceView): FaceMesh? {
@@ -119,18 +120,40 @@ internal class FaceFinder(context: Context) : AutoCloseable {
             return null
         }
         square = next
+        for (side in 0..1) findIris(view, found, side)
         return found
+    }
+
+    /** The mesh's own iris hardly follows an eye that looks up or down; this model's does. */
+    private fun findIris(view: FaceView, face: FaceMesh, side: Int) {
+        val box = face.irisSquare(side).box
+        val patch = view.look(box, IRIS_SIZE, IRIS_SIZE)
+        // It knows the picture-right eye; the other is shown to it mirrored.
+        val mirrored = side == 0
+        val points = iris.run(if (mirrored) flipped(patch, IRIS_SIZE) else patch).minBy { it.size }
+        val u = (points[0] / IRIS_SIZE).let { if (mirrored) 1 - it else it }
+        val v = points[1] / IRIS_SIZE
+        face.moveIris(side, box.toPictureX(u, v), box.toPictureY(u, v))
     }
 
     override fun close() {
         detector.close()
         landmarks.close()
+        iris.close()
     }
 
     private companion object {
         const val MESH_SIZE = 256
+        const val IRIS_SIZE = 64
         const val MIN_SIDE = 8f
     }
+}
+
+/** An RGB [picture] this many [columns] wide, mirrored left to right. */
+internal fun flipped(picture: FloatArray, columns: Int) = FloatArray(picture.size) {
+    val pixel = it / 3
+    val column = pixel % columns
+    picture[3 * (pixel + columns - 1 - 2 * column) + it % 3]
 }
 
 /** A still picture. */

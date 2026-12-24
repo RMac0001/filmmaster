@@ -201,7 +201,7 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
             val patch = view.look(around, WARP_WIDTH, WARP_HEIGHT)
             val sign = if (mirrored) -1f else 1f
             val answers = warp.run(
-                if (mirrored) flipped(patch) else patch,
+                if (mirrored) flipped(patch, WARP_WIDTH) else patch,
                 floatArrayOf(
                     turn.up.coerceIn(-MAX_TURN, MAX_TURN),
                     (sign * turn.right).coerceIn(-MAX_TURN, MAX_TURN)
@@ -476,13 +476,6 @@ void main() {
 }
 """
     }
-}
-
-/** The patch mirrored left to right. */
-private fun flipped(patch: FloatArray) = FloatArray(patch.size) {
-    val pixel = it / 3
-    val column = pixel % WARP_WIDTH
-    patch[3 * (pixel - column + WARP_WIDTH - 1 - column) + it % 3]
 }
 
 /** The light on an iris: what it adds to the picture, and its middle. */

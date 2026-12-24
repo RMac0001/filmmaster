@@ -27,8 +27,8 @@ class EyeGeometryTest {
     fun centeredIrisLooksAhead() {
         assertThat(eye.gaze!!.size).isWithin(1e-3f).of(0f)
         val upRight = eye.copy(irisX = 130f, irisY = 46f).gaze!!
-        assertThat(upRight.up).isWithin(0.1f).of(9.35f)
-        assertThat(upRight.right).isWithin(0.1f).of(5.83f)
+        assertThat(upRight.up).isWithin(0.1f).of(17.8f)
+        assertThat(upRight.right).isWithin(0.1f).of(7.0f)
     }
 
     @Test
@@ -38,6 +38,13 @@ class EyeGeometryTest {
         assertThat(box.toPictureX(0.5f, 0.5f)).isWithin(1e-3f).of(127.5f)
         assertThat(box.toPictureY(0.5f, 0.5f)).isWithin(1e-3f).of(50f)
         assertThat(EyeBox.around(eye.copy(rightX = 105f))).isNull()
+    }
+
+    @Test
+    fun flippingTwiceChangesNothing() {
+        val picture = FloatArray(4 * 2 * 3) { it.toFloat() }
+        assertThat(flipped(picture, 4).take(3)).containsExactly(9f, 10f, 11f).inOrder()
+        assertThat(flipped(flipped(picture, 4), 4)).isEqualTo(picture)
     }
 
     @Test
