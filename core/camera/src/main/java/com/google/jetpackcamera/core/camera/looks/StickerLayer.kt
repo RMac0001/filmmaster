@@ -52,7 +52,7 @@ private const val TAG = "StickerLayer"
 
 /** The stickers and doodles a photo gets, and how the phone was turned from portrait. */
 internal data class PhotoStickers(
-    val sticker: FaceSticker?,
+    val sticker: LiveSticker?,
     val strokes: List<DoodleStroke>,
     val turn: Int
 ) {
@@ -212,9 +212,9 @@ internal class StickerLayer(private val executor: Executor) {
 
     private var layerProgram = 0
     private var headTexture = 0
-    private var headContent: FaceSticker? = null
+    private var headContent: LiveSticker? = null
     private var faceTexture = 0
-    private var faceContent: Pair<FaceSticker?, List<DoodleStroke>>? = null
+    private var faceContent: Pair<LiveSticker?, List<DoodleStroke>>? = null
     private var pictureTexture = 0
     private var pictureContent: List<DoodleStroke>? = null
     private val corners: FloatBuffer = ByteBuffer.allocateDirect(CORNER_FLOATS * Float.SIZE_BYTES)

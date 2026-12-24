@@ -17,9 +17,16 @@ package com.google.jetpackcamera.core.camera.edit
 
 /** FilmMaster: the editor's shader, the same for photos and videos. */
 internal object EditShaders {
+    const val ORIGINAL = 0
+    const val CLEAR = 1
+    const val BLUR = 2
+    const val SOLID = 3
+    const val PHOTO_BEHIND = 4
+
     /**
-     * Needs `uniform sampler2D src` filled, [EditUniforms] set, and the picture position `p` (from
-     * the top left). `srcAt` is where a source position (from the top left) is in the texture.
+     * Needs `src` filled and [setEditUniforms] called; `srcAt` is where a source position (from the
+     * top left) is in the texture. `edited(sharpened(sourceAt(p)).rgb, p)` is the finished color at
+     * the position `p`, from the top left.
      */
     const val EDIT = """
 uniform highp sampler3D lut;
@@ -55,8 +62,11 @@ vec3 edited(vec3 c, vec2 p) {
     return c * (1.0 - vignette * 0.85 * smoothstep(0.25, 1.05, length(d) * 1.414));
 }
 
-vec4 picture(vec2 p) {
-    vec2 at = vec2(dot(toU, vec3(p, 1.0)), dot(toV, vec3(p, 1.0)));
+vec2 sourceAt(vec2 p) {
+    return vec2(dot(toU, vec3(p, 1.0)), dot(toV, vec3(p, 1.0)));
+}
+
+vec4 sharpened(vec2 at) {
     vec4 here = texture(src, srcAt(at));
     vec3 c = here.rgb;
     if (sharpness > 0.0) {
@@ -66,7 +76,7 @@ vec4 picture(vec2 p) {
             + texture(src, srcAt(at - vec2(0.0, pixel.y))).rgb;
         c += clamp((c - around * 0.25) * sharpness * 2.0, -0.15, 0.15);
     }
-    return vec4(edited(clamp(c, 0.0, 1.0), p), here.a);
+    return vec4(clamp(c, 0.0, 1.0), here.a);
 }
 """
 
@@ -77,9 +87,28 @@ in vec2 uv;
 uniform sampler2D src;
 vec2 srcAt(vec2 at) { return at; }
 $EDIT
+uniform int backdrop;
+uniform sampler2D subject;
+uniform sampler2D back;
+uniform vec3 backColor;
+uniform vec2 backScale;
 out vec4 outColor;
 void main() {
-    outColor = vec4(picture(uv).rgb, 1.0);
+    vec2 at = sourceAt(uv);
+    vec4 here = sharpened(at);
+    if (backdrop == $ORIGINAL) {
+        outColor = vec4(edited(here.rgb, uv) * here.a, here.a);
+        return;
+    }
+    float kept = smoothstep(0.35, 0.85, texture(subject, at).a) * here.a;
+    if (backdrop == $CLEAR) {
+        outColor = vec4(edited(here.rgb, uv) * kept, kept);
+    } else if (backdrop == $SOLID) {
+        outColor = vec4(mix(backColor, edited(here.rgb, uv), kept), 1.0);
+    } else {
+        vec2 there = backdrop == $BLUR ? at : (uv - 0.5) * backScale + 0.5;
+        outColor = vec4(edited(mix(texture(back, there).rgb, here.rgb, kept), uv), 1.0);
+    }
 }
 """
 }

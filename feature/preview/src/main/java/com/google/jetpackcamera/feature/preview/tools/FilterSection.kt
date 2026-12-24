@@ -17,6 +17,7 @@ package com.google.jetpackcamera.feature.preview.tools
 
 import com.google.jetpackcamera.core.camera.looks.Stickers
 import com.google.jetpackcamera.core.camera.looks.FaceSticker
+import com.google.jetpackcamera.core.camera.looks.MyStickers
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -34,6 +35,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -168,10 +170,17 @@ internal fun FilterSection(
 internal fun StickerSection(onDraw: (() -> Unit)?, onOpenAr: () -> Unit) {
     val sticker by Stickers.sticker.collectAsState()
     val strokes by Stickers.strokes.collectAsState()
+    // FilmMaster: the ones cut out in the photo editor (Phase 7).
+    val mine by MyStickers.all.collectAsState()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { MyStickers.load(context) }
     if (onDraw != null) {
         LabeledChips("Stickers") {
             PanelChip("Off", sticker == null) { Stickers.select(null) }
             FaceSticker.entries.forEach { choice ->
+                PanelChip(choice.label, sticker == choice) { Stickers.select(choice) }
+            }
+            mine.forEach { choice ->
                 PanelChip(choice.label, sticker == choice) { Stickers.select(choice) }
             }
         }

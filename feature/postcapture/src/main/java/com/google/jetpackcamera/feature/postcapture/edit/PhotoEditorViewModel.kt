@@ -19,19 +19,25 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.jetpackcamera.core.camera.edit.Backdrop
 import com.google.jetpackcamera.core.camera.edit.EraseMarks
 import com.google.jetpackcamera.core.camera.edit.PhotoEdit
 import com.google.jetpackcamera.core.camera.edit.PhotoEditSession
 import com.google.jetpackcamera.core.camera.edit.PhotoSubject
+import com.google.jetpackcamera.core.camera.edit.savePng
 import com.google.jetpackcamera.core.camera.looks.FilterParams
+import com.google.jetpackcamera.core.camera.looks.MyStickers
 import com.google.jetpackcamera.core.camera.looks.PhotoFilter
 import com.google.jetpackcamera.settings.keep.SettingsToKeepStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -43,16 +49,20 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val TAG = "PhotoEditor"
 private const val SCREEN_SIDE = 1800
+private const val NO_SUBJECT = "No clear subject found in this photo"
 
 /** FilmMaster: the editor's tabs. */
 internal enum class EditTool(val label: String) {
     CROP("Crop"),
     ADJUST("Adjust"),
     FILTERS("Filters"),
-    ERASE("Erase")
+    ERASE("Erase"),
+    BACKGROUND("Background"),
+    STICKERS("Stickers")
 }
 
 /** FilmMaster: how the photo editor stands. */
@@ -132,7 +142,7 @@ internal class PhotoEditorViewModel @Inject constructor(
     fun choose(tool: EditTool) {
         val marks = if (tool == EditTool.ERASE) session?.newMarks() else null
         _state.update { it?.copy(tool = tool, message = null, marks = marks) }
-        if (tool == EditTool.ERASE) findSubjects()
+        if (tool == EditTool.ERASE || tool == EditTool.BACKGROUND) findSubjects()
     }
 
     /** The subjects a tap can select; ready a moment after the Erase tab opens. */
@@ -155,6 +165,95 @@ internal class PhotoEditorViewModel @Inject constructor(
         val found = subjects?.takeIf { it.first == _state.value?.edit?.version }?.second
             ?.firstOrNull { it.covers(x, y) }
         if (found != null) marks.add(found) else marks.brush(x, y, x, y, radius)
+    }
+
+    /** Puts [backdrop] behind the subject, if there is one. */
+    fun setBackdrop(finished: Boolean, backdrop: Backdrop) {
+        val open = session ?: return
+        val version = _state.value?.edit?.version ?: return
+        if (backdrop == Backdrop.Original || !finished) {
+            edit(finished) { it.copy(backdrop = backdrop) }
+            return
+        }
+        busy("Finding the subject…", "Couldn't change the background") {
+            if (open.subjects(version).isEmpty()) {
+                _state.update { it?.copy(message = NO_SUBJECT) }
+            } else {
+                edit { it.copy(backdrop = backdrop) }
+            }
+        }
+    }
+
+    fun setBackdropPhoto(photo: Uri) {
+        val open = session ?: return
+        val version = _state.value?.edit?.version ?: return
+        busy("Opening the photo…", "Couldn't use that photo") {
+            if (open.subjects(version).isEmpty()) {
+                _state.update { it?.copy(message = NO_SUBJECT) }
+            } else {
+                val number = open.addBackdrop(context, photo)
+                edit { it.copy(backdrop = Backdrop.Photo(number)) }
+            }
+        }
+    }
+
+    /** Leaves out the subject at ([x], [y]), fractions of the untouched photo, or puts it back. */
+    fun switchSubject(x: Float, y: Float) {
+        val now = _state.value ?: return
+        val (version, all) = subjects ?: return
+        if (version != now.edit.version || now.edit.backdrop == Backdrop.Original) return
+        val scale = minOf(1f, PhotoEditSession.MARKS_SIDE.toFloat() / maxOf(now.width, now.height))
+        val hit = all.indexOfFirst { it.covers(x * now.width * scale, y * now.height * scale) }
+        if (hit < 0) return
+        val leftOut = now.edit.leftOut.let { if (hit in it) it - hit else it + hit }
+        // Something has to stay.
+        if (leftOut.size < all.size) edit { it.copy(leftOut = leftOut) }
+    }
+
+    fun useCutout(use: CutoutUse, onShare: (Uri) -> Unit) {
+        val open = session ?: return
+        val now = _state.value?.edit ?: return
+        busy("Cutting out the subject…", "Couldn't cut out the subject") {
+            val cutout = open.cutout(now)
+            val message = when {
+                cutout == null -> NO_SUBJECT
+                use == CutoutUse.SAVE -> {
+                    savePng(context, cutout, "cutout")
+                    "Saved to your photos"
+                }
+                use == CutoutUse.STICKER ->
+                    "Added as ${MyStickers.add(context, cutout).label}"
+                else -> {
+                    onShare(shareable(cutout))
+                    null
+                }
+            }
+            _state.update { it?.copy(message = message) }
+        }
+    }
+
+    private suspend fun shareable(cutout: Bitmap): Uri = withContext(Dispatchers.IO) {
+        val file = File(context.cacheDir, "cutout.png")
+        file.outputStream().use { cutout.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    }
+
+    /** Runs [work] with [label] over the screen, and [failure] below the picture if it fails. */
+    private fun busy(label: String, failure: String, work: suspend () -> Unit) {
+        if (_state.value?.busy != null) return
+        _state.update { it?.copy(busy = label, message = null) }
+        viewModelScope.launch {
+            try {
+                work()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, failure, e)
+                _state.update { it?.copy(message = failure) }
+            } finally {
+                _state.update { it?.copy(busy = null) }
+            }
+        }
     }
 
     fun erase() {
@@ -209,7 +308,8 @@ internal class PhotoEditorViewModel @Inject constructor(
         _state.update {
             it?.copy(edit = steps[step], canUndo = step > 0, canRedo = step < steps.lastIndex)
         }
-        if (_state.value?.tool == EditTool.ERASE) findSubjects()
+        val tool = _state.value?.tool
+        if (tool == EditTool.ERASE || tool == EditTool.BACKGROUND) findSubjects()
     }
 
     fun save(onSaved: (Uri) -> Unit) {

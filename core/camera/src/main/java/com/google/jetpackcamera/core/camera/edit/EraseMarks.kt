@@ -92,13 +92,20 @@ class EraseMarks(val width: Int, val height: Int) {
     }
 }
 
-/** A person, animal or thing found in the photo, in the layout of [EraseMarks]. */
+/**
+ * A person, animal or thing found in the photo, in the layout of [EraseMarks]; [shape] is as opaque
+ * as ML Kit is sure.
+ */
 class PhotoSubject internal constructor(val left: Int, val top: Int, internal val shape: Bitmap) {
     fun covers(x: Float, y: Float): Boolean {
         val sx = x.toInt() - left
         val sy = y.toInt() - top
         return sx in 0 until shape.width && sy in 0 until shape.height &&
-            shape.getPixel(sx, sy) ushr 24 > 0
+            shape.getPixel(sx, sy) ushr 24 > SURE
+    }
+
+    private companion object {
+        const val SURE = 100
     }
 }
 
@@ -114,7 +121,8 @@ internal fun findSubjects(photo: Bitmap): List<PhotoSubject> {
             val confidence = found.confidenceMask ?: return@mapNotNull null
             confidence.rewind()
             val pixels = IntArray(found.width * found.height) {
-                if (confidence.get() > 0.4f) Color.RED else Color.TRANSPARENT
+                val sure = (confidence.get().coerceIn(0f, 1f) * 255).toInt()
+                Color.argb(sure, 255, 0, 0)
             }
             val shape = Bitmap.createBitmap(
                 pixels, found.width, found.height, Bitmap.Config.ARGB_8888
