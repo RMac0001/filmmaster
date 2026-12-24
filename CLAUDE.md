@@ -88,7 +88,19 @@ Phase 0's capability check decides what later phases can use. If the phone doesn
 - Lessons: set a player's video effects once and let them read a live edit (swapping them stalls ExoPlayer); a paused frame redraws only after a seek to a different millisecond. `gh` defaults to the upstream repo, so pass `--repo RMac0001/filmmaster`.
 - Phone lesson: after a long day of installs and test runs, the graphics driver refused every new session (`eglCreateContext failed`, "Failed to create logical device"), and then Android restarted by itself. The cause isn't known. If the editor or Portrait suddenly can't start, look for that in logcat before changing code; restarting the phone should clear it.
 - Not yet tried by Roger: all of it. Eye Contact has not been tried on a real person's video, nor on HDR video. Test steps: `docs/filmmaster/phase7-test-steps.md`.
-- Next: Phase 8, iPhone features and 3D scanning, starting with the Jetpack update check.
+
+**Status (Dec 24, 2026):** Phase 8 is done (PRs #69–#80), and with it the whole roadmap. Mode strip: Scan | Motion | Night | Widescreen | Portrait | Photo | Video | Slow Motion | Time Lapse | Dual | Panorama.
+- Update check: nothing upgraded. New: ML Kit Entity Extraction 16.0.0-beta6 (beta only, Roger's OK) and ML Kit GenAI Prompt 1.0.0. The Gemini Nano model is downloaded on the phone.
+- Settings: Reset to Factory Settings keeps Pro presets, My Filters, My Stickers and the Teleprompter script unless its box is ticked (`FactoryReset`).
+- Viewer: filmstrip, swipe down to close, swipe up for details, bottom action bar; Motion Photos play once by themselves.
+- Camera Tools: Zebra, Scope (`pro/Scopes.kt`), Repeat, Underwater Lock, Selfie Framing (front camera), Framing (Widescreen, `core/camera/.../widescreen/`), Blur Style, Film Look, Grain, 3D Scan. Camera Extras, off by default: Dirty Lens Warning, Earbud Shutter.
+- Editable after the shot: Portrait, Cinematic Blur and filtered photos keep an untouched original in app storage. Editors gained Blur, Texture and (Slow Motion videos) Slow Motion.
+- Scan mode: Calendar in the Text tool, and Ask (Gemini Nano).
+- 3D (`core/camera/.../scan3d/`, `feature/preview/.../scan3d/`): its own ARCore screen with Scan (raw depth fused in `VoxelGrid`, meshed by `Mesher`), Object, Measure and Laser. `ardoodle/ArStage.kt` is the ARCore base class shared with AR Doodle. Models save as GLB, OBJ or PLY in Documents/FilmMaster.
+- Object mode: photos are taken by themselves, then `PlaneSweep` (GPU stereo), `PoseFixer` (corrects ARCore's camera places by matching spots) and `VoxelGrid` build the model. A made-up scene of 32 photos with 2 mm and 0.2° tracking errors took 52 s on the phone; without `PoseFixer` it came out full of holes. Photos can be saved as a COLMAP project.
+- Lessons: ARCore's raw depth is 160x90 and empty while the phone is still. The laser only works as a session parameter, so it can't run beside ARCore and doesn't scale the scans. A depth stream without a picture stream aborts the camera driver. Details: `docs/filmmaster/depth-sensors.md`.
+- Not yet tried by hand: a real 3D scan, Object with real photos, Measure, the laser against a tape measure, a printed flyer, Selfie Framing with a group, Widescreen sideways, real earbuds, water. Test steps: `docs/filmmaster/phase8-test-steps.md`.
+- Next: no phase is planned. Fix what Roger's tests turn up; the CameraX 1.8 upgrade and upstream JCA merge wait for 1.8 stable.
 
 ## Roadmap doc upkeep
 
