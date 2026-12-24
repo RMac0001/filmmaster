@@ -108,14 +108,11 @@ internal class PhotoEditorViewModel @Inject constructor(
     private var finding: Job? = null
     private var subjects: Pair<Int, List<PhotoSubject>>? = null
 
-    // Finished steps, for Undo and Redo; [step] is the one in use.
-    private val steps = mutableListOf<PhotoEdit>()
-    private var step = 0
+    private var steps = EditSteps(PhotoEdit())
 
     fun open(photo: Uri) {
         close()
         _state.value = PhotoEditorState(photo)
-        steps += PhotoEdit()
         work = viewModelScope.launch {
             val opened = try {
                 PhotoEditSession.open(context, photo)
@@ -286,27 +283,23 @@ internal class PhotoEditorViewModel @Inject constructor(
     }
 
     fun finishStep() {
-        val now = _state.value?.edit ?: return
-        if (now == steps[step]) return
-        while (steps.size > step + 1) steps.removeAt(steps.lastIndex)
-        steps += now
-        step = steps.lastIndex
+        steps.add(_state.value?.edit ?: return)
         showStep()
     }
 
     fun undo() {
-        if (step > 0) step--
+        steps.undo()
         showStep()
     }
 
     fun redo() {
-        if (step < steps.lastIndex) step++
+        steps.redo()
         showStep()
     }
 
     private fun showStep() {
         _state.update {
-            it?.copy(edit = steps[step], canUndo = step > 0, canRedo = step < steps.lastIndex)
+            it?.copy(edit = steps.now, canUndo = steps.canUndo, canRedo = steps.canRedo)
         }
         val tool = _state.value?.tool
         if (tool == EditTool.ERASE || tool == EditTool.BACKGROUND) findSubjects()
@@ -338,8 +331,7 @@ internal class PhotoEditorViewModel @Inject constructor(
         subjects = null
         session?.close()
         session = null
-        steps.clear()
-        step = 0
+        steps = EditSteps(PhotoEdit())
         _state.value = null
     }
 

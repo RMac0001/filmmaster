@@ -30,6 +30,8 @@ import androidx.media3.common.util.UnstableApi
 import com.google.jetpackcamera.feature.postcapture.PostCaptureViewModel.PostCaptureEvent
 import com.google.jetpackcamera.feature.postcapture.edit.PhotoEditorScreen
 import com.google.jetpackcamera.feature.postcapture.edit.PhotoEditorViewModel
+import com.google.jetpackcamera.feature.postcapture.edit.VideoEditorScreen
+import com.google.jetpackcamera.feature.postcapture.edit.VideoEditorViewModel
 import com.google.jetpackcamera.feature.postcapture.ui.DeleteCurrentMediaButton
 import com.google.jetpackcamera.feature.postcapture.ui.EditButton
 import com.google.jetpackcamera.feature.postcapture.ui.ExitPostCaptureButton
@@ -76,6 +78,8 @@ fun PostCaptureScreen(
     val cleanUp by cleanUpViewModel.state.collectAsState()
     val photoEditor: PhotoEditorViewModel = hiltViewModel()
     val photoEdit by photoEditor.state.collectAsState()
+    val videoEditor: VideoEditorViewModel = hiltViewModel()
+    val videoEdit by videoEditor.state.collectAsState()
 
     PostCaptureComponent(
         uiState = uiState,
@@ -95,8 +99,15 @@ fun PostCaptureScreen(
                 cleanUpViewModel.open(it)
             }
         },
-        onEdit = { viewModel.currentPhoto?.let(photoEditor::open) }
+        onEdit = {
+            viewModel.currentPhoto?.let(photoEditor::open)
+            viewModel.currentVideo?.let {
+                viewModel.pauseVideo()
+                videoEditor.open(it)
+            }
+        }
     )
+    videoEdit?.let { VideoEditorScreen(it, videoEditor, onSaved = viewModel::showNew) }
     // FilmMaster: the photo editor, over the viewer (Phase 7).
     photoEdit?.let { PhotoEditorScreen(it, photoEditor, onSaved = viewModel::showNew) }
     // FilmMaster: Clean Up, over the viewer.
@@ -168,7 +179,7 @@ fun PostCaptureComponent(
                     SaveCurrentMediaButton(modifier = it, onClick = onSaveMedia)
                 },
                 shareButton = {
-                    if (onEdit != null && uiState.viewerUiState is MediaViewerUiState.Content.Image) {
+                    if (onEdit != null && uiState.viewerUiState is MediaViewerUiState.Content) {
                         EditButton(onClick = onEdit)
                     }
                     if (onCleanUp != null && uiState.viewerUiState is MediaViewerUiState.Content.Video) {

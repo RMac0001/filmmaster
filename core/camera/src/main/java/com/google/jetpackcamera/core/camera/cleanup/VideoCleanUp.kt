@@ -107,14 +107,15 @@ object VideoCleanUp {
                 }
                 .build()
             export(context, composition, scratch, bitrateOf(context, source), onProgress)
-            return withContext(Dispatchers.IO) { publish(context, scratch) }
+            return withContext(Dispatchers.IO) { publish(context, scratch, "CleanUp") }
         } finally {
             scratch.delete()
             wav.delete()
         }
     }
 
-    private suspend fun export(
+    /** Runs [composition] into [output]; the video editor uses it too. */
+    internal suspend fun export(
         context: Context,
         composition: Composition,
         output: File,
@@ -164,7 +165,7 @@ object VideoCleanUp {
         }
     }
 
-    private fun bitrateOf(context: Context, source: Uri): Int? {
+    internal fun bitrateOf(context: Context, source: Uri): Int? {
         val reader = MediaMetadataRetriever()
         return try {
             reader.setDataSource(context, source)
@@ -186,12 +187,13 @@ object VideoCleanUp {
         }
     }
 
-    private fun publish(context: Context, file: File): Uri {
+    /** Moves [file] to the camera folder; [kind] goes in its name. */
+    internal fun publish(context: Context, file: File, kind: String): Uri {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(
                 MediaStore.Video.Media.DISPLAY_NAME,
-                "JCA-recording-CleanUp-${System.currentTimeMillis()}.mp4"
+                "JCA-recording-$kind-${System.currentTimeMillis()}.mp4"
             )
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
             put(MediaStore.Video.Media.RELATIVE_PATH, "DCIM/Camera")

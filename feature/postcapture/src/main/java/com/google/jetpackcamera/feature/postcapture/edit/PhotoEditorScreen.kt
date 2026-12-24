@@ -290,7 +290,7 @@ private fun Context.sharePicture(picture: Uri) {
 
 /** Shows the original while the picture is held; a quick tap goes to [onTap]. */
 @Composable
-private fun Modifier.holdToCompare(
+internal fun Modifier.holdToCompare(
     on: Boolean,
     onCompare: (Boolean) -> Unit,
     onTap: (Offset) -> Unit
@@ -336,13 +336,17 @@ internal fun EditorFrame(
     picture: @Composable () -> Unit,
     panel: @Composable () -> Unit,
     tabs: @Composable () -> Unit,
-    progress: Float? = null
+    progress: Float? = null,
+    /** Offered while busy, if given. */
+    onCancelBusy: (() -> Unit)? = null
 ) {
     var leaving by remember { mutableStateOf(false) }
     fun leave() {
         if (changed) leaving = true else onClose()
     }
-    BackHandler { leave() }
+    BackHandler {
+        if (busy == null) leave() else onCancelBusy?.invoke()
+    }
     if (leaving) {
         AlertDialog(
             onDismissRequest = { leaving = false },
@@ -424,6 +428,9 @@ internal fun EditorFrame(
                         CircularProgressIndicator(progress = { progress })
                     }
                     Text(busy, color = Color.White, modifier = Modifier.padding(12.dp))
+                    if (onCancelBusy != null) {
+                        TextButton(onClick = onCancelBusy) { Text("Stop", color = Color.White) }
+                    }
                 }
             }
         }

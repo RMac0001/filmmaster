@@ -101,8 +101,8 @@ fun PostCaptureLayout(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // Negative actions on the left
+                        // FilmMaster: no equal halves; Edit and Clean Up need the room.
                         Row(
-                            modifier = Modifier.weight(1f),
                             horizontalArrangement = Arrangement.Start
                         ) {
                             deleteButton(Modifier)
@@ -111,7 +111,8 @@ fun PostCaptureLayout(
                         // Positive actions on the right
                         Row(
                             modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.End
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             saveButton(Modifier)
                             shareButton(Modifier)
