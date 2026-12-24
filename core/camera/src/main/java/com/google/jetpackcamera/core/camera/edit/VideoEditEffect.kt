@@ -137,7 +137,8 @@ void main() {
 """
 
         // Media3 keeps the first row at the bottom. HDR frames come as linear BT.2020 light where
-        // 1 is 1000 nits; the preview shows them the way the SDR copy will look.
+        // 1 is 1000 nits. They are squeezed into the range the edits work in and let out again by the
+        // exact inverse, so HDR stays HDR.
         const val FRAGMENT = """#version 300 es
 precision highp float;
 in vec2 uv;
@@ -153,11 +154,16 @@ void main() {
     vec3 c = sharpened(sourceAt(uv)).rgb;
     if (hdr > 0.5) {
         c = max(TO_709 * c * WHITE, 0.0);
-        c = c * (1.0 + c / 24.0) / (1.0 + c * 0.25);
+        c = c * (1.0 + c / (WHITE * WHITE)) / (1.0 + c);
         c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
     }
     c = edited(c, uv);
-    if (hdr > 0.5) c = TO_2020 * pow(c, vec3(2.2)) / WHITE;
+    if (hdr > 0.5) {
+        c = pow(c, vec3(2.2));
+        vec3 less = 1.0 - c;
+        c = 0.5 * WHITE * WHITE * (sqrt(less * less + 4.0 * c / (WHITE * WHITE)) - less);
+        c = max(TO_2020 * c / WHITE, 0.0);
+    }
     outColor = vec4(c, 1.0);
 }
 """

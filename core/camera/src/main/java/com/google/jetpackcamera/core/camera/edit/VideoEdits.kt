@@ -98,14 +98,7 @@ object VideoEdits {
                     }
                 }
                 .build()
-            val composition = Composition.Builder(EditedMediaItemSequence.Builder(item).build())
-                .apply {
-                    // Only cutting it shorter keeps HDR.
-                    if (edit.changesPicture) {
-                        setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
-                    }
-                }
-                .build()
+            val composition = Composition.Builder(EditedMediaItemSequence.Builder(item).build()).build()
             VideoCleanUp.export(
                 context, composition, scratch, VideoCleanUp.bitrateOf(context, video), onProgress
             )
