@@ -255,6 +255,12 @@ class PreviewViewModel @Inject constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** FilmMaster: Night mode, for the repeat timer. */
+    val nightMode: StateFlow<Boolean> = cameraSystemRepository.currentSettings
+        .map { it?.captureSubModeId?.value == NIGHT_SUB_MODE }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     /** FilmMaster: Cinematic Pan on or off in plain Video mode, else null. */
     val cinematicPan: StateFlow<Boolean?> = cameraSystemRepository.currentSettings
         .map { settings ->
@@ -505,6 +511,12 @@ class PreviewViewModel @Inject constructor(
             if (!usable) {
                 since = 0L
                 if (_macroActive.value && proBaseMode.value == null) _macroActive.value = false
+                // The front camera and longer zooms don't use the ultrawide lens.
+                if (state.videoRecordingState is VideoRecordingState.Inactive &&
+                    (settings?.cameraLensFacing == LensFacing.FRONT || zoom > SmartTokens.MACRO_MAX_ZOOM)
+                ) {
+                    endMacro()
+                }
                 continue
             }
             val minFocus = pro.ranges?.minFocusDistanceDiopters ?: 0f

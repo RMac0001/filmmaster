@@ -69,6 +69,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.jetpackcamera.feature.preview.pro.Scope
+import com.google.jetpackcamera.feature.preview.pro.Zebra
 
 // FilmMaster: one top-bar button opens this panel over the viewfinder. It holds what used to be
 // separate top-bar icons (Burst, Timer, Grid), the Pro dials, and the debug Lab.
@@ -188,7 +190,15 @@ internal fun CameraToolsPanel(
     // FilmMaster: Portrait mode's choices; null outside Portrait.
     portrait: PortraitSettings? = null,
     // FilmMaster: the Filter row; null outside Photo and Video.
-    filterContent: (@Composable () -> Unit)? = null
+    filterContent: (@Composable () -> Unit)? = null,
+    // FilmMaster: the repeat timer's photos per press; null where a press isn't one photo.
+    repeatShots: Int? = null,
+    onRepeatChange: (Int) -> Unit = {},
+    // FilmMaster: zebra stripes and the scopes; null outside Photo and Video.
+    zebra: Zebra? = null,
+    onZebraChange: (Zebra) -> Unit = {},
+    scope: Scope = Scope.OFF,
+    onScopeChange: (Scope) -> Unit = {}
 ) {
     Column(
         modifier
@@ -344,9 +354,25 @@ internal fun CameraToolsPanel(
             }
             ToolChip("Palm", palmOn) { onPalmSelect() }
         }
+        if (repeatShots != null) {
+            OptionRow("Repeat") {
+                listOf(1 to "Off", 3 to "3 Photos", 5 to "5 Photos", 10 to "10 Photos")
+                    .forEach { (photos, label) ->
+                        ToolChip(label, repeatShots == photos) { onRepeatChange(photos) }
+                    }
+            }
+        }
         OptionRow("Grid") {
             ToolChip("Off", !gridOn) { onGridChange(false) }
             ToolChip("On", gridOn) { onGridChange(true) }
+        }
+        if (zebra != null) {
+            OptionRow("Zebra") {
+                Zebra.entries.forEach { z -> ToolChip(z.label, zebra == z) { onZebraChange(z) } }
+            }
+            OptionRow("Scope") {
+                Scope.entries.forEach { s -> ToolChip(s.label, scope == s) { onScopeChange(s) } }
+            }
         }
         if (underwater != null) {
             OptionRow("Underwater") {

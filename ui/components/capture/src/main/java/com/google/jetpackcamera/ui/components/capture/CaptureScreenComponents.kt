@@ -1115,6 +1115,15 @@ fun CaptureButton(
     val burst = LocalBurst.current
     val feedback = rememberShutterFeedback()
     val scope = rememberCoroutineScope()
+    // FilmMaster: a countdown, and the repeat timer's later photos, stop on a mode change.
+    val captureMode = (captureButtonUiState as? CaptureButtonUiState.Enabled.Idle)?.captureMode
+    var countdownMode by remember { mutableStateOf(captureMode) }
+    LaunchedEffect(captureMode) {
+        if (captureMode != null && captureMode != countdownMode) {
+            timer.cancel()
+            countdownMode = captureMode
+        }
+    }
 
     CaptureButton(
         modifier = modifier.testTag(CAPTURE_BUTTON),
@@ -1127,7 +1136,7 @@ fun CaptureButton(
                     feedback.photo()
                     onCaptureImage(context.contentResolver)
                 } else {
-                    timer.start(scope, onTick = feedback::tick) {
+                    timer.start(scope, onTick = feedback::tick, repeats = true) {
                         feedback.photo()
                         onCaptureImage(context.contentResolver)
                     }

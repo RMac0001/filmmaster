@@ -37,6 +37,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.IconButton
@@ -113,7 +115,26 @@ class CaptureTimerState {
     var remaining by mutableIntStateOf(0)
         private set
 
+    /** Phase 8, repeat timer: photos per press, with the countdown before each. 1 is off. */
+    var repeat by mutableIntStateOf(1)
+        private set
+
+    /** The photo being counted down to, from 1; 0 when not repeating. */
+    var shot by mutableIntStateOf(0)
+        private set
+
     private var job: Job? = null
+
+    /** Sets the photos per press; repeating needs a countdown, so it turns on the 3 s timer. */
+    fun selectRepeat(photos: Int) {
+        repeat = photos.coerceAtLeast(1)
+        if (repeat > 1 && seconds == 0) seconds = CaptureExtrasTokens.TimerChoices[1]
+    }
+
+    /** Stops a countdown and the photos still to come. */
+    fun cancel() {
+        job?.cancel()
+    }
 
     fun cycle() {
         val choices = CaptureExtrasTokens.TimerChoices
@@ -126,6 +147,7 @@ class CaptureTimerState {
         if (delaySeconds in CaptureExtrasTokens.TimerChoices) {
             seconds = delaySeconds
             palm = false
+            if (seconds == 0) repeat = 1
         }
     }
 
@@ -137,9 +159,15 @@ class CaptureTimerState {
 
     /**
      * Runs [action] after the countdown, or at once when the timer is off. Calling it during a
-     * countdown cancels the countdown instead.
+     * countdown cancels the countdown instead. With [repeats], runs the countdown and [action]
+     * [repeat] times.
      */
-    fun start(scope: CoroutineScope, onTick: () -> Unit, action: () -> Unit) {
+    fun start(
+        scope: CoroutineScope,
+        onTick: () -> Unit,
+        repeats: Boolean = false,
+        action: () -> Unit
+    ) {
         if (job?.isActive == true) {
             job?.cancel()
             remaining = 0
@@ -150,16 +178,22 @@ class CaptureTimerState {
             return
         }
         job = scope.launch {
+            val shots = if (repeats) repeat else 1
             try {
-                for (left in seconds downTo 1) {
-                    remaining = left
-                    onTick()
-                    delay(CaptureExtrasTokens.TICK_MILLIS)
+                for (n in 1..shots) {
+                    if (shots > 1) shot = n
+                    for (left in seconds downTo 1) {
+                        remaining = left
+                        onTick()
+                        delay(CaptureExtrasTokens.TICK_MILLIS)
+                    }
+                    remaining = 0
+                    action()
                 }
             } finally {
                 remaining = 0
+                shot = 0
             }
-            action()
         }
     }
 }
@@ -248,19 +282,30 @@ fun CaptureTimerButton(state: CaptureTimerState, modifier: Modifier = Modifier) 
 /** Big countdown number over the viewfinder while the timer runs. */
 @Composable
 internal fun CaptureCountdown(modifier: Modifier = Modifier) {
-    val remaining = LocalCaptureTimer.current.remaining
-    AnimatedContent(
-        targetState = remaining,
-        transitionSpec = { (fadeIn() + scaleIn(initialScale = 1.4f)) togetherWith fadeOut() },
-        modifier = modifier,
-        label = "countdown"
-    ) { left ->
-        if (left > 0) {
+    val timer = LocalCaptureTimer.current
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        AnimatedContent(
+            targetState = timer.remaining,
+            transitionSpec = { (fadeIn() + scaleIn(initialScale = 1.4f)) togetherWith fadeOut() },
+            label = "countdown"
+        ) { left ->
+            if (left > 0) {
+                Text(
+                    text = "$left",
+                    color = Color.White,
+                    fontSize = CaptureExtrasTokens.CountdownSize,
+                    fontWeight = FontWeight.Light
+                )
+            }
+        }
+        // FilmMaster: the repeat timer's place in the set.
+        if (timer.shot > 0) {
             Text(
-                text = "$left",
+                text = "Photo ${timer.shot} of ${timer.repeat}",
                 color = Color.White,
-                fontSize = CaptureExtrasTokens.CountdownSize,
-                fontWeight = FontWeight.Light
+                modifier = Modifier
+                    .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
             )
         }
     }

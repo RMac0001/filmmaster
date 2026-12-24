@@ -16,6 +16,10 @@
 package com.google.jetpackcamera.feature.preview
 
 import com.google.jetpackcamera.core.camera.VideoRecordingState
+import com.google.jetpackcamera.feature.preview.pro.Scope
+import com.google.jetpackcamera.feature.preview.pro.Zebra
+import com.google.jetpackcamera.feature.preview.smart.DirtyLensWarning
+import com.google.jetpackcamera.feature.preview.smart.EarbudShutter
 import com.google.jetpackcamera.feature.preview.smart.InstantViewStrip
 import com.google.jetpackcamera.feature.preview.tools.ScriptEditor
 import com.google.jetpackcamera.feature.preview.tools.TeleprompterSection
@@ -251,6 +255,8 @@ fun PreviewScreen(
     var labOpen by rememberSaveable { mutableStateOf(false) }
     var proPeaking by rememberSaveable { mutableStateOf(true) }
     var proHistogram by rememberSaveable { mutableStateOf(false) }
+    var zebra by rememberSaveable { mutableStateOf(Zebra.OFF) }
+    var scope by rememberSaveable { mutableStateOf(Scope.OFF) }
     val proUiState by viewModel.proUiState.collectAsState()
     // FilmMaster: Phase 5 step 1.
     val myFilters by viewModel.myFilters.collectAsState()
@@ -267,6 +273,7 @@ fun PreviewScreen(
     val nightSuggested by viewModel.nightSuggested.collectAsState()
     val macroActive by viewModel.macroActive.collectAsState()
     val portraitMode by viewModel.portraitMode.collectAsState()
+    val nightMode by viewModel.nightMode.collectAsState()
     val portraitSettings by Portrait.settings.collectAsState()
     var nightDismissed by remember { mutableStateOf(false) }
     LaunchedEffect(nightSuggested) { if (!nightSuggested) nightDismissed = false }
@@ -417,6 +424,8 @@ fun PreviewScreen(
                     state = proUiState,
                     peaking = proPeaking,
                     histogram = proHistogram,
+                    zebra = zebra,
+                    scope = if (toolsOpen) Scope.OFF else scope,
                     modifier = slotModifier.fillMaxSize()
                 )
             }
@@ -433,6 +442,12 @@ fun PreviewScreen(
                 onDismiss = { nightDismissed = true },
                 modifier = slotModifier
             )
+            // FilmMaster: Phase 8, Camera Extras.
+            DirtyLensWarning(
+                enabled = extras.dirtyLens && proMode && !toolsOpen && !proUiState.controls.flatProfile,
+                modifier = slotModifier
+            )
+            EarbudShutter(enabled = extras.earbudShutter, shutter = remoteShutterEvents)
             MacroChip(active = macroActive, onTurnOff = viewModel::turnOffMacro, modifier = slotModifier)
             // FilmMaster: Sky Guide's constellations, in Motion's Astro style.
             if (skyGuideOn && motionStyle == MotionStyle.ASTRO && !toolsOpen) {
@@ -543,6 +558,12 @@ fun PreviewScreen(
                     motionStyle = motionStyle,
                     onMotionStyleChange = viewModel::setMotionStyle,
                     underwater = underwater.takeIf { proMode },
+                    repeatShots = captureTimer.repeat.takeIf { photoMode || portraitMode || nightMode },
+                    onRepeatChange = captureTimer::selectRepeat,
+                    zebra = zebra.takeIf { proMode },
+                    onZebraChange = { zebra = it },
+                    scope = scope,
+                    onScopeChange = { scope = it },
                     portrait = portraitSettings.takeIf { portraitMode },
                     onUnderwaterChange = viewModel::setUnderwater,
                     // Cinematic Blur and the Flat profile draw their own picture.
