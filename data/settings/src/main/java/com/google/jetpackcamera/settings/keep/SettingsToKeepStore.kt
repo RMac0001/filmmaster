@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.settings.keep
 
+import androidx.datastore.preferences.core.intPreferencesKey
 import com.google.jetpackcamera.model.ProPreset
 import com.google.jetpackcamera.model.WhiteBalancePreset
 import com.google.jetpackcamera.model.ManualWhiteBalance
@@ -110,7 +111,17 @@ data class CameraExtras(
     // Phase 5: Motion Photos (a short clip in each Photo-mode photo) with Top Shot.
     val motionPhotos: Boolean = false,
     // Phase 5: the viewfinder is steadied past 5x zoom (on by default, like Pixel's).
-    val zoomStabilization: Boolean = true
+    val zoomStabilization: Boolean = true,
+    // Phase 6: a strip of recent shots beside the viewfinder.
+    val instantView: Boolean = false
+)
+
+/** Phase 6: the Teleprompter's script and how it scrolls. */
+data class TeleprompterSettings(
+    val script: String = "",
+    val wordsPerMinute: Int = 130,
+    /** In sp. */
+    val textSize: Int = 28
 )
 
 /**
@@ -168,7 +179,8 @@ class SettingsToKeepStore @Inject constructor(
             trackingAutofocus = prefs[TRACKING_AUTOFOCUS] ?: defaults.trackingAutofocus,
             guidedFrame = prefs[GUIDED_FRAME] ?: defaults.guidedFrame,
             motionPhotos = prefs[MOTION_PHOTOS] ?: defaults.motionPhotos,
-            zoomStabilization = prefs[ZOOM_STABILIZATION] ?: defaults.zoomStabilization
+            zoomStabilization = prefs[ZOOM_STABILIZATION] ?: defaults.zoomStabilization,
+            instantView = prefs[INSTANT_VIEW] ?: defaults.instantView
         )
     }
 
@@ -190,6 +202,7 @@ class SettingsToKeepStore @Inject constructor(
             prefs[GUIDED_FRAME] = extras.guidedFrame
             prefs[MOTION_PHOTOS] = extras.motionPhotos
             prefs[ZOOM_STABILIZATION] = extras.zoomStabilization
+            prefs[INSTANT_VIEW] = extras.instantView
         }
     }
 
@@ -208,6 +221,23 @@ class SettingsToKeepStore @Inject constructor(
 
     suspend fun setProDials(keys: List<String>) {
         dataStore.edit { it[PRO_DIALS] = keys.joinToString(",") }
+    }
+
+    val teleprompter: Flow<TeleprompterSettings> = dataStore.data.map { prefs ->
+        val defaults = TeleprompterSettings()
+        TeleprompterSettings(
+            script = prefs[PROMPTER_SCRIPT] ?: defaults.script,
+            wordsPerMinute = prefs[PROMPTER_SPEED] ?: defaults.wordsPerMinute,
+            textSize = prefs[PROMPTER_SIZE] ?: defaults.textSize
+        )
+    }
+
+    suspend fun setTeleprompter(settings: TeleprompterSettings) {
+        dataStore.edit { prefs ->
+            prefs[PROMPTER_SCRIPT] = settings.script
+            prefs[PROMPTER_SPEED] = settings.wordsPerMinute
+            prefs[PROMPTER_SIZE] = settings.textSize
+        }
     }
 
     /** FilmMaster: My Filters as (name, encoded numbers), in the order they were made. */
@@ -252,6 +282,10 @@ class SettingsToKeepStore @Inject constructor(
         val GUIDED_FRAME = booleanPreferencesKey("guided_frame")
         val MOTION_PHOTOS = booleanPreferencesKey("motion_photos")
         val ZOOM_STABILIZATION = booleanPreferencesKey("zoom_stabilization")
+        val INSTANT_VIEW = booleanPreferencesKey("instant_view")
+        val PROMPTER_SCRIPT = stringPreferencesKey("prompter_script")
+        val PROMPTER_SPEED = intPreferencesKey("prompter_speed")
+        val PROMPTER_SIZE = intPreferencesKey("prompter_size")
         val PRESETS = stringPreferencesKey("pro_presets")
         val MY_FILTERS = stringPreferencesKey("my_filters")
         val PRO_DIALS = stringPreferencesKey("pro_dials")

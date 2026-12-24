@@ -15,6 +15,11 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.core.camera.VideoRecordingState
+import com.google.jetpackcamera.feature.preview.smart.InstantViewStrip
+import com.google.jetpackcamera.feature.preview.tools.ScriptEditor
+import com.google.jetpackcamera.feature.preview.tools.TeleprompterSection
+import com.google.jetpackcamera.feature.preview.tools.Teleprompter
 import com.google.jetpackcamera.feature.preview.tools.DoodlePad
 import com.google.jetpackcamera.feature.preview.tools.StickerSection
 import com.google.jetpackcamera.core.camera.looks.Stickers
@@ -253,6 +258,10 @@ fun PreviewScreen(
     val sticker by Stickers.sticker.collectAsState()
     val strokes by Stickers.strokes.collectAsState()
     val doodling by Stickers.drawing.collectAsState()
+    // FilmMaster: Video's Teleprompter.
+    val teleprompter by viewModel.teleprompter.collectAsState()
+    var prompterOn by rememberSaveable { mutableStateOf(false) }
+    var scriptOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(proMode) { if (!proMode) Stickers.setDrawing(false) }
     val underwater by viewModel.underwater.collectAsState()
     val nightSuggested by viewModel.nightSuggested.collectAsState()
@@ -331,7 +340,11 @@ fun PreviewScreen(
             if (externalCaptureModeState.value == ExternalCaptureMode.Standard) {
                 CaptureScaffoldDefaults.ImageWell(
                     uiState = imageWellState.value,
-                    onClick = onNavigateToPostCapture,
+                    onClick = {
+                        // FilmMaster: Instant View may have left an older shot chosen.
+                        if (extras.instantView) viewModel.chooseShot(null)
+                        onNavigateToPostCapture()
+                    },
                     modifier = imageWellModifier
                 )
             }
@@ -450,6 +463,33 @@ fun PreviewScreen(
             if (BuildConfig.DEBUG && labOpen) {
                 ManualControlsLab(open = true, onClose = { labOpen = false }, modifier = slotModifier)
             }
+            // FilmMaster: Instant View and the Teleprompter; both stay out of the way of Camera Tools.
+            val recording = videoRecordingState.value is VideoRecordingState.Active
+            if (extras.instantView && !toolsOpen && !recording && !doodling) {
+                val recentShots by viewModel.recentShots.collectAsState()
+                InstantViewStrip(
+                    recent = recentShots,
+                    onOpen = {
+                        viewModel.chooseShot(it)
+                        onNavigateToPostCapture()
+                    },
+                    modifier = slotModifier
+                )
+            }
+            if (prompterOn && proVideoMode && !toolsOpen && !doodling) {
+                Teleprompter(teleprompter, recording, slotModifier)
+            }
+            if (scriptOpen) {
+                ScriptEditor(
+                    script = teleprompter.script,
+                    onDone = {
+                        viewModel.setTeleprompter(teleprompter.copy(script = it))
+                        prompterOn = it.isNotBlank()
+                        scriptOpen = false
+                    },
+                    modifier = slotModifier
+                )
+            }
             // FilmMaster: drawing a doodle, over everything.
             if (doodling) {
                 DoodlePad(onDone = { Stickers.setDrawing(false) }, modifier = slotModifier)
@@ -515,6 +555,18 @@ fun PreviewScreen(
                                 onSave = viewModel::saveFilter,
                                 onDelete = viewModel::deleteFilter
                             )
+                            if (proVideoMode) {
+                                TeleprompterSection(
+                                    on = prompterOn,
+                                    onChange = { prompterOn = it },
+                                    settings = teleprompter,
+                                    onSettings = viewModel::setTeleprompter,
+                                    onEdit = {
+                                        toolsOpen = false
+                                        scriptOpen = true
+                                    }
+                                )
+                            }
                             // Group shots cut faces out of several photos: no stickers there.
                             val canDraw = !photoMode || groupShot == GroupShot.OFF
                             StickerSection(
