@@ -188,7 +188,8 @@ internal suspend fun CameraSessionContext.runConcurrentCameraSession(
                         captureMode = sessionSettings.captureMode,
                         videoCaptureUseCase = videoCapture,
                         previewMirrorMode = sessionSettings.mirrorMode
-                            .toCXConcurrentPreviewMirrorMode()
+                            .toCXConcurrentPreviewMirrorMode(),
+                        composedFrames = true
                     )
                 }.apply { attachPreviewSurfaceProvider(useCaseGroup = this) }
 

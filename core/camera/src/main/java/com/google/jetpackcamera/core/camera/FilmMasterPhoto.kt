@@ -30,6 +30,8 @@ import android.provider.MediaStore
 import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import androidx.heifwriter.HeifWriter
+import com.google.jetpackcamera.core.camera.looks.ActiveFilter
+import com.google.jetpackcamera.core.camera.looks.PhotoLook
 import com.google.jetpackcamera.core.camera.portrait.PortraitPhoto
 import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
 import java.io.ByteArrayInputStream
@@ -68,16 +70,19 @@ object FilmMasterPhoto {
     internal suspend fun process(
         resolver: ContentResolver,
         uri: Uri,
-        portrait: PortraitSettings? = null
+        portrait: PortraitSettings? = null,
+        filter: ActiveFilter? = null
     ): Uri {
         val stamp = timestamp
         val toHeif = heif && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
         val look = sceneLook
-        if (!stamp && !toHeif && look == null && portrait == null) return uri
+        if (!stamp && !toHeif && look == null && portrait == null && filter == null) {
+            return uri
+        }
         return mutex.withLock {
             withContext(Dispatchers.IO) {
                 try {
-                    processLocked(resolver, uri, stamp, toHeif, look, portrait)
+                    processLocked(resolver, uri, stamp, toHeif, look, portrait, filter)
                 } catch (e: Exception) {
                     Log.w(TAG, "Couldn't finish the photo; keeping the JPEG", e)
                     uri
@@ -92,7 +97,8 @@ object FilmMasterPhoto {
         stamp: Boolean,
         toHeif: Boolean,
         look: SceneLook?,
-        portrait: PortraitSettings?
+        portrait: PortraitSettings?,
+        filter: ActiveFilter?
     ): Uri {
         val jpeg = resolver.openInputStream(uri)!!.use { it.readBytes() }
         val exif = ExifInterface(ByteArrayInputStream(jpeg))
@@ -100,6 +106,7 @@ object FilmMasterPhoto {
             // FilmMaster: Portrait mode's background blur and light (Phase 5).
             .let { if (portrait != null) PortraitPhoto.render(it, portrait) else it }
             .let { look?.applyTo(it) ?: it }
+            .let { if (filter != null) PhotoLook.render(it, filter) else it }
         if (stamp) drawStamp(bitmap, captureDate(exif))
 
         // The pixels are now upright, so the copied EXIF says so too.

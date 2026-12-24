@@ -17,6 +17,11 @@
 
 package com.google.jetpackcamera.core.camera
 
+import kotlinx.coroutines.flow.onEach
+import com.google.jetpackcamera.core.camera.looks.StampLayer
+import kotlinx.coroutines.flow.scan
+import kotlinx.coroutines.flow.Flow
+import com.google.jetpackcamera.core.camera.looks.LiveLook
 import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.core.camera.motion.MOTION_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.panorama.PANORAMA_SUB_MODE_ID
@@ -670,7 +675,11 @@ class CameraXCameraSystem(
             .filterNotNull()
             // FilmMaster: a held video rebinds a flash photo session with its video stream.
             .combine(flashVideoHeld) { settings, videoHeld -> settings to videoHeld }
-            .map { (currentCameraSettings, videoHeld) ->
+            // FilmMaster: a filter needs its drawing effect; never swapped mid-recording.
+            .combine(liveLook()) { (settings, videoHeld), look ->
+                Triple(settings, videoHeld, look)
+            }
+            .map { (currentCameraSettings, videoHeld, wantsLiveLook) ->
                 transientSettings.value = TransientSessionSettings(
                     isAudioEnabled = currentCameraSettings.audioEnabled,
                     deviceRotation = currentCameraSettings.deviceRotation,
@@ -731,6 +740,11 @@ class CameraXCameraSystem(
                     val cinematicBlur = currentCameraSettings.cinematicBlur && !cinematicPan &&
                         !fanCam && activeSubMode == null &&
                         currentCameraSettings.captureMode == CaptureMode.VIDEO_ONLY
+                    // FilmMaster: filters in plain Photo and Video, in standard range. The Flat
+                    // profile and Cinematic Blur have their own picture.
+                    val liveLook = wantsLiveLook && activeSubMode == null && !cinematicBlur &&
+                        currentCameraSettings.captureMode != CaptureMode.IMAGE_ONLY &&
+                        !currentCameraSettings.manualControls.flatProfile
                     val fanCam4k = fanCam && cameraConstraints.supportedVideoQualitiesMap[
                         DynamicRange.SDR
                     ]?.contains(VideoQuality.UHD) == true
@@ -757,7 +771,7 @@ class CameraXCameraSystem(
                         } else {
                             resolvedStabilizationMode
                         },
-                        dynamicRange = if (cinematicPan || fanCam || cinematicBlur) {
+                        dynamicRange = if (cinematicPan || fanCam || cinematicBlur || liveLook) {
                             DynamicRange.SDR
                         } else {
                             currentCameraSettings.dynamicRange
@@ -796,7 +810,8 @@ class CameraXCameraSystem(
                         cinematicBlur = cinematicBlur,
                         singleTake = currentCameraSettings.singleTake && !cinematicPan &&
                             !fanCam && !cinematicBlur && activeSubMode == null &&
-                            currentCameraSettings.captureMode == CaptureMode.VIDEO_ONLY
+                            currentCameraSettings.captureMode == CaptureMode.VIDEO_ONLY,
+                        liveLook = liveLook
                     )
                 }
             }
@@ -937,6 +952,11 @@ class CameraXCameraSystem(
             this.location = location?.takeIfInBounds()
             isReversedHorizontal = bound.isMirrored
         }
+        // FilmMaster: the filter on screen when the shutter was pressed (plain Photo mode).
+        val filter = LiveLook.photoFilter().takeIf {
+            currentSettings.value?.captureMode == CaptureMode.STANDARD &&
+                currentSettings.value?.activeCaptureSubModeId == CaptureSubModeId.DEFAULT
+        }
         // FilmMaster: the JPEG's name, reused for a RAW photo's DNG.
         var jpegFileName: String? = null
         // FilmMaster: Motion Photos marks the shutter press, to cut the clip around it.
@@ -1036,7 +1056,8 @@ class CameraXCameraSystem(
                         // FilmMaster: Portrait mode finishes each photo with the blur.
                         portrait = Portrait.settings.value.takeIf {
                             currentSettings.value?.activeCaptureSubModeId == PORTRAIT_SUB_MODE_ID
-                        }
+                        },
+                        filter = filter
                     )
                 )
             } else {
@@ -1057,7 +1078,9 @@ class CameraXCameraSystem(
                         repeat(BEST_TAKE_EXTRA_FRAMES) {
                             imageCaptureUseCase.captureToMemory()?.let { extras += it }
                         }
-                        groupScope.launch { BestTake.merge(contentResolver, groupUri, extras) }
+                        groupScope.launch { 
+                            BestTake.merge(contentResolver, groupUri, extras, filter)
+                        }
                     }
                     GroupShot.ADD_ME -> groupScope.launch { AddMe.onPhoto(contentResolver, groupUri) }
                     GroupShot.OFF -> {}
@@ -1172,6 +1195,16 @@ class CameraXCameraSystem(
         TimeLapse.selectSpeed(speed)
         currentSettings.update { old -> old?.copy(timeLapseSpeed = speed) }
     }
+
+    /** FilmMaster: [LiveLook.wanted], held as it was while a recording runs. */
+    private fun liveLook(): Flow<Boolean> = combine(
+        LiveLook.wanted,
+        currentCameraState.map { it.videoRecordingState is VideoRecordingState.Inactive }
+            .distinctUntilChanged()
+            .onEach { idle -> StampLayer.recording = !idle }
+    ) { wanted, idle -> wanted to idle }
+        .scan(false) { shown, (wanted, idle) -> if (idle) wanted else shown }
+        .distinctUntilChanged()
 
     // FilmMaster: Time Lapse's style; Night and Star Trails bind a 4K frame stream.
     override fun setTimeLapseStyle(style: TimeLapseStyle) {

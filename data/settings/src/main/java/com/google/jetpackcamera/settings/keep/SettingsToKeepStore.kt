@@ -210,6 +210,19 @@ class SettingsToKeepStore @Inject constructor(
         dataStore.edit { it[PRO_DIALS] = keys.joinToString(",") }
     }
 
+    /** FilmMaster: My Filters as (name, encoded numbers), in the order they were made. */
+    val myFilters: Flow<List<Pair<String, String>>> = dataStore.data.map { prefs ->
+        prefs[MY_FILTERS].orEmpty().lines().mapNotNull { line ->
+            line.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] }
+        }
+    }
+
+    suspend fun setMyFilters(filters: List<Pair<String, String>>) {
+        dataStore.edit { prefs ->
+            prefs[MY_FILTERS] = filters.joinToString("\n") { (name, numbers) -> "$name\t$numbers" }
+        }
+    }
+
     suspend fun readState(): KeptState = decodeState(dataStore.data.first()[STATE].orEmpty())
 
     suspend fun writeState(state: KeptState) {
@@ -240,6 +253,7 @@ class SettingsToKeepStore @Inject constructor(
         val MOTION_PHOTOS = booleanPreferencesKey("motion_photos")
         val ZOOM_STABILIZATION = booleanPreferencesKey("zoom_stabilization")
         val PRESETS = stringPreferencesKey("pro_presets")
+        val MY_FILTERS = stringPreferencesKey("my_filters")
         val PRO_DIALS = stringPreferencesKey("pro_dials")
     }
 }
