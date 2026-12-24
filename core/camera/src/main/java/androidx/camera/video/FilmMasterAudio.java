@@ -27,7 +27,8 @@ import com.google.jetpackcamera.core.camera.mic.RoutedAudioStream;
  * MicRouter. Lives in CameraX's package because Recorder.Builder#setAudioStreamFactory is
  * package-private.
  */
-@SuppressLint("RestrictedApi")
+// CameraX asks for the sound stream only once recording with sound is allowed.
+@SuppressLint({"RestrictedApi", "MissingPermission"})
 public final class FilmMasterAudio {
     private FilmMasterAudio() {
     }

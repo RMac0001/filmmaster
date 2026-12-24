@@ -18,7 +18,6 @@ package com.google.jetpackcamera.core.camera.edit
 import android.content.Context
 import android.opengl.GLES30
 import com.google.jetpackcamera.core.camera.motion.glBindSampler
-import com.google.jetpackcamera.core.camera.motion.glFramebuffer
 import com.google.jetpackcamera.core.camera.motion.glTexture
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera.mic
 
+import android.annotation.SuppressLint
 import com.google.jetpackcamera.core.camera.FilmMasterVideo
 import android.media.audiofx.NoiseSuppressor
 import android.content.Context
@@ -118,6 +119,7 @@ object MicRouter {
     }
 
     /** Forgets a mic picked by hand, for Reset to Factory Settings. Waits for the disk. */
+    @SuppressLint("ApplySharedPref")
     fun forgetManual(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
     }

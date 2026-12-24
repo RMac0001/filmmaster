@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.ui.components.capture
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -52,7 +53,7 @@ private val PhoneMicColor = Color(0xFFBDBDBD)
 /**
  * FilmMaster: shows which microphone video will record from, and lets the user pick one.
  * Green: a plugged-in mic. Amber: recording fell back to the phone's mic.
- * Grey: the phone's mic.
+ * Gray: the phone's mic.
  */
 /** Whether the mic badge is shown; false in modes that record no sound. */
 val LocalShowMicBadge = androidx.compose.runtime.compositionLocalOf { true }
@@ -62,7 +63,7 @@ fun MicStatusBadge(modifier: Modifier = Modifier) {
     // FilmMaster: no badge in modes that record no sound (Slow Motion).
     if (!LocalShowMicBadge.current) return
     val context = LocalContext.current
-    remember(context) { MicRouter.init(context) }
+    LaunchedEffect(context) { MicRouter.init(context) }
     val status by MicRouter.status.collectAsState()
     val options by MicRouter.options.collectAsState()
     val manualKey by MicRouter.manualKey.collectAsState()

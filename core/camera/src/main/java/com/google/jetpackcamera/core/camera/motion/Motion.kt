@@ -373,7 +373,10 @@ internal class MotionRecorder {
         val meteredIso = result?.get(CaptureResult.SENSOR_SENSITIVITY) ?: ASTRO_MAX_ISO
         val isoSeconds = meteredNs.toDouble() / NANOS_PER_SECOND * meteredIso * ASTRO_BOOST
         val iso = (isoSeconds * NANOS_PER_SECOND / shutterNs).toInt()
-            .coerceIn(maxOf(ASTRO_MIN_ISO, isoRange?.lower ?: 0), minOf(ASTRO_MAX_ISO, isoRange?.upper ?: ASTRO_MAX_ISO))
+            .coerceIn(
+                maxOf(ASTRO_MIN_ISO, isoRange?.lower ?: 0),
+                minOf(ASTRO_MAX_ISO, isoRange?.upper ?: ASTRO_MAX_ISO)
+            )
         Log.d(TAG, "Astro: ${shutterNs / NANOS_PER_MILLI} ms ISO $iso")
         val options = CaptureRequestOptions.Builder()
             .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF)

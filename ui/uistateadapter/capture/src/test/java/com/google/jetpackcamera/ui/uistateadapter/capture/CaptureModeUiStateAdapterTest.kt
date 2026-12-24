@@ -145,7 +145,7 @@ class CaptureModeUiStateAdapterTest {
 
     // Toggle tests
     @Test
-    fun toggleFrom_notRestricted_returnsAvailable() {
+    fun toggleFrom_notRestricted_returnsUnavailable() {
         val uiState = CaptureModeToggleUiState.from(
             systemConstraints = TYPICAL_SYSTEM_CONSTRAINTS,
             cameraAppSettings = DEFAULT_CAMERA_APP_SETTINGS.copy(
@@ -156,13 +156,12 @@ class CaptureModeUiStateAdapterTest {
             optionVisibility = OptionVisibility.Visible
         )
 
-        assertThat(uiState).isInstanceOf(CaptureModeToggleUiState.Available::class.java)
-        val available = uiState as CaptureModeToggleUiState.Available
-        assertThat(available.selectedCaptureMode).isEqualTo(CaptureMode.IMAGE_ONLY)
+        // FilmMaster: the mode strip replaces the toggle.
+        assertThat(uiState).isEqualTo(CaptureModeToggleUiState.Unavailable)
     }
 
     @Test
-    fun toggleFrom_optionsEnabledWithImageAndVideo_returnsAvailable() {
+    fun toggleFrom_optionsEnabledWithImageAndVideo_returnsUnavailable() {
         val uiState = CaptureModeToggleUiState.from(
             systemConstraints = TYPICAL_SYSTEM_CONSTRAINTS,
             cameraAppSettings = DEFAULT_CAMERA_APP_SETTINGS.copy(
@@ -174,7 +173,7 @@ class CaptureModeUiStateAdapterTest {
                 setOf(CaptureMode.IMAGE_ONLY, CaptureMode.VIDEO_ONLY)
             )
         )
-        assertThat(uiState).isInstanceOf(CaptureModeToggleUiState.Available::class.java)
+        assertThat(uiState).isEqualTo(CaptureModeToggleUiState.Unavailable)
     }
 
     @Test

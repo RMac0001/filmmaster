@@ -37,7 +37,8 @@ class SharpOriginal(val file: File, val settings: PortraitSettings?, val look: E
 /**
  * FilmMaster: Phase 8. Portrait photos, Cinematic Blur videos and photos taken with a filter keep
  * what the camera saw, in the app's own storage under the gallery file's name, so the editor can
- * change the blur, the focus and the filter. One is dropped once its photo or video is gone from the gallery and its trash.
+ * change the blur, the focus and the filter. One is dropped once its photo or video is gone from
+ * the gallery and its trash.
  */
 object SharpOriginals {
     private const val FOLDER = "sharp_originals"

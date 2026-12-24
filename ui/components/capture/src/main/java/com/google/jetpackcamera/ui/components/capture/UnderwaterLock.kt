@@ -91,10 +91,24 @@ object UnderwaterLock {
         _holding.value = false
     }
 
+    /** Volume down is still held from unlocking; the rest of that press isn't for the shutter. */
+    private var letGo = true
+
+    /** Volume down was held long enough. */
+    internal fun unlock() {
+        letGo = false
+        set(false)
+    }
+
     val blocksTouch: Boolean get() = _on.value
 
     /** True when the lock used up [event]; volume up goes on to the shutter button. */
     fun takesKey(event: KeyEvent): Boolean {
+        if (!letGo && event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            val newPress = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+            letGo = newPress || event.action == KeyEvent.ACTION_UP
+            if (!newPress) return true
+        }
         if (!_on.value) return false
         when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_DOWN -> when (event.action) {
@@ -151,7 +165,7 @@ fun UnderwaterLockOverlay(onZoomStep: () -> Unit, modifier: Modifier = Modifier)
             held += LockTokens.STEP_MS
             progress = held / LockTokens.UNLOCK_MS.toFloat()
         }
-        UnderwaterLock.set(false)
+        UnderwaterLock.unlock()
     }
 
     Box(modifier.fillMaxSize()) {

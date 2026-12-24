@@ -151,7 +151,10 @@ internal object MediaDetailsReader {
             codecs(context, uri)?.let { add(DetailLine("Format", it + hdr)) }
             data.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)
                 ?.let { Regex("""([+-][\d.]+)([+-][\d.]+)""").find(it) }
-                ?.let { add(DetailLine("Location", placeText(it.groupValues[1].toDouble(), it.groupValues[2].toDouble()))) }
+                ?.let {
+                    val (latitude, longitude) = it.destructured
+                    add(DetailLine("Location", placeText(latitude.toDouble(), longitude.toDouble())))
+                }
         }
     }
 

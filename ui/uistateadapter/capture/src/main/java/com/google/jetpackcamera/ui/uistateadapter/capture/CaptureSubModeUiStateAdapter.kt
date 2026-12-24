@@ -31,22 +31,19 @@ import com.google.jetpackcamera.ui.uistate.capture.CaptureSubModeUiState
 import com.google.jetpackcamera.ui.uistate.capture.FILMMASTER_PHOTO_SUBMODE_ID
 
 /**
- * Derives [CaptureSubModeUiState] from the active parent [CaptureMode], lens constraints,
- * and feature policy.
+ * Derives [CaptureSubModeUiState] from lens constraints and feature policy. FilmMaster: it is one
+ * mode strip with every mode, whichever [CaptureMode] is active.
  *
  * Behavior:
  * 1. If video recording is active or `externalCaptureMode != ExternalCaptureMode.Standard`,
  *    returns [CaptureSubModeUiState.Unavailable].
  * 2. Filters `CameraConstraints.supportedCaptureSubModes` (on the current lens) against
- *    `CameraSystemConstraints.captureSubModeDescriptors` whose `parentCaptureMode` matches
- *    `cameraAppSettings.captureMode`, and excludes any sub-mode whose `captureSubModePolicies`
- *    conflicts with `cameraFeaturePolicy` (`cameraFeaturePolicy.isCompatibleWith(subModePolicy)`).
- * 3. If no non-default sub-modes remain for the active parent `CaptureMode`, returns
- *    [CaptureSubModeUiState.Unavailable] (no single-pill carousel).
- * 4. Otherwise, synthesizes the `CaptureSubModeId.DEFAULT` descriptor (`sortOrder = 0`,
- *    with default label for `STANDARD` / `IMAGE_ONLY` / `VIDEO_ONLY`), sorts all descriptors
- *    by `(sortOrder, id.value)` so providers can place items either to the left (`sortOrder < 0`)
- *    or right (`sortOrder > 0`) of the default option, and returns [CaptureSubModeUiState.Available].
+ *    `CameraSystemConstraints.captureSubModeDescriptors`, and excludes any sub-mode whose
+ *    `captureSubModePolicies` conflicts with `cameraFeaturePolicy`
+ *    (`cameraFeaturePolicy.isCompatibleWith(subModePolicy)`).
+ * 3. Returns [CaptureSubModeUiState.Available] with the photo modes, Photo, Video, the video modes,
+ *    then any with a `sortOrder` of [END_OF_STRIP] or more, each group sorted by
+ *    `(sortOrder, id.value)`. Photo and Video are always there.
  */
 internal fun CaptureSubModeUiState.Companion.from(
     systemConstraints: CameraSystemConstraints,

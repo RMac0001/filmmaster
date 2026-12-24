@@ -19,6 +19,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -113,7 +114,7 @@ private fun strongest(values: IntArray, width: Int): Float {
 internal fun DirtyLensWarning(enabled: Boolean, modifier: Modifier = Modifier) {
     val view = LocalView.current
     var dirty by remember { mutableStateOf(false) }
-    var quietUntil by remember { mutableStateOf(0L) }
+    var quietUntil by remember { mutableLongStateOf(0L) }
     LaunchedEffect(enabled) {
         dirty = false
         var streak = 0

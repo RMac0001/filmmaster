@@ -31,11 +31,11 @@ private const val TAG = "ColorLabelFixingMuxer"
 private const val COLOR_TRANSFER_SRGB = 2
 
 /**
- * FilmMaster: writes standard (non-HDR) video with a BT.709 colour label.
+ * FilmMaster: writes standard (non-HDR) video with a BT.709 color label.
  *
  * On some Pixels the camera hands the encoder frames labelled with the sRGB transfer function,
  * and the encoder copies that label into the video. This wraps CameraX's own muxer and corrects
- * the label as the file is written: in the track's format (the MP4 colour box) and in the H.264
+ * the label as the file is written: in the track's format (the MP4 color box) and in the H.264
  * stream header. HDR video and anything not labelled sRGB passes through untouched.
  */
 @SuppressLint("RestrictedApi")
@@ -114,7 +114,7 @@ internal class ColorLabelFixingMuxer(private val delegate: Muxer) : Muxer by del
         }
 
     companion object {
-        /** Same choice of muxer as CameraX's default, wrapped with the colour label fix. */
+        /** Same choice of muxer as CameraX's default, wrapped with the color label fix. */
         val FACTORY = MuxerFactory { outputFormat ->
             val muxer: Muxer = if (outputFormat == Muxer.MUXER_FORMAT_WEBM) {
                 MediaMuxerImpl()

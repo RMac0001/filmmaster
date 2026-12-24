@@ -17,6 +17,7 @@
 
 package com.google.jetpackcamera.core.camera
 
+import android.annotation.SuppressLint
 import com.google.jetpackcamera.core.camera.looks.Upright
 import com.google.jetpackcamera.core.camera.motion.MotionRecorder
 import com.google.jetpackcamera.core.camera.motion.Motion
@@ -1075,6 +1076,7 @@ private fun createImageUseCase(
     return builder.build()
 }
 
+@SuppressLint("RestrictedApi") // FilmMaster: setMuxerFactory.
 @InternalCameraApi
 fun CameraSessionContext.createVideoUseCase(
     cameraInfo: CameraInfo,

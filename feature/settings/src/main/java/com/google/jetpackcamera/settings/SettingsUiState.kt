@@ -374,6 +374,10 @@ val TYPICAL_SETTINGS_UISTATE = SettingsUiState.Enabled(
         currentSelection = DEFAULT_CAMERA_APP_SETTINGS.targetFrameRate,
         fpsAutoState = SingleSelectableState.Selectable,
         fpsFifteenState = SingleSelectableState.Selectable,
+        // FilmMaster: 24 fps.
+        fpsTwentyFourState = SingleSelectableState.Disabled(
+            DeviceUnsupportedRationale(R.string.fps_rationale_prefix)
+        ),
         fpsThirtyState = SingleSelectableState.Selectable,
         fpsSixtyState = SingleSelectableState.Disabled(
             DeviceUnsupportedRationale(R.string.fps_rationale_prefix)

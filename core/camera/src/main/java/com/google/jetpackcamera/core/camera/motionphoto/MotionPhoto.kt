@@ -15,6 +15,10 @@
  */
 package com.google.jetpackcamera.core.camera.motionphoto
 
+import androidx.media3.common.util.UnstableApi
+import androidx.annotation.OptIn
+import com.google.jetpackcamera.core.camera.rewrite
+import com.google.jetpackcamera.core.camera.writeNew
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.graphics.Bitmap
@@ -116,7 +120,9 @@ object MotionPhoto {
             frame.compress(Bitmap.CompressFormat.JPEG, FRAME_QUALITY, bytes)
             frame.recycle()
             frames.addLast(Frame(now, bytes.toByteArray()))
-            val oldest = minOf(now - BEFORE_NS, keepFromNs)
+            // A photo that failed never lets go of its frames, so they are kept only so long.
+            val kept = if (now - keepFromNs > STALE_NS) Long.MAX_VALUE else keepFromNs
+            val oldest = minOf(now - BEFORE_NS, kept)
             while (frames.isNotEmpty() && frames.first().timeNs < oldest) frames.removeFirst()
         }
     }
@@ -172,25 +178,26 @@ object MotionPhoto {
         shutterNs: Long,
         turn: Turn
     ) {
-            try {
-                if (resolver.getType(uri) == "image/jpeg") {
-                    writeMotionPhoto(resolver, uri, clip, shutterNs, turn)
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Motion photo failed; the photo is kept as it was", e)
+        try {
+            if (resolver.getType(uri) == "image/jpeg") {
+                writeMotionPhoto(resolver, uri, clip, shutterNs, turn)
             }
-            try {
-                TopShot.check(
-                    resolver, uri, clip.map { it.jpeg }, shutterIndex(clip, shutterNs), turn
-                )
-            } catch (e: Exception) {
-                Log.e(TAG, "Top Shot failed", e)
-            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Motion photo failed; the photo is kept as it was", e)
+        }
+        try {
+            TopShot.check(
+                resolver, uri, clip.map { it.jpeg }, shutterIndex(clip, shutterNs), turn
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Top Shot failed", e)
+        }
     }
 
     private fun shutterIndex(clip: List<Frame>, shutterNs: Long): Int =
         clip.indices.minBy { kotlin.math.abs(clip[it].timeNs - shutterNs) }
 
+    @OptIn(UnstableApi::class)
     private fun writeMotionPhoto(
         resolver: ContentResolver,
         uri: Uri,
@@ -241,7 +248,7 @@ object MotionPhoto {
                     }
                 }
             }
-            resolver.openOutputStream(uri, "wt")!!.use { out ->
+            resolver.rewrite(uri, { FileInputStream(still) }) { out ->
                 FileInputStream(joined).use { it.copyTo(out) }
             }
             Log.d(TAG, "Motion photo: ${clip.size} frames at $fps fps, ${video.length()} bytes")
@@ -261,7 +268,7 @@ object MotionPhoto {
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: return null
-        resolver.openOutputStream(uri)!!.use {
+        resolver.writeNew(uri) {
             photo.compress(Bitmap.CompressFormat.JPEG, EXTRA_QUALITY, it)
         }
         return uri

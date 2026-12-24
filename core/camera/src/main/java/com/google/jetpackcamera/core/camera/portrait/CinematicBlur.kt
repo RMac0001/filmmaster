@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera.portrait
 
+import com.google.jetpackcamera.core.camera.rewrite
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -63,7 +64,7 @@ object CinematicBlur {
             } ?: return
             VideoEdits.render(context, Uri.fromFile(sharp), VideoEdit(blur = settings), scratch) {}
             check(scratch.length() > 0) { "Nothing was made" }
-            resolver.openOutputStream(video, "wt")!!.use { out ->
+            resolver.rewrite(video, { sharp.inputStream() }) { out ->
                 scratch.inputStream().use { it.copyTo(out) }
             }
         } catch (e: CancellationException) {

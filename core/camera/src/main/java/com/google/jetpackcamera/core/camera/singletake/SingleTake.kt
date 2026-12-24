@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera.singletake
 
+import com.google.jetpackcamera.core.camera.writeNew
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -179,7 +180,7 @@ internal object SingleTake {
         }
         val resolver = context.contentResolver
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return
-        resolver.openOutputStream(uri)!!.use {
+        resolver.writeNew(uri) {
             bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it)
         }
     }

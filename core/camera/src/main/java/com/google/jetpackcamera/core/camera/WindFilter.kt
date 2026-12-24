@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera
 
+import android.annotation.SuppressLint
 import android.media.AudioFormat
 import androidx.camera.video.AudioProcessor
 import java.nio.ByteBuffer
@@ -28,6 +29,7 @@ import kotlin.math.tan
  * rumble wind makes on a mic while keeping voices. Runs on the recording's 16-bit sound before it
  * is encoded; any other sound format passes through unchanged.
  */
+@SuppressLint("RestrictedApi")
 internal class WindFilter : AudioProcessor {
     private var channels = 1
     private var active = false

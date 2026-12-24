@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -89,8 +90,8 @@ internal object DoodleTokens {
  */
 @Composable
 internal fun DoodlePad(onDone: () -> Unit, modifier: Modifier = Modifier) {
-    var color by rememberSaveable { mutableStateOf(1) }
-    var width by rememberSaveable { mutableStateOf(1) }
+    var color by rememberSaveable { mutableIntStateOf(1) }
+    var width by rememberSaveable { mutableIntStateOf(1) }
     val strokes by Stickers.strokes.collectAsState()
     val current = remember { mutableStateListOf<Offset>() }
     var origin by remember { mutableStateOf(Offset.Zero) }

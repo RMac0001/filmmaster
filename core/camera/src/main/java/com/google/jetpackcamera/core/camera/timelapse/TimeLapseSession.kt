@@ -31,7 +31,6 @@ import com.google.jetpackcamera.core.camera.OnVideoRecordEvent
 import com.google.jetpackcamera.core.camera.VideoCaptureControlEvent
 import com.google.jetpackcamera.core.camera.VideoRecordingState
 import com.google.jetpackcamera.core.common.FilePathGenerator
-import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.model.SaveLocation
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred

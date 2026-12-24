@@ -30,6 +30,8 @@ import com.google.jetpackcamera.settings.model.OptionVisibility
 import com.google.jetpackcamera.settings.model.SettingConfig
 import com.google.jetpackcamera.settings.model.TYPICAL_SYSTEM_CONSTRAINTS
 import com.google.jetpackcamera.ui.uistate.capture.CaptureSubModeUiState
+import com.google.jetpackcamera.ui.uistate.capture.FILMMASTER_PHOTO_SUBMODE_ID
+import com.google.jetpackcamera.ui.uistate.capture.FILMMASTER_VIDEO_SUBMODE_ID
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -37,6 +39,9 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class CaptureSubModeUiStateAdapterTest {
 
+    // FilmMaster: one strip for every mode, with Photo and Video always on it.
+    private val photoId = FILMMASTER_PHOTO_SUBMODE_ID
+    private val videoId = FILMMASTER_VIDEO_SUBMODE_ID
     private val nightModeId = CaptureSubModeId("night_mode")
     private val portraitId = CaptureSubModeId("portrait_mode")
     private val concurrentId = CaptureSubModeId("concurrent_camera")
@@ -61,7 +66,7 @@ class CaptureSubModeUiStateAdapterTest {
     )
 
     @Test
-    fun from_whenNoSubModesSupportedForParent_returnsUnavailable() {
+    fun from_whenNoSubModesSupported_showsPhotoAndVideo() {
         val uiState = CaptureSubModeUiState.from(
             systemConstraints = TYPICAL_SYSTEM_CONSTRAINTS,
             cameraAppSettings = DEFAULT_CAMERA_APP_SETTINGS.copy(
@@ -70,11 +75,13 @@ class CaptureSubModeUiStateAdapterTest {
             videoRecordingState = VideoRecordingState.Inactive()
         )
 
-        assertThat(uiState).isEqualTo(CaptureSubModeUiState.Unavailable)
+        assertThat((uiState as CaptureSubModeUiState.Available).availableSubModes.map { it.value.id })
+            .containsExactly(photoId, videoId)
+            .inOrder()
     }
 
     @Test
-    fun from_whenSubModesSupportedForImageOnly_prependsDefaultAndSortsByOrder() {
+    fun from_whenImageSubModeSupported_placesItLeftOfPhoto() {
         val backConstraints = TYPICAL_SYSTEM_CONSTRAINTS.perLensConstraints[
             LensFacing.BACK
         ]!!.copy(
@@ -97,14 +104,14 @@ class CaptureSubModeUiStateAdapterTest {
 
         assertThat(uiState).isInstanceOf(CaptureSubModeUiState.Available::class.java)
         val available = uiState as CaptureSubModeUiState.Available
-        assertThat(available.selectedSubMode).isEqualTo(CaptureSubModeId.DEFAULT)
+        assertThat(available.selectedSubMode).isEqualTo(photoId)
         assertThat(available.availableSubModes.map { it.value.id })
-            .containsExactly(CaptureSubModeId.DEFAULT, nightModeId)
+            .containsExactly(nightModeId, photoId, videoId)
             .inOrder()
     }
 
     @Test
-    fun from_whenNegativeAndPositiveSortOrders_placesLeftAndRightOfDefaultDeterministically() {
+    fun from_whenSeveralImageSubModes_sortsThemLeftOfPhoto() {
         val backConstraints = TYPICAL_SYSTEM_CONSTRAINTS.perLensConstraints[
             LensFacing.BACK
         ]!!.copy(
@@ -135,7 +142,7 @@ class CaptureSubModeUiStateAdapterTest {
         val available = uiState as CaptureSubModeUiState.Available
         assertThat(available.selectedSubMode).isEqualTo(nightModeId)
         assertThat(available.availableSubModes.map { it.value.id })
-            .containsExactly(portraitId, CaptureSubModeId.DEFAULT, nightModeId)
+            .containsExactly(portraitId, nightModeId, photoId, videoId)
             .inOrder()
     }
 
@@ -174,11 +181,13 @@ class CaptureSubModeUiStateAdapterTest {
             cameraFeaturePolicy = hostPolicy
         )
 
-        assertThat(uiState).isEqualTo(CaptureSubModeUiState.Unavailable)
+        assertThat((uiState as CaptureSubModeUiState.Available).availableSubModes.map { it.value.id })
+            .containsExactly(photoId, videoId)
+            .inOrder()
     }
 
     @Test
-    fun from_whenParentCaptureModeChanges_showsOnlyMatchingParentSubModes() {
+    fun from_whenParentCaptureModeChanges_showsTheSameStrip() {
         val backConstraints = TYPICAL_SYSTEM_CONSTRAINTS.perLensConstraints[
             LensFacing.BACK
         ]!!.copy(
@@ -204,8 +213,9 @@ class CaptureSubModeUiStateAdapterTest {
             ),
             videoRecordingState = VideoRecordingState.Inactive()
         ) as CaptureSubModeUiState.Available
+        assertThat(imageModeState.selectedSubMode).isEqualTo(photoId)
         assertThat(imageModeState.availableSubModes.map { it.value.id })
-            .containsExactly(CaptureSubModeId.DEFAULT, nightModeId)
+            .containsExactly(nightModeId, photoId, videoId, concurrentId)
             .inOrder()
 
         val videoModeState = CaptureSubModeUiState.from(
@@ -216,8 +226,9 @@ class CaptureSubModeUiStateAdapterTest {
             ),
             videoRecordingState = VideoRecordingState.Inactive()
         ) as CaptureSubModeUiState.Available
+        assertThat(videoModeState.selectedSubMode).isEqualTo(videoId)
         assertThat(videoModeState.availableSubModes.map { it.value.id })
-            .containsExactly(CaptureSubModeId.DEFAULT, concurrentId)
+            .containsExactly(nightModeId, photoId, videoId, concurrentId)
             .inOrder()
     }
 
@@ -275,7 +286,7 @@ class CaptureSubModeUiStateAdapterTest {
     }
 
     @Test
-    fun from_whenDefaultOverrideIsOnlySubModeForParent_returnsUnavailable() {
+    fun from_whenDefaultOverrideIsOnlySubMode_showsPhotoAndVideo() {
         val backConstraints = TYPICAL_SYSTEM_CONSTRAINTS.perLensConstraints[
             LensFacing.BACK
         ]!!.copy(
@@ -298,7 +309,9 @@ class CaptureSubModeUiStateAdapterTest {
             videoRecordingState = VideoRecordingState.Inactive()
         )
 
-        assertThat(uiState).isEqualTo(CaptureSubModeUiState.Unavailable)
+        assertThat((uiState as CaptureSubModeUiState.Available).availableSubModes.map { it.value.id })
+            .containsExactly(photoId, videoId)
+            .inOrder()
     }
 
     @Test
@@ -330,56 +343,66 @@ class CaptureSubModeUiStateAdapterTest {
 
         assertThat(uiState).isInstanceOf(CaptureSubModeUiState.Available::class.java)
         val available = uiState as CaptureSubModeUiState.Available
-        assertThat(available.selectedSubMode).isEqualTo(CaptureSubModeId.DEFAULT)
+        assertThat(available.selectedSubMode).isEqualTo(photoId)
         assertThat(available.availableSubModes.map { it.value.id })
-            .containsExactly(portraitId, CaptureSubModeId.DEFAULT)
+            .containsExactly(portraitId, photoId, videoId)
             .inOrder()
     }
 
     @Test
-    fun from_labelsDefaultOptionAfterParentCaptureMode() {
-        val expectedDefaultLabels = mapOf(
-            CaptureMode.STANDARD to R.string.capture_mode_standard_default,
-            CaptureMode.IMAGE_ONLY to R.string.capture_mode_photo_default,
-            CaptureMode.VIDEO_ONLY to R.string.capture_mode_video_default
-        )
+    fun from_labelsPhotoAndVideo() {
+        val uiState = CaptureSubModeUiState.from(
+            systemConstraints = TYPICAL_SYSTEM_CONSTRAINTS,
+            cameraAppSettings = DEFAULT_CAMERA_APP_SETTINGS,
+            videoRecordingState = VideoRecordingState.Inactive()
+        ) as CaptureSubModeUiState.Available
 
-        for ((parentCaptureMode, expectedLabelResId) in expectedDefaultLabels) {
-            val subModeId = CaptureSubModeId("sub_mode_for_$parentCaptureMode")
-            val backConstraints = TYPICAL_SYSTEM_CONSTRAINTS.perLensConstraints[
-                LensFacing.BACK
-            ]!!.copy(
-                supportedCaptureSubModes = setOf(CaptureSubModeId.DEFAULT, subModeId)
+        assertThat(uiState.availableSubModes.map { it.value.labelResId })
+            .containsExactly(
+                R.string.capture_mode_photo_default,
+                R.string.capture_mode_video_default
             )
-            val systemConstraints = TYPICAL_SYSTEM_CONSTRAINTS.copy(
-                perLensConstraints = mapOf(LensFacing.BACK to backConstraints),
-                captureSubModeDescriptors = mapOf(
-                    subModeId to CaptureSubModeDescriptor(
-                        id = subModeId,
-                        parentCaptureMode = parentCaptureMode,
-                        labelResId = 1004
-                    )
-                )
-            )
-
-            val uiState = CaptureSubModeUiState.from(
-                systemConstraints = systemConstraints,
-                cameraAppSettings = DEFAULT_CAMERA_APP_SETTINGS.copy(
-                    cameraLensFacing = LensFacing.BACK,
-                    captureMode = parentCaptureMode
-                ),
-                videoRecordingState = VideoRecordingState.Inactive()
-            ) as CaptureSubModeUiState.Available
-
-            val defaultOption = uiState.availableSubModes
-                .map { it.value }
-                .single { it.id == CaptureSubModeId.DEFAULT }
-            assertThat(defaultOption.labelResId).isEqualTo(expectedLabelResId)
-        }
+            .inOrder()
+        assertThat(uiState.availableSubModes.map { it.value.parentCaptureMode })
+            .containsExactly(CaptureMode.STANDARD, CaptureMode.VIDEO_ONLY)
+            .inOrder()
     }
 
     @Test
-    fun from_whenSelectedSubModeNotOffered_selectsDefault() {
+    fun from_whenSortOrderIsForTheEnd_placesItLast() {
+        val panoramaId = CaptureSubModeId("panorama")
+        val panoramaDescriptor = CaptureSubModeDescriptor(
+            id = panoramaId,
+            parentCaptureMode = CaptureMode.IMAGE_ONLY,
+            labelResId = 1005,
+            sortOrder = 900
+        )
+        val backConstraints = TYPICAL_SYSTEM_CONSTRAINTS.perLensConstraints[
+            LensFacing.BACK
+        ]!!.copy(
+            supportedCaptureSubModes = setOf(panoramaId, concurrentId)
+        )
+        val uiState = CaptureSubModeUiState.from(
+            systemConstraints = TYPICAL_SYSTEM_CONSTRAINTS.copy(
+                perLensConstraints = mapOf(LensFacing.BACK to backConstraints),
+                captureSubModeDescriptors = mapOf(
+                    panoramaId to panoramaDescriptor,
+                    concurrentId to concurrentDescriptor
+                )
+            ),
+            cameraAppSettings = DEFAULT_CAMERA_APP_SETTINGS.copy(
+                cameraLensFacing = LensFacing.BACK
+            ),
+            videoRecordingState = VideoRecordingState.Inactive()
+        ) as CaptureSubModeUiState.Available
+
+        assertThat(uiState.availableSubModes.map { it.value.id })
+            .containsExactly(photoId, videoId, concurrentId, panoramaId)
+            .inOrder()
+    }
+
+    @Test
+    fun from_whenSelectedSubModeNotOffered_selectsPhoto() {
         val backConstraints = TYPICAL_SYSTEM_CONSTRAINTS.perLensConstraints[
             LensFacing.BACK
         ]!!.copy(
@@ -401,6 +424,6 @@ class CaptureSubModeUiStateAdapterTest {
         )
 
         val available = uiState as CaptureSubModeUiState.Available
-        assertThat(available.selectedSubMode).isEqualTo(CaptureSubModeId.DEFAULT)
+        assertThat(available.selectedSubMode).isEqualTo(photoId)
     }
 }

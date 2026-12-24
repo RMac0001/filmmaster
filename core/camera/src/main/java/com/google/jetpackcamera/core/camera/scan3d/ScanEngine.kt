@@ -82,6 +82,10 @@ class ScanEngine(context: Context) : ArStage(context) {
     @Volatile
     private var fresh: ScanMesh? = null
 
+    /** Moves on with every start and reset, so a late piece of the last scan isn't shown. */
+    @Volatile
+    private var round = 0
+
     // Worker thread only.
     private var grid: VoxelGrid? = null
     private var meshedAt = 0L
@@ -105,6 +109,7 @@ class ScanEngine(context: Context) : ArStage(context) {
             anchor = null
             size = scanSize
             lastDepthAt = SystemClock.elapsedRealtime()
+            round++
             fresh = null
             painter?.clear()
             worker.post { grid = VoxelGrid(scanSize.voxel) }
@@ -140,10 +145,11 @@ class ScanEngine(context: Context) : ArStage(context) {
     fun reset() {
         handler.post {
             size = null
+            round++
             fresh = null
             painter?.clear()
             worker.post { grid = null }
-            _state.update { it.copy(scanning = false, result = null, triangles = 0) }
+            _state.update { it.copy(scanning = false, result = null, triangles = 0, empty = false) }
         }
     }
 
@@ -188,13 +194,20 @@ class ScanEngine(context: Context) : ArStage(context) {
             val color = readColor(frame, camera)
             val pose = FloatArray(16)
             home.pose.inverse().compose(camera.pose).toMatrix(pose, 0)
-            handedOver = worker.post { fuse(depth, color, pose, scan) }
+            val now = round
+            handedOver = worker.post { fuse(depth, color, pose, scan, now) }
         } finally {
             if (!handedOver) busy.set(false)
         }
     }
 
-    private fun fuse(depth: DepthPicture, color: ColorPicture?, pose: FloatArray, scan: ScanSize) {
+    private fun fuse(
+        depth: DepthPicture,
+        color: ColorPicture?,
+        pose: FloatArray,
+        scan: ScanSize,
+        from: Int
+    ) {
         try {
             val into = grid ?: return
             into.add(depth, color, pose, scan.reach)
@@ -203,6 +216,7 @@ class ScanEngine(context: Context) : ArStage(context) {
                 val mesh = into.mesh()
                 // A big scan takes longer to draw, so it is redrawn less often.
                 meshedAt = SystemClock.elapsedRealtime()
+                if (from != round) return
                 fresh = mesh
                 _state.update { it.copy(triangles = mesh.triangles.size / 3, full = into.full) }
             }
