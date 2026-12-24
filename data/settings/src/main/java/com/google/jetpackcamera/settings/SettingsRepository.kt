@@ -72,4 +72,7 @@ interface SettingsRepository {
      * @param locationEnabled `true` to record geographic coordinates with captured media, `false` otherwise.
      */
     suspend fun updateLocationEnabled(locationEnabled: Boolean)
+
+    /** FilmMaster: puts every setting back to how it was when the app was installed. */
+    suspend fun resetToDefaults()
 }

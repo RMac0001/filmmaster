@@ -16,12 +16,16 @@
 package com.google.jetpackcamera.feature.postcapture.ui
 
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -33,9 +37,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -55,11 +61,13 @@ import com.google.jetpackcamera.ui.uistate.postcapture.MediaViewerUiState
 fun MediaViewer(
     uiState: MediaViewerUiState,
     onLoadVideo: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // FilmMaster: Phase 8, a motion photo plays by itself.
+    photoUri: Uri? = null
 ) {
     when (uiState) {
         is MediaViewerUiState.Content.Image -> {
-            ImageFromBitmap(modifier, uiState.imageBitmap)
+            ImageFromBitmap(modifier, uiState.imageBitmap, photoUri)
         }
 
         is MediaViewerUiState.Content.Video.Loading -> {
@@ -85,7 +93,8 @@ fun MediaViewer(
 
 /** FilmMaster: the photo viewer, with pinch-to-zoom, pan and double-tap zoom. */
 @Composable
-fun ImageFromBitmap(modifier: Modifier, bitmap: Bitmap) {
+fun ImageFromBitmap(modifier: Modifier, bitmap: Bitmap, photoUri: Uri? = null) {
+    val motion = rememberMotionPhotoState(photoUri)
     val zoomState = remember(bitmap) { MediaZoomState() }
     Box(
         modifier = modifier
@@ -102,6 +111,29 @@ fun ImageFromBitmap(modifier: Modifier, bitmap: Bitmap) {
                 .fillMaxSize()
                 .zoomedBy(zoomState)
                 .testTag(VIEWER_POST_CAPTURE_IMAGE)
+        )
+        MotionPhotoLayer(motion, Modifier.align(Alignment.Center).zoomedBy(zoomState))
+        if (motion.clip != null) {
+            MotionPhotoButton(
+                playing = motion.playing,
+                onClick = motion::toggle,
+                modifier = Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(12.dp)
+            )
+        }
+    }
+}
+
+/** FilmMaster: plays a motion photo's clip again, or stops it. */
+@Composable
+private fun MotionPhotoButton(playing: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape)
+    ) {
+        Icon(
+            painter = painterResource(if (playing) R.drawable.ic_fm_pause else R.drawable.ic_fm_motion),
+            contentDescription = if (playing) "Stop Motion Photo" else "Play Motion Photo",
+            tint = Color.White
         )
     }
 }

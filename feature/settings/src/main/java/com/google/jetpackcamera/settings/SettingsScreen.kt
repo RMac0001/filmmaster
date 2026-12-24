@@ -67,6 +67,7 @@ import com.google.jetpackcamera.model.LowLightBoostPriority
 import com.google.jetpackcamera.model.MirrorMode
 import com.google.jetpackcamera.model.StabilizationMode
 import com.google.jetpackcamera.model.VideoQuality
+import com.google.jetpackcamera.settings.keep.FactoryResetDialog
 import com.google.jetpackcamera.settings.ui.AspectRatioSetting
 import com.google.jetpackcamera.settings.ui.BTN_LOCATION_PERMISSION_DIALOG_CANCEL_TAG
 import com.google.jetpackcamera.settings.ui.BTN_LOCATION_PERMISSION_DIALOG_CONFIRM_TAG
@@ -224,6 +225,18 @@ fun SettingsScreen(
                         trailingContent = null
                     )
                 }
+                // FilmMaster: Phase 8, Reset to Factory Settings, last on the page.
+                var confirmReset by rememberSaveable { mutableStateOf(false) }
+                SectionHeader(title = stringResource(R.string.section_title_reset))
+                SettingUI(
+                    modifier = Modifier.clickable { confirmReset = true },
+                    title = stringResource(R.string.reset_title),
+                    description = stringResource(R.string.reset_description),
+                    leadingIcon = null,
+                    enabled = true,
+                    trailingContent = null
+                )
+                if (confirmReset) FactoryResetDialog(onDismiss = { confirmReset = false })
             }
         }
     }

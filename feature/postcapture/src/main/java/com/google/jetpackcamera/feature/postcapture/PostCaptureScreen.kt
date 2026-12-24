@@ -17,6 +17,7 @@ package com.google.jetpackcamera.feature.postcapture
 
 import com.google.jetpackcamera.feature.postcapture.ui.CleanUpPanel
 import com.google.jetpackcamera.feature.postcapture.ui.CleanUpButton
+import android.net.Uri
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
@@ -84,6 +85,7 @@ fun PostCaptureScreen(
     PostCaptureComponent(
         uiState = uiState,
         browsePosition = browsePosition,
+        photoUri = viewModel.currentPhoto,
         onShowNext = viewModel::showNextMedia,
         onShowPrevious = viewModel::showPreviousMedia,
         onNavigateBack = onNavigateBack,
@@ -142,7 +144,9 @@ fun PostCaptureComponent(
     // FilmMaster: opens Clean Up, for videos.
     onCleanUp: (() -> Unit)? = null,
     // FilmMaster: opens the editor.
-    onEdit: (() -> Unit)? = null
+    onEdit: (() -> Unit)? = null,
+    // FilmMaster: the shown photo, for its Motion Photo clip.
+    photoUri: Uri? = null
 ) {
     when (uiState) {
         PostCaptureUiState.Loading -> {
@@ -165,7 +169,8 @@ fun PostCaptureComponent(
                         MediaViewer(
                             modifier = viewerModifier,
                             onLoadVideo = onLoadVideo,
-                            uiState = uiState.viewerUiState
+                            uiState = uiState.viewerUiState,
+                            photoUri = photoUri
                         )
                     }
                 },

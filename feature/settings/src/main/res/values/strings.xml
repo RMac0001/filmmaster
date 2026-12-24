@@ -303,6 +303,14 @@
     <string name="hires_lab_run">Run All Trials</string>
     <string name="hires_lab_running">Running: %1$s</string>
     <!-- FilmMaster: Settings to keep -->
+    <string name="section_title_reset">Reset</string>
+    <string name="reset_title">Reset to Factory Settings</string>
+    <string name="reset_description">Puts every setting back to default and the camera to fully automatic</string>
+    <string name="reset_dialog_title">Reset to Factory Settings?</string>
+    <string name="reset_dialog_message">Every setting goes back to default, the camera goes back to fully automatic, and FilmMaster restarts. Your photos and videos stay.</string>
+    <string name="reset_dialog_delete_mine">Also delete my Pro presets, My Filters, My Stickers and Teleprompter script</string>
+    <string name="reset_dialog_confirm">Reset</string>
+    <string name="reset_dialog_cancel">Cancel</string>
     <string name="extras_title">Camera Extras</string>
     <string name="extras_row_description">Shutter sound, haptics and other FilmMaster options</string>
     <string name="extras_shutter_sound_title">Shutter Sound</string>

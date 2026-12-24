@@ -108,4 +108,8 @@ class LocalSettingsRepository @Inject constructor(
     override suspend fun updateLocationEnabled(locationEnabled: Boolean) {
         settingsDataSource.updateLocationEnabled(locationEnabled)
     }
+
+    override suspend fun resetToDefaults() {
+        settingsDataSource.resetToDefaults()
+    }
 }

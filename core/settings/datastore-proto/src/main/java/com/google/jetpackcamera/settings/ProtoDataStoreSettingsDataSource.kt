@@ -177,6 +177,10 @@ class ProtoDataStoreSettingsDataSource(
         }
     }
 
+    override suspend fun resetToDefaults() {
+        jcaSettings.updateData { ProtoCameraAppSettingsSerializer.defaultValue }
+    }
+
     companion object {
         private const val FILE_LOCATION = "CameraAppSettings.pb"
 

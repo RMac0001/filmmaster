@@ -124,4 +124,8 @@ class FakeSettingsRepository(
             it.copy(locationEnabled = locationEnabled)
         }
     }
+
+    override suspend fun resetToDefaults() {
+        _defaultCameraAppSettings.value = DEFAULT_CAMERA_APP_SETTINGS
+    }
 }
