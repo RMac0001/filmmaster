@@ -255,6 +255,12 @@ class PreviewViewModel @Inject constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** FilmMaster: the zoom now, for Underwater Lock's zoom steps. */
+    val currentZoom: Float
+        get() = cameraSystemRepository.currentCameraState.value.zoomRatios.let { zooms ->
+            zooms[cameraSystemRepository.currentSettings.value?.cameraLensFacing]
+        } ?: 1f
+
     /** FilmMaster: Night mode, for the repeat timer. */
     val nightMode: StateFlow<Boolean> = cameraSystemRepository.currentSettings
         .map { it?.captureSubModeId?.value == NIGHT_SUB_MODE }
