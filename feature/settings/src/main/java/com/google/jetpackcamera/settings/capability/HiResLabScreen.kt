@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.jetpackcamera.core.camera.lab.DepthSensorExperiment
 import com.google.jetpackcamera.core.camera.lab.HiResExperiment
 import com.google.jetpackcamera.core.camera.lab.MultiLensExperiment
 import com.google.jetpackcamera.settings.R
@@ -73,20 +74,21 @@ internal class HiResLabViewModel @Inject constructor(
     val uiState: StateFlow<HiResLabUiState> = _uiState.asStateFlow()
 
     /** FilmMaster Phase 5: Director's View's test: several back lenses streaming at once. */
-    fun runMultiLens() {
+    fun runMultiLens() = runLines("multi-lens") { MultiLensExperiment(context).run(it) }
+
+    /** FilmMaster Phase 8: the laser distance sensor and the depth streams, for 3D Scan. */
+    fun runDepthSensors() = runLines("3D sensors") { DepthSensorExperiment(context).run(it) }
+
+    private fun runLines(name: String, test: suspend ((String) -> Unit) -> List<String>) {
         if (_uiState.value is HiResLabUiState.Running) return
-        _uiState.value = HiResLabUiState.Running("multi-lens")
+        _uiState.value = HiResLabUiState.Running(name)
         viewModelScope.launch {
             _uiState.value = try {
-                HiResLabUiState.Lines(
-                    MultiLensExperiment(context).run { set ->
-                        _uiState.value = HiResLabUiState.Running(set)
-                    }
-                )
+                HiResLabUiState.Lines(test { _uiState.value = HiResLabUiState.Running(it) })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Multi-lens test failed", e)
+                Log.e(TAG, "The $name test failed", e)
                 HiResLabUiState.Failed("${e.javaClass.simpleName}: ${e.message}")
             }
         }
@@ -158,6 +160,15 @@ fun HiResLabScreen(onNavigateBack: () -> Unit) {
                     modifier = Modifier.padding(horizontal = LabPadding)
                 ) {
                     Text("Run Multi-Lens Test")
+                }
+            }
+            item {
+                Button(
+                    onClick = viewModel::runDepthSensors,
+                    enabled = uiState !is HiResLabUiState.Running,
+                    modifier = Modifier.padding(horizontal = LabPadding)
+                ) {
+                    Text("Run 3D Sensor Test")
                 }
             }
             when (val state = uiState) {
