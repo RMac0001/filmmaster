@@ -257,6 +257,19 @@ class SettingsToKeepStore @Inject constructor(
         }
     }
 
+    /**
+     * Phase 8, Reset to Factory Settings. The things Roger made (Pro presets, My Filters and the
+     * Teleprompter's script) stay unless [deleteMine].
+     */
+    suspend fun resetToDefaults(deleteMine: Boolean) {
+        dataStore.edit { prefs ->
+            val mine = listOf(PRESETS, MY_FILTERS, PROMPTER_SCRIPT)
+                .mapNotNull { key -> prefs[key]?.let { Pair(key, it) } }
+            prefs.clear()
+            if (!deleteMine) mine.forEach { (key, value) -> prefs[key] = value }
+        }
+    }
+
     suspend fun readState(): KeptState = decodeState(dataStore.data.first()[STATE].orEmpty())
 
     suspend fun writeState(state: KeptState) {

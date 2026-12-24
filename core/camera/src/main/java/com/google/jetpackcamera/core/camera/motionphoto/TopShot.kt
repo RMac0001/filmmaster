@@ -53,7 +53,13 @@ internal object TopShot {
         )
     }
 
-    suspend fun check(resolver: ContentResolver, photo: Uri, frames: List<ByteArray>, shutterIndex: Int) {
+    suspend fun check(
+        resolver: ContentResolver,
+        photo: Uri,
+        frames: List<ByteArray>,
+        shutterIndex: Int,
+        turn: MotionPhoto.Turn
+    ) {
         val shot = resolver.openInputStream(photo)!!.use { it.readBytes() }
         val shotFaces = faces(decodeUpright(shot, ANALYSIS_SIDE) ?: return)
         if (shotFaces.isEmpty()) return
@@ -65,7 +71,7 @@ internal object TopShot {
         val order = frames.indices.sortedBy { kotlin.math.abs(it - shutterIndex) }
             .filter { kotlin.math.abs(it - shutterIndex) % FRAME_STEP == 0 }
         for (i in order) {
-            val bitmap = decodeUpright(frames[i], ANALYSIS_SIDE) ?: continue
+            val bitmap = decodeFrame(frames[i], ANALYSIS_SIDE, turn) ?: continue
             val found = faces(bitmap)
             bitmap.recycle()
             if (found.size < shotFaces.size) continue
@@ -82,7 +88,9 @@ internal object TopShot {
             Log.d(TAG, "Someone blinked, but no frame had everyone's eyes open")
             return
         }
-        val saved = MotionPhoto.saveExtraPhoto(resolver, frames[pick])
+        val upright = decodeFrame(frames[pick], Int.MAX_VALUE / 2, turn) ?: return
+        val saved = MotionPhoto.saveExtraPhoto(resolver, upright)
+        upright.recycle()
         Log.d(TAG, "Saved Top Shot from frame $pick of ${frames.size}: $saved")
     }
 
@@ -96,6 +104,18 @@ internal object TopShot {
     }
 
     private fun smile(face: Face): Float = face.smilingProbability ?: 0f
+
+    /** Decodes a viewfinder frame and stands it upright, like the photo. */
+    private fun decodeFrame(jpeg: ByteArray, maxSide: Int, turn: MotionPhoto.Turn): Bitmap? {
+        val decoded = decodeUpright(jpeg, maxSide) ?: return null
+        if (turn == MotionPhoto.Turn()) return decoded
+        val matrix = Matrix().apply {
+            if (turn.mirror) postScale(-1f, 1f)
+            postRotate(turn.degrees.toFloat())
+        }
+        return Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+            .also { decoded.recycle() }
+    }
 
     /** Decodes a JPEG at most [maxSide] across, turned upright by its EXIF orientation. */
     private fun decodeUpright(jpeg: ByteArray, maxSide: Int): Bitmap? {

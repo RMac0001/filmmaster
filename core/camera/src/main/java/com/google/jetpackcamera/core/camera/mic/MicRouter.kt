@@ -117,6 +117,11 @@ object MicRouter {
         refreshDevices()
     }
 
+    /** Forgets a mic picked by hand, for Reset to Factory Settings. Waits for the disk. */
+    fun forgetManual(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
     /** Choose a mic manually, or pass null to go back to automatic. */
     fun setManual(key: String?) {
         _manualKey.value = key

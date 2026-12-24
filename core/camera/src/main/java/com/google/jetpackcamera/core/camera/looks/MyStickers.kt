@@ -73,6 +73,14 @@ object MyStickers {
         }
     }
 
+    suspend fun deleteAll(context: Context) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            folder(context).listFiles().orEmpty().forEach { it.delete() }
+            _all.value = emptyList()
+            loaded = true
+        }
+    }
+
     private val MySticker.number get() = file.nameWithoutExtension.toIntOrNull() ?: 0
 
     private fun loadOnce(context: Context) {

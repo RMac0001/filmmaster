@@ -77,6 +77,11 @@ object DualCameraPlacement {
             .apply()
     }
 
+    /** Forgets the saved position, for Reset to Factory Settings. Waits for the disk. */
+    fun forget(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
     private fun clamp(x: Float, y: Float) =
         DualInsetOffset(x.coerceIn(-LIMIT, LIMIT), y.coerceIn(-LIMIT, LIMIT))
 }

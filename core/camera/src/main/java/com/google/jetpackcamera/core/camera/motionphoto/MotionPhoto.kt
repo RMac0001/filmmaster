@@ -25,6 +25,7 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
 import androidx.media3.muxer.MuxerUtil
+import com.google.jetpackcamera.core.camera.looks.Upright
 import com.google.jetpackcamera.core.camera.timelapse.TimeLapseEncoder
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -57,6 +58,7 @@ object MotionPhoto {
     private const val BEFORE_NS = 1_500_000_000L
     private const val AFTER_NS = 1_500_000_000L
     private const val FRAME_QUALITY = 88
+    private const val EXTRA_QUALITY = 95
     private const val VIDEO_BITRATE = 8_000_000
     private const val MIN_FRAMES = 6
     private const val STALE_NS = 15_000_000_000L
@@ -86,6 +88,26 @@ object MotionPhoto {
     @Volatile
     private var pendingShutterNs = 0L
 
+    /** How the pending photo's viewfinder frames must be flipped and turned to stand upright. */
+    @Volatile
+    private var pendingTurn = Turn()
+
+    /** Mirror first, then turn clockwise by [degrees]. */
+    internal data class Turn(val mirror: Boolean = false, val degrees: Int = 0)
+
+    /**
+     * The viewfinder stays in portrait however the phone is held, and always mirrors the front
+     * camera; the photo does neither.
+     */
+    private fun currentTurn(): Turn {
+        val turn = Upright.shotRotation() - Upright.viewRotation
+        val mirroredPhoto = Upright.viewMirrored && Upright.videoMirrored
+        return Turn(
+            mirror = Upright.viewMirrored && !mirroredPhoto,
+            degrees = (((if (mirroredPhoto) -turn else turn) % 360) + 360) % 360
+        )
+    }
+
     /** Keeps one viewfinder frame; the bitmap is recycled. Call from any thread. */
     fun offer(frame: Bitmap) {
         val now = SystemClock.elapsedRealtimeNanos()
@@ -108,6 +130,7 @@ object MotionPhoto {
         // A photo that failed without cancel() lets go after a while.
         if (pendingShutterNs != 0L && now - pendingShutterNs > STALE_NS) pendingShutterNs = 0L
         if (!feeding || pendingShutterNs != 0L) return null
+        pendingTurn = currentTurn()
         pendingShutterNs = now
         worker.execute { keepFromNs = now - BEFORE_NS }
         return now
@@ -125,6 +148,7 @@ object MotionPhoto {
      * Returns at once; the work happens in the background. HEIF photos get no clip.
      */
     internal fun finishLater(resolver: ContentResolver, uri: Uri, shutterNs: Long) {
+        val turn = pendingTurn
         scope.launch {
             val wait = shutterNs + AFTER_NS - SystemClock.elapsedRealtimeNanos()
             if (wait > 0) delay(wait / 1_000_000L)
@@ -137,7 +161,7 @@ object MotionPhoto {
                 return@launch
             }
             // The heavy part runs off the worker, so new frames keep being compressed.
-            withContext(Dispatchers.IO) { finish(resolver, uri, clip, shutterNs) }
+            withContext(Dispatchers.IO) { finish(resolver, uri, clip, shutterNs, turn) }
         }
     }
 
@@ -145,17 +169,20 @@ object MotionPhoto {
         resolver: ContentResolver,
         uri: Uri,
         clip: List<Frame>,
-        shutterNs: Long
+        shutterNs: Long,
+        turn: Turn
     ) {
             try {
                 if (resolver.getType(uri) == "image/jpeg") {
-                    writeMotionPhoto(resolver, uri, clip, shutterNs)
+                    writeMotionPhoto(resolver, uri, clip, shutterNs, turn)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Motion photo failed; the photo is kept as it was", e)
             }
             try {
-                TopShot.check(resolver, uri, clip.map { it.jpeg }, shutterIndex(clip, shutterNs))
+                TopShot.check(
+                    resolver, uri, clip.map { it.jpeg }, shutterIndex(clip, shutterNs), turn
+                )
             } catch (e: Exception) {
                 Log.e(TAG, "Top Shot failed", e)
             }
@@ -168,7 +195,8 @@ object MotionPhoto {
         resolver: ContentResolver,
         uri: Uri,
         clip: List<Frame>,
-        shutterNs: Long
+        shutterNs: Long,
+        turn: Turn
     ) {
         val dir = File(System.getProperty("java.io.tmpdir") ?: "/data/local/tmp")
         val video = File.createTempFile("motion", ".mp4", dir)
@@ -190,7 +218,9 @@ object MotionPhoto {
                     for (frame in clip) {
                         val bitmap = BitmapFactory.decodeByteArray(frame.jpeg, 0, frame.jpeg.size)
                             ?: continue
-                        encoder.encode(bitmap.width, bitmap.height, 0) { fillYuv(bitmap, it) }
+                        encoder.encode(bitmap.width, bitmap.height, turn.degrees) {
+                            fillYuv(bitmap, it, turn.mirror)
+                        }
                         bitmap.recycle()
                     }
                     if (!encoder.finish()) error("Clip encoder wrote nothing")
@@ -222,8 +252,8 @@ object MotionPhoto {
         }
     }
 
-    /** Saves [jpeg] as a new photo in the camera folder, for Top Shot. */
-    internal fun saveExtraPhoto(resolver: ContentResolver, jpeg: ByteArray): Uri? {
+    /** Saves [photo] as a new photo in the camera folder, for Top Shot. */
+    internal fun saveExtraPhoto(resolver: ContentResolver, photo: Bitmap): Uri? {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "JCA-topshot-${System.currentTimeMillis()}.jpg")
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
@@ -231,13 +261,15 @@ object MotionPhoto {
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: return null
-        resolver.openOutputStream(uri)!!.use { it.write(jpeg) }
+        resolver.openOutputStream(uri)!!.use {
+            photo.compress(Bitmap.CompressFormat.JPEG, EXTRA_QUALITY, it)
+        }
         return uri
     }
 }
 
 /** Writes an ARGB bitmap into an encoder's YUV 4:2:0 input image (BT.601, limited range). */
-private fun fillYuv(bitmap: Bitmap, image: Image) {
+private fun fillYuv(bitmap: Bitmap, image: Image, mirror: Boolean) {
     val width = minOf(bitmap.width, image.width) and 1.inv()
     val height = minOf(bitmap.height, image.height) and 1.inv()
     val pixels = IntArray(bitmap.width * bitmap.height)
@@ -257,7 +289,7 @@ private fun fillYuv(bitmap: Bitmap, image: Image) {
     for (y in 0 until height) {
         val rowStart = y * bitmap.width
         for (x in 0 until width) {
-            val c = pixels[rowStart + x]
+            val c = pixels[rowStart + if (mirror) width - 1 - x else x]
             val r = (c shr 16) and 0xFF
             val g = (c shr 8) and 0xFF
             val b = c and 0xFF
