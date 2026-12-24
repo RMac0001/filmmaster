@@ -196,6 +196,10 @@ class PostCaptureViewModel @Inject constructor(
     val currentVideo: Uri?
         get() = (currentMediaDescriptor as? MediaDescriptor.Content.Video)?.uri
 
+    /** FilmMaster: the photo on screen, or null for a video. */
+    val currentPhoto: Uri?
+        get() = (currentMediaDescriptor as? MediaDescriptor.Content.Image)?.uri
+
     /** Shows the next older item. */
     fun showNextMedia() = browseBy(1)
 

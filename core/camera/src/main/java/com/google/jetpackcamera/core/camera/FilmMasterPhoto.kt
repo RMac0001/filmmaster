@@ -134,7 +134,7 @@ object FilmMasterPhoto {
         return heifUri
     }
 
-    private fun uprightBitmap(jpeg: ByteArray, exif: ExifInterface): Bitmap {
+    internal fun uprightBitmap(jpeg: ByteArray, exif: ExifInterface): Bitmap {
         val decoded = BitmapFactory.decodeByteArray(
             jpeg,
             0,
@@ -181,12 +181,19 @@ object FilmMasterPhoto {
     }
 
     /** Copies the original photo's EXIF onto [encoded], marked upright at the new size. */
-    internal fun copyExif(source: ExifInterface, encoded: ByteArray, width: Int, height: Int): ByteArray {
+    internal fun copyExif(
+        source: ExifInterface,
+        encoded: ByteArray,
+        width: Int,
+        height: Int,
+        keepXmp: Boolean = true
+    ): ByteArray {
         val temp = File.createTempFile("filmmaster_", ".jpg")
         try {
             temp.writeBytes(encoded)
             val target = ExifInterface(temp)
             for (tag in copyableTags) {
+                if (!keepXmp && tag == ExifInterface.TAG_XMP) continue
                 source.getAttribute(tag)?.let { target.setAttribute(tag, it) }
             }
             target.setAttribute(

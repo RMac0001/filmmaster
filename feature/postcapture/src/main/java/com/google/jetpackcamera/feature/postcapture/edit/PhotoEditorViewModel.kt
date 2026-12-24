@@ -1,0 +1,187 @@
+/*
+ * Copyright (C) 2026 Roger MacRae
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.google.jetpackcamera.feature.postcapture.edit
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.google.jetpackcamera.core.camera.edit.PhotoEdit
+import com.google.jetpackcamera.core.camera.edit.PhotoEditSession
+import com.google.jetpackcamera.core.camera.looks.FilterParams
+import com.google.jetpackcamera.core.camera.looks.PhotoFilter
+import com.google.jetpackcamera.settings.keep.SettingsToKeepStore
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+private const val TAG = "PhotoEditor"
+private const val SCREEN_SIDE = 1800
+
+/** FilmMaster: the editor's tabs. */
+internal enum class EditTool(val label: String) {
+    CROP("Crop"),
+    ADJUST("Adjust"),
+    FILTERS("Filters")
+}
+
+/** FilmMaster: how the photo editor stands. */
+internal data class PhotoEditorState(
+    val photo: Uri,
+    /** Null until the photo is open. */
+    val shown: Bitmap? = null,
+    /** The photo's size, once open. */
+    val width: Int = 1,
+    val height: Int = 1,
+    val edit: PhotoEdit = PhotoEdit(),
+    val tool: EditTool = EditTool.ADJUST,
+    /** While the picture is held: the photo as it was. */
+    val comparing: Boolean = false,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val busy: String? = null,
+    val message: String? = null
+)
+
+/** FilmMaster: Phase 7, the photo editor over the viewer. */
+@HiltViewModel
+internal class PhotoEditorViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    settings: SettingsToKeepStore
+) : ViewModel() {
+    private val _state = MutableStateFlow<PhotoEditorState?>(null)
+
+    /** Null while the editor is closed. */
+    val state: StateFlow<PhotoEditorState?> = _state.asStateFlow()
+
+    val myFilters: StateFlow<List<PhotoFilter>> = settings.myFilters.map { saved ->
+        saved.mapNotNull { (name, numbers) ->
+            FilterParams.decode(numbers)?.let { PhotoFilter(name, it, custom = true) }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private var session: PhotoEditSession? = null
+    private var work: Job? = null
+
+    // Finished steps, for Undo and Redo; [step] is the one in use.
+    private val steps = mutableListOf<PhotoEdit>()
+    private var step = 0
+
+    fun open(photo: Uri) {
+        close()
+        _state.value = PhotoEditorState(photo)
+        steps += PhotoEdit()
+        work = viewModelScope.launch {
+            val opened = try {
+                PhotoEditSession.open(context, photo)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Couldn't open the photo", e)
+                _state.update { it?.copy(message = "Couldn't open this photo") }
+                return@launch
+            }
+            session = opened
+            _state.update { it?.copy(width = opened.width, height = opened.height) }
+            // A StateFlow drops what it has no time for, so a moving slider never falls behind.
+            _state.filterNotNull()
+                .map { (if (it.comparing) null else it.edit) to (it.tool == EditTool.CROP) }
+                .distinctUntilChanged()
+                .collect { (edit, whole) ->
+                    val picture = opened.render(edit ?: PhotoEdit(), SCREEN_SIDE, whole && edit != null)
+                    _state.update { it?.copy(shown = picture) }
+                }
+        }
+    }
+
+    fun choose(tool: EditTool) = _state.update { it?.copy(tool = tool, message = null) }
+
+    fun compare(on: Boolean) = _state.update { it?.copy(comparing = on) }
+
+    /** Shows [change]; it becomes a step for Undo when [finished]. */
+    fun edit(finished: Boolean = true, change: (PhotoEdit) -> PhotoEdit) {
+        _state.update { it?.copy(edit = change(it.edit)) }
+        if (finished) finishStep()
+    }
+
+    fun finishStep() {
+        val now = _state.value?.edit ?: return
+        if (now == steps[step]) return
+        while (steps.size > step + 1) steps.removeAt(steps.lastIndex)
+        steps += now
+        step = steps.lastIndex
+        showStep()
+    }
+
+    fun undo() {
+        if (step > 0) step--
+        showStep()
+    }
+
+    fun redo() {
+        if (step < steps.lastIndex) step++
+        showStep()
+    }
+
+    private fun showStep() = _state.update {
+        it?.copy(edit = steps[step], canUndo = step > 0, canRedo = step < steps.lastIndex)
+    }
+
+    fun save(onSaved: (Uri) -> Unit) {
+        val now = _state.value ?: return
+        val open = session ?: return
+        if (now.busy != null) return
+        _state.update { it?.copy(busy = "Saving a copy…", message = null) }
+        viewModelScope.launch {
+            try {
+                val copy = open.save(context, now.edit)
+                close()
+                onSaved(copy)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Couldn't save the copy", e)
+                _state.update { it?.copy(busy = null, message = "Couldn't save the copy") }
+            }
+        }
+    }
+
+    fun close() {
+        work?.cancel()
+        work = null
+        session?.close()
+        session = null
+        steps.clear()
+        step = 0
+        _state.value = null
+    }
+
+    override fun onCleared() = close()
+}
