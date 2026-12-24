@@ -142,6 +142,11 @@ dependencies {
     // FilmMaster: Portrait's live people mask.
     implementation(libs.mlkit.selfie.segmentation)
     implementation(libs.mlkit.face.detection)
+    // FilmMaster: AR Doodle (Google's free ARCore) and the on-device AI Zoom and Clean Up models.
+    implementation(libs.arcore)
+    // LiteRT 2.1.4 is the newest that Kotlin 2.2 can read in one piece. Its own dependencies only
+    // serve model downloads from the Play Store, which FilmMaster doesn't use.
+    implementation(libs.litert) { isTransitive = false }
     // FilmMaster: date/time stamp on photos and HEIF photos.
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.heifwriter)

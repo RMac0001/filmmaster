@@ -255,7 +255,7 @@ fun DirectorsViewScreen(onNavigateBack: () -> Unit) {
 }
 
 @Composable
-private fun elapsed(sinceMillis: Long): String {
+internal fun elapsed(sinceMillis: Long): String {
     var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     LaunchedEffect(sinceMillis) {
         while (true) {

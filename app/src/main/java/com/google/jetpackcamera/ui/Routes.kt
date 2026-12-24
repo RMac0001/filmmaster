@@ -29,4 +29,7 @@ object Routes {
 
     // FilmMaster: Phase 5 Director's View.
     const val DIRECTORS_VIEW_ROUTE = "directorsView"
+
+    // FilmMaster: Phase 6 AR Doodle.
+    const val AR_DOODLE_ROUTE = "arDoodle"
 }

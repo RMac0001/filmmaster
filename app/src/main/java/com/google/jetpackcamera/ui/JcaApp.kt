@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.ui
 
+import com.google.jetpackcamera.ui.Routes.AR_DOODLE_ROUTE
+import com.google.jetpackcamera.feature.preview.ardoodle.ArDoodleScreen
 import com.google.jetpackcamera.feature.preview.directors.DirectorsViewScreen
 import com.google.jetpackcamera.ui.Routes.DIRECTORS_VIEW_ROUTE
 import android.net.Uri
@@ -167,6 +169,7 @@ private fun JetpackCameraNavHost(
             onFirstFrameCaptureCompleted = onFirstFrameCaptureCompleted,
             onNavigateToSettings = { navController.navigate(SETTINGS_ROUTE) },
             onNavigateToDirectorsView = { navController.navigate(DIRECTORS_VIEW_ROUTE) },
+            onNavigateToArDoodle = { navController.navigate(AR_DOODLE_ROUTE) },
             onNavigateToPostCapture = { navController.navigate(POST_CAPTURE_ROUTE) },
             onCaptureEvent = onCaptureEvent,
             onCloseCamera = onCloseCamera,
@@ -240,6 +243,11 @@ private fun JetpackCameraNavHost(
         // FilmMaster: Director's View runs its own Camera2 session.
         composable(DIRECTORS_VIEW_ROUTE) {
             DirectorsViewScreen(onNavigateBack = { navController.popBackStack() })
+        }
+
+        // FilmMaster: AR Doodle runs its own ARCore session.
+        composable(AR_DOODLE_ROUTE) {
+            ArDoodleScreen(onNavigateBack = { navController.popBackStack() })
         }
 
         composable(

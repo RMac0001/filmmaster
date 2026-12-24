@@ -108,6 +108,8 @@ fun NavGraphBuilder.previewScreen(
     onNavigateToSettings: () -> Unit,
     // FilmMaster: opens Director's View.
     onNavigateToDirectorsView: () -> Unit = {},
+    // FilmMaster: opens AR Doodle.
+    onNavigateToArDoodle: () -> Unit = {},
     onNavigateToPostCapture: () -> Unit,
     onCaptureEvent: (CaptureEvent) -> Unit,
     onCloseCamera: () -> Unit = {},
@@ -138,6 +140,7 @@ fun NavGraphBuilder.previewScreen(
         PreviewScreen(
             onNavigateToSettings = onNavigateToSettings,
             onNavigateToDirectorsView = onNavigateToDirectorsView,
+            onNavigateToArDoodle = onNavigateToArDoodle,
             onNavigateToPostCapture = onNavigateToPostCapture,
             onRequestWindowColorMode = onRequestWindowColorMode,
             onFirstFrameCaptureCompleted = onFirstFrameCaptureCompleted,

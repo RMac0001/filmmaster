@@ -131,6 +131,7 @@ fun PreviewScreen(
     onNavigateToSettings: () -> Unit,
     // FilmMaster: opens Director's View (Video > Camera Tools).
     onNavigateToDirectorsView: () -> Unit = {},
+    onNavigateToArDoodle: () -> Unit = {},
     onNavigateToPostCapture: () -> Unit,
     onCaptureEvent: (CaptureEvent) -> Unit,
     modifier: Modifier = Modifier,
@@ -515,14 +516,17 @@ fun PreviewScreen(
                                 onDelete = viewModel::deleteFilter
                             )
                             // Group shots cut faces out of several photos: no stickers there.
-                            if (!photoMode || groupShot == GroupShot.OFF) {
-                                StickerSection(
-                                    onDraw = {
-                                        toolsOpen = false
-                                        Stickers.setDrawing(true)
-                                    }
-                                )
-                            }
+                            val canDraw = !photoMode || groupShot == GroupShot.OFF
+                            StickerSection(
+                                onDraw = {
+                                    toolsOpen = false
+                                    Stickers.setDrawing(true)
+                                }.takeIf { canDraw },
+                                onOpenAr = {
+                                    toolsOpen = false
+                                    onNavigateToArDoodle()
+                                }
+                            )
                         }
                     } else {
                         null
