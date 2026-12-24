@@ -147,17 +147,28 @@ class PostCaptureViewModel @Inject constructor(
             initialValue = PostCaptureUiState.Loading
         )
 
+    /** FilmMaster: the loaded item together with how to show it, for the viewer's pages. */
+    internal val shownMedia: StateFlow<ShownMedia?> =
+        combine(
+            loadedMediaFlow,
+            playerState.map { it is PlayerState.Available }.distinctUntilChanged()
+        ) { (descriptor, media), isPlayerAvailable ->
+            ShownMedia(
+                descriptor,
+                MediaViewerUiState.from(descriptor, media, player, isPlayerAvailable)
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     // FilmMaster: browse every photo and video the app has captured, newest first.
     private val capturedMediaList = MutableStateFlow<List<MediaDescriptor.Content>>(emptyList())
     private var hasBrowsed = false
     private var pendingBrowseUri: android.net.Uri? = null
 
-    /** (zero-based position, total count) of the shown item, or null if there is only one. */
-    val browsePosition: StateFlow<Pair<Int, Int>?> =
-        combine(capturedMediaList, mediaRepository.currentMedia) { list, current ->
-            val index = list.indexOfFirst { it.uri == (current as? MediaDescriptor.Content)?.uri }
-            if (index < 0 || list.size < 2) null else index to list.size
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    /** Every saved photo and video, newest first. */
+    val mediaList: StateFlow<List<MediaDescriptor.Content>> = capturedMediaList.asStateFlow()
+
+    /** The item to show; it may still be loading. */
+    val currentMedia: StateFlow<MediaDescriptor> = mediaRepository.currentMedia
 
     init {
         viewModelScope.launch {
@@ -200,18 +211,10 @@ class PostCaptureViewModel @Inject constructor(
     val currentPhoto: Uri?
         get() = (currentMediaDescriptor as? MediaDescriptor.Content.Image)?.uri
 
-    /** Shows the next older item. */
-    fun showNextMedia() = browseBy(1)
-
-    /** Shows the next newer item. */
-    fun showPreviousMedia() = browseBy(-1)
-
-    private fun browseBy(step: Int) {
-        val list = capturedMediaList.value
+    /** Shows [target], reached by swiping or from the filmstrip. */
+    fun showMedia(target: MediaDescriptor.Content) {
         val currentUri = (mediaRepository.currentMedia.value as? MediaDescriptor.Content)?.uri
-        val index = list.indexOfFirst { it.uri == currentUri }
-        val target = list.getOrNull(index + step) ?: return
-        if (index < 0) return
+        if (target.uri == currentUri) return
         player?.pause()
         hasBrowsed = true
         pendingBrowseUri = target.uri
@@ -488,6 +491,11 @@ class PostCaptureViewModel @Inject constructor(
             }
         }
     }
+}
+
+/** FilmMaster: a loaded item and how to show it. */
+internal data class ShownMedia(val descriptor: MediaDescriptor, val viewer: MediaViewerUiState) {
+    val uri: Uri? get() = (descriptor as? MediaDescriptor.Content)?.uri
 }
 
 sealed interface PlayerState {
