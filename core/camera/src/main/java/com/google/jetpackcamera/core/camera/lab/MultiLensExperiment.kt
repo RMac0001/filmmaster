@@ -15,7 +15,6 @@
  */
 package com.google.jetpackcamera.core.camera.lab
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCaptureSession
@@ -23,18 +22,14 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.params.OutputConfiguration
-import android.hardware.camera2.params.SessionConfiguration
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 
 /**
  * FilmMaster Phase 5 lab: can the back camera stream several of its lenses at once? Director's
@@ -105,11 +100,11 @@ class MultiLensExperiment(private val context: Context) {
                     counts[i].incrementAndGet()
                 }, handler)
             }
-            val cam = open(handler).also { device = it }
+            val cam = LabCamera.open(manager, LOGICAL_ID, handler).also { device = it }
             val outputs = readers.mapIndexed { i, reader ->
                 OutputConfiguration(reader.surface).apply { set[i]?.let { setPhysicalCameraId(it) } }
             }
-            val s = configure(cam, outputs, handler).also { session = it }
+            val s = LabCamera.configure(cam, outputs, handler).also { session = it }
             val request = cam.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                 readers.forEach { addTarget(it.surface) }
             }.build()
@@ -129,64 +124,12 @@ class MultiLensExperiment(private val context: Context) {
         }
     }
 
-    @SuppressLint("MissingPermission")
-    private suspend fun open(handler: Handler): CameraDevice = withTimeout(STEP_MS) {
-        suspendCancellableCoroutine { cont ->
-            manager.openCamera(
-                LOGICAL_ID,
-                object : CameraDevice.StateCallback() {
-                    override fun onOpened(camera: CameraDevice) {
-                        if (cont.isActive) cont.resume(camera) else camera.close()
-                    }
-
-                    override fun onDisconnected(camera: CameraDevice) {
-                        camera.close()
-                        if (cont.isActive) cont.resumeWith(Result.failure(IllegalStateException("disconnected")))
-                    }
-
-                    override fun onError(camera: CameraDevice, error: Int) {
-                        camera.close()
-                        if (cont.isActive) cont.resumeWith(Result.failure(IllegalStateException("camera error $error")))
-                    }
-                },
-                handler
-            )
-        }
-    }
-
-    private suspend fun configure(
-        device: CameraDevice,
-        outputs: List<OutputConfiguration>,
-        handler: Handler
-    ): CameraCaptureSession = withTimeout(STEP_MS) {
-        suspendCancellableCoroutine { cont ->
-            val config = SessionConfiguration(
-                SessionConfiguration.SESSION_REGULAR,
-                outputs,
-                { handler.post(it) },
-                object : CameraCaptureSession.StateCallback() {
-                    override fun onConfigured(session: CameraCaptureSession) {
-                        if (cont.isActive) cont.resume(session) else session.close()
-                    }
-
-                    override fun onConfigureFailed(session: CameraCaptureSession) {
-                        if (cont.isActive) {
-                            cont.resumeWith(Result.failure(IllegalStateException("session configuration failed")))
-                        }
-                    }
-                }
-            )
-            device.createCaptureSession(config)
-        }
-    }
-
     private companion object {
         const val TAG = "MultiLens"
         const val LOGICAL_ID = "0"
         const val WIDTH = 640
         const val HEIGHT = 480
         const val RUN_MS = 3_000L
-        const val STEP_MS = 5_000L
         const val CLOSE_MS = 400L
         const val WAIT_MS = 1_000L
         const val WAIT_TRIES = 20
