@@ -30,6 +30,8 @@ import com.google.jetpackcamera.core.camera.looks.Stickers
 import com.google.jetpackcamera.feature.preview.tools.FilterSection
 import com.google.jetpackcamera.core.camera.looks.Filters
 import com.google.jetpackcamera.core.camera.horizon.HorizonLock
+import com.google.jetpackcamera.core.camera.widescreen.Widescreen
+import com.google.jetpackcamera.ui.components.capture.LocalWidescreen
 import com.google.jetpackcamera.ui.components.capture.UnderwaterLock
 import com.google.jetpackcamera.ui.components.capture.UnderwaterLockOverlay
 import com.google.jetpackcamera.ui.components.capture.nextLockZoom
@@ -277,6 +279,8 @@ fun PreviewScreen(
     val macroActive by viewModel.macroActive.collectAsState()
     val portraitMode by viewModel.portraitMode.collectAsState()
     val nightMode by viewModel.nightMode.collectAsState()
+    val widescreenMode by viewModel.widescreenMode.collectAsState()
+    val widescreenFraming by Widescreen.framing.collectAsState()
     val portraitSettings by Portrait.settings.collectAsState()
     var nightDismissed by remember { mutableStateOf(false) }
     LaunchedEffect(nightSuggested) { if (!nightSuggested) nightDismissed = false }
@@ -303,6 +307,7 @@ fun PreviewScreen(
     CompositionLocalProvider(
         LocalExposureAdjust provides exposureAdjust,
         LocalShowThirdsGrid provides showThirdsGrid,
+        LocalWidescreen provides widescreenMode,
         LocalSceneOptimizer provides extras.sceneOptimizer,
         LocalShotSuggestions provides extras.shotSuggestions,
         LocalVoiceCommands provides extras.voiceCommands,
@@ -566,12 +571,13 @@ fun PreviewScreen(
                     motionStyle = motionStyle,
                     onMotionStyleChange = viewModel::setMotionStyle,
                     underwater = underwater.takeIf { proMode },
-                    repeatShots = captureTimer.repeat.takeIf { photoMode || portraitMode || nightMode },
+                    repeatShots = captureTimer.repeat.takeIf { photoMode || portraitMode || nightMode || widescreenMode },
                     onRepeatChange = captureTimer::selectRepeat,
                     zebra = zebra.takeIf { proMode },
                     onZebraChange = { zebra = it },
                     scope = scope,
                     onScopeChange = { scope = it },
+                    widescreen = widescreenFraming.takeIf { widescreenMode },
                     portrait = portraitSettings.takeIf { portraitMode },
                     onUnderwaterChange = viewModel::setUnderwater,
                     onUnderwaterLock = {

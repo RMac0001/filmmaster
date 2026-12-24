@@ -32,6 +32,8 @@ import com.google.jetpackcamera.core.camera.motion.MOTION_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.panorama.PANORAMA_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.panorama.Panorama
 import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_SUB_MODE_ID
+import com.google.jetpackcamera.core.camera.widescreen.WIDESCREEN_SUB_MODE_ID
+import com.google.jetpackcamera.core.camera.widescreen.Widescreen
 import com.google.jetpackcamera.core.camera.motionphoto.MotionPhoto
 import com.google.jetpackcamera.core.camera.group.AddMe
 import com.google.jetpackcamera.core.camera.group.ExposureBlend
@@ -1085,7 +1087,11 @@ class CameraXCameraSystem(
                             currentSettings.value?.activeCaptureSubModeId == PORTRAIT_SUB_MODE_ID
                         },
                         filter = filter,
-                        stickers = stickers
+                        stickers = stickers,
+                        // FilmMaster: Widescreen mode keeps a 65:24 strip.
+                        widescreen = Widescreen.framing.value.takeIf {
+                            currentSettings.value?.activeCaptureSubModeId == WIDESCREEN_SUB_MODE_ID
+                        }
                     )
                 )
             } else {

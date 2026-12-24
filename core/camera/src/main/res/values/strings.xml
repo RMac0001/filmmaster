@@ -25,6 +25,8 @@
     <string name="capture_mode_panorama">Panorama</string>
     <string name="quick_settings_title_panorama">Panorama settings</string>
     <string name="capture_mode_scan">Scan</string>
+    <string name="capture_mode_widescreen">Widescreen</string>
+    <string name="quick_settings_title_widescreen">Widescreen settings</string>
     <string name="capture_mode_portrait">Portrait</string>
     <string name="quick_settings_title_portrait">Portrait settings</string>
     <string name="quick_settings_title_scan">Scan settings</string>

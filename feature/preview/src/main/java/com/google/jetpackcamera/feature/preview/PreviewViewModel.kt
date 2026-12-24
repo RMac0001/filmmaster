@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.onEach
 import com.google.jetpackcamera.core.camera.motion.MotionStyle
 import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_SUB_MODE_ID
+import com.google.jetpackcamera.core.camera.widescreen.WIDESCREEN_SUB_MODE_ID
 import com.google.jetpackcamera.feature.preview.tools.TimeLapseChoices
 import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SUB_MODE_ID
@@ -260,6 +261,12 @@ class PreviewViewModel @Inject constructor(
         get() = cameraSystemRepository.currentCameraState.value.zoomRatios.let { zooms ->
             zooms[cameraSystemRepository.currentSettings.value?.cameraLensFacing]
         } ?: 1f
+
+    /** FilmMaster: Widescreen mode (65:24 photos). */
+    val widescreenMode: StateFlow<Boolean> = cameraSystemRepository.currentSettings
+        .map { it?.captureSubModeId == WIDESCREEN_SUB_MODE_ID }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** FilmMaster: Night mode, for the repeat timer. */
     val nightMode: StateFlow<Boolean> = cameraSystemRepository.currentSettings

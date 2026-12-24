@@ -29,6 +29,8 @@ import com.google.jetpackcamera.core.camera.slowmo.SlowMotionSubModeKey
 import com.google.jetpackcamera.core.camera.slowmo.SlowMotionSubModeProvider
 import com.google.jetpackcamera.core.camera.submode.CaptureSubModeFeatureKey
 import com.google.jetpackcamera.core.camera.submode.CaptureSubModeProvider
+import com.google.jetpackcamera.core.camera.widescreen.WidescreenSubModeKey
+import com.google.jetpackcamera.core.camera.widescreen.WidescreenSubModeProvider
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -94,6 +96,17 @@ internal object FilmMasterModesModule {
         AbstractMap.SimpleImmutableEntry(
             PortraitSubModeKey,
             Provider { PortraitSubModeProvider() }
+        )
+
+    @Provides
+    @IntoSet
+    fun provideWidescreenEntry(): Map.Entry<
+        CaptureSubModeFeatureKey,
+        @JvmSuppressWildcards Provider<CaptureSubModeProvider>
+        > =
+        AbstractMap.SimpleImmutableEntry(
+            WidescreenSubModeKey,
+            Provider { WidescreenSubModeProvider() }
         )
 
     @Provides

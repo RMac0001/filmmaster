@@ -69,6 +69,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.jetpackcamera.core.camera.widescreen.Widescreen
+import com.google.jetpackcamera.core.camera.widescreen.WidescreenFraming
 import com.google.jetpackcamera.feature.preview.pro.Scope
 import com.google.jetpackcamera.feature.preview.pro.Zebra
 
@@ -191,6 +193,8 @@ internal fun CameraToolsPanel(
     onUnderwaterLock: () -> Unit = {},
     // FilmMaster: Portrait mode's choices; null outside Portrait.
     portrait: PortraitSettings? = null,
+    // FilmMaster: Widescreen mode's framing; null outside Widescreen.
+    widescreen: WidescreenFraming? = null,
     // FilmMaster: the Filter row; null outside Photo and Video.
     filterContent: (@Composable () -> Unit)? = null,
     // FilmMaster: the repeat timer's photos per press; null where a press isn't one photo.
@@ -230,6 +234,13 @@ internal fun CameraToolsPanel(
                 }
                 ToolChip("8x", slowMotionFps == SLOW_MOTION_FPS_8X) {
                     onSlowMotionFpsChange(SLOW_MOTION_FPS_8X)
+                }
+            }
+        }
+        if (widescreen != null) {
+            OptionRow("Framing") {
+                WidescreenFraming.entries.forEach { framing ->
+                    ToolChip(framing.label, widescreen == framing) { Widescreen.setFraming(framing) }
                 }
             }
         }
