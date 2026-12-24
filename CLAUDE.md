@@ -141,7 +141,7 @@ Rules: vendor tags are undocumented and may change with any Pixel update, so any
 
 - Repo: https://github.com/RMac0001/filmmaster (public). `origin` is that repo; `upstream` is google/jetpack-camera-app.
 - `main` is FilmMaster. Local `jca-main` tracks `upstream/main`, for pulling in JCA changes later.
-- Work on `claude/<feature>` branches and open a PR to `main`. CI (`.github/workflows/ci.yml`) builds the stable debug APK and keeps it as an artifact. Claude merges the PR (merge commit) once CI is green; Roger doesn't merge.
+- Work on `claude/<feature>` branches and open a PR to `main`. CI (`.github/workflows/ci.yml`) builds the stable debug APK and keeps it as an artifact, and runs every unit test beside it (since Dec 24, 2026; locally: `gradlew.bat testStableDebugUnitTest testDebugUnitTest --continue`). When a change alters what a test expects, update the test in the same PR. Claude merges the PR (merge commit) once CI is green; Roger doesn't merge.
 
 ## Keeping Jetpack up to date
 
