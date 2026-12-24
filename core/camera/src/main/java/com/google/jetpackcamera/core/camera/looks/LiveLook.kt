@@ -34,13 +34,28 @@ import com.google.jetpackcamera.core.camera.portrait.textureParameters
 import java.util.concurrent.Executor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 
 private const val TAG = "LiveLook"
 
 /** FilmMaster: whether Photo or Video needs [LiveLookEffect] drawing its picture. */
 object LiveLook {
-    val wanted: Flow<Boolean> = Filters.selected.map { it != null }.distinctUntilChanged()
+    val wanted: Flow<Boolean> = combine(
+        Filters.selected,
+        Stickers.sticker,
+        Stickers.strokes,
+        Stickers.drawing
+    ) { filter, sticker, strokes, drawing ->
+        filter != null || sticker != null || strokes.isNotEmpty() || drawing
+    }.distinctUntilChanged()
+
+    /** The stickers and doodles for a photo taken now, or null. */
+    internal fun photoStickers(): PhotoStickers? {
+        val sticker = Stickers.sticker.value
+        val strokes = Stickers.strokes.value
+        if (sticker == null && strokes.isEmpty()) return null
+        return PhotoStickers(sticker, strokes, Upright.shotRotation() - Upright.viewRotation)
+    }
 
     /** The filter for a photo taken now, or null. */
     internal fun photoFilter(): ActiveFilter? =
@@ -48,8 +63,9 @@ object LiveLook {
 }
 
 /**
- * FilmMaster: draws the chosen filter into the viewfinder and the video. Filters can change while
- * it runs, even while recording; only going from no filter to a filter needs a new camera session.
+ * FilmMaster: draws the chosen filter, stickers and doodles into the viewfinder and the video.
+ * They can change while it runs, even while recording; only going from none of them to one needs a
+ * new camera session.
  */
 internal class LiveLookEffect private constructor(
     targets: Int,
@@ -64,8 +80,8 @@ internal class LiveLookEffect private constructor(
         private var current: LiveLookEffect? = null
 
         /**
-         * A new effect, which only adds the date/time stamp when not [filtered]; the previous one is released
-         * once its session is gone.
+         * A new effect, which only adds the date/time stamp when not [filtered]. The previous one
+         * is released once its session is gone.
          */
         @Synchronized
         fun create(targets: Int, filtered: Boolean = true): LiveLookEffect {
@@ -90,6 +106,8 @@ private class LiveLookProcessor(private val filtered: Boolean) : SurfaceProcesso
     private val stMatrix = FloatArray(16)
     private val outputMatrix = FloatArray(16)
     private val stamp = StampLayer()
+    private val stickers = if (filtered) StickerLayer(executor) else null
+    private var inputSize = Size(1, 1)
     private val outputs = mutableMapOf<SurfaceOutput, Target>()
 
     private class Target(val surface: EGLSurface, val size: Size, val video: Boolean)
@@ -118,6 +136,7 @@ private class LiveLookProcessor(private val filtered: Boolean) : SurfaceProcesso
         }
         val surface = Surface(st)
         surfaceTexture = st
+        inputSize = request.resolution
         request.provideSurface(surface, executor) {
             st.release()
             surface.release()
@@ -153,6 +172,7 @@ private class LiveLookProcessor(private val filtered: Boolean) : SurfaceProcesso
             return
         }
         st.getTransformMatrix(stMatrix)
+        stickers?.track(core, cameraTexture, inputSize)
         val filter = if (filtered) Filters.selected.value else null
         if (filter != null && filter.params != lutParams || lutParams == null) {
             lutParams = filter?.params ?: FilterParams()
@@ -171,6 +191,7 @@ private class LiveLookProcessor(private val filtered: Boolean) : SurfaceProcesso
                 GLES30.glGetUniformLocation(program, "st"), 1, false, outputMatrix, 0
             )
             core.draw(program)
+            stickers?.draw(core, target.size, outputMatrix, inputSize)
             if (target.video) stamp.draw(core, target.size, outputMatrix)
             core.swap(target.surface, st.timestamp)
         }
@@ -193,6 +214,7 @@ private class LiveLookProcessor(private val filtered: Boolean) : SurfaceProcesso
     private fun release() {
         if (released) return
         released = true
+        stickers?.close()
         egl?.let { core ->
             core.makeCurrentOffscreen()
             outputs.forEach { (output, target) ->

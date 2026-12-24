@@ -15,6 +15,9 @@
  */
 package com.google.jetpackcamera.feature.preview
 
+import com.google.jetpackcamera.feature.preview.tools.DoodlePad
+import com.google.jetpackcamera.feature.preview.tools.StickerSection
+import com.google.jetpackcamera.core.camera.looks.Stickers
 import com.google.jetpackcamera.feature.preview.tools.FilterSection
 import com.google.jetpackcamera.core.camera.looks.Filters
 import com.google.jetpackcamera.core.camera.horizon.HorizonLock
@@ -246,6 +249,10 @@ fun PreviewScreen(
     // FilmMaster: Phase 5 step 1.
     val myFilters by viewModel.myFilters.collectAsState()
     val filter by Filters.selected.collectAsState()
+    val sticker by Stickers.sticker.collectAsState()
+    val strokes by Stickers.strokes.collectAsState()
+    val doodling by Stickers.drawing.collectAsState()
+    LaunchedEffect(proMode) { if (!proMode) Stickers.setDrawing(false) }
     val underwater by viewModel.underwater.collectAsState()
     val nightSuggested by viewModel.nightSuggested.collectAsState()
     val macroActive by viewModel.macroActive.collectAsState()
@@ -345,7 +352,7 @@ fun PreviewScreen(
                 open = toolsOpen,
                 active = burst.enabled || (photoMode && groupShot != GroupShot.OFF) ||
                     (photoMode && exposureBlend != ExposureBlend.OFF) || captureTimer.seconds > 0 || underwater ||
-                    (proMode && filter != null) ||
+                    (proMode && (filter != null || sticker != null || strokes.isNotEmpty())) ||
                     (proMode && !proUiState.controls.isAllAuto),
                 onClick = { toolsOpen = !toolsOpen },
                 modifier = slotModifier
@@ -442,6 +449,10 @@ fun PreviewScreen(
             if (BuildConfig.DEBUG && labOpen) {
                 ManualControlsLab(open = true, onClose = { labOpen = false }, modifier = slotModifier)
             }
+            // FilmMaster: drawing a doodle, over everything.
+            if (doodling) {
+                DoodlePad(onDone = { Stickers.setDrawing(false) }, modifier = slotModifier)
+            }
             // FilmMaster: the Camera Tools panel over the viewfinder.
             if (toolsOpen) {
                 CameraToolsPanel(
@@ -503,6 +514,15 @@ fun PreviewScreen(
                                 onSave = viewModel::saveFilter,
                                 onDelete = viewModel::deleteFilter
                             )
+                            // Group shots cut faces out of several photos: no stickers there.
+                            if (!photoMode || groupShot == GroupShot.OFF) {
+                                StickerSection(
+                                    onDraw = {
+                                        toolsOpen = false
+                                        Stickers.setDrawing(true)
+                                    }
+                                )
+                            }
                         }
                     } else {
                         null

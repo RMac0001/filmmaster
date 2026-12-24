@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.feature.preview.tools
 
+import com.google.jetpackcamera.core.camera.looks.Stickers
+import com.google.jetpackcamera.core.camera.looks.FaceSticker
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -155,6 +157,23 @@ internal fun FilterSection(
                 }
             }
         }
+    }
+}
+
+/** FilmMaster: Camera Tools' Stickers and Doodle rows. [onDraw] opens the drawing screen. */
+@Composable
+internal fun StickerSection(onDraw: () -> Unit) {
+    val sticker by Stickers.sticker.collectAsState()
+    val strokes by Stickers.strokes.collectAsState()
+    LabeledChips("Stickers") {
+        PanelChip("Off", sticker == null) { Stickers.select(null) }
+        FaceSticker.entries.forEach { choice ->
+            PanelChip(choice.label, sticker == choice) { Stickers.select(choice) }
+        }
+    }
+    LabeledChips("Doodle") {
+        PanelChip("Draw", strokes.isNotEmpty(), onDraw)
+        if (strokes.isNotEmpty()) PanelChip("Clear", false) { Stickers.clearDoodle() }
     }
 }
 

@@ -30,6 +30,7 @@ import com.google.jetpackcamera.core.camera.stampPaint
 import com.google.jetpackcamera.core.camera.stampText
 import java.util.Date
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
  * FilmMaster: the date/time stamp, drawn by the camera effects that draw the video. An effect
@@ -60,9 +61,10 @@ internal class StampLayer {
             upload(side * TEXT_FRACTION)
         }
         // Where the upright video's right and down directions point in this frame (y down).
-        val degrees = videoRotation()
-        val right = toFrame(toBuffer(1, 0, degrees, videoMirrored), frame)
-        val down = toFrame(toBuffer(0, 1, degrees, videoMirrored), frame)
+        val degrees = Upright.shotRotation()
+        val mirrored = Upright.videoMirrored
+        val right = toFrame(Upright.toBuffer(1f, 0f, degrees, mirrored), frame)
+        val down = toFrame(Upright.toBuffer(0f, 1f, degrees, mirrored), frame)
         val turned = right.first == 0
         val margin = (side * TEXT_FRACTION).toInt()
         // The stamp's center from the middle of the upright video, then in this frame.
@@ -122,36 +124,16 @@ internal class StampLayer {
         @Volatile
         var recording = false
 
-        /** How far the sensor's picture turns clockwise to be upright in the saved video. */
-        @Volatile
-        var videoRotation: () -> Int = { 0 }
-
-        /** Whether the saved video is mirrored (the front camera's Mirror setting). */
-        @Volatile
-        var videoMirrored = false
-
-        /**
-         * A point measured from the middle of the upright video, in the buffer: undo the mirror,
-         * then turn back by [degrees]. Both have y pointing down.
-         */
-        internal fun toBuffer(x: Int, y: Int, degrees: Int, mirrored: Boolean): Pair<Int, Int> {
-            val mx = if (mirrored) -x else x
-            return when (((degrees % 360) + 360) % 360) {
-                90 -> y to -mx
-                180 -> -mx to -y
-                270 -> -y to mx
-                else -> mx to y
-            }
-        }
-
         /**
          * The unit direction [d] of the sensor's picture, in a frame drawn with [matrix], which
          * takes the frame's coordinates (y up) to the sensor's (y down).
          */
-        internal fun toFrame(d: Pair<Int, Int>, matrix: FloatArray): Pair<Int, Int> {
+        internal fun toFrame(d: DoodlePoint, matrix: FloatArray): Pair<Int, Int> {
             fun unit(v: Float) = if (abs(v) < 0.1f) 0 else sign(v).toInt()
-            return (unit(matrix[0]) * d.first + unit(matrix[1]) * d.second) to
-                -(unit(matrix[4]) * d.first + unit(matrix[5]) * d.second)
+            val x = d.x.roundToInt()
+            val y = d.y.roundToInt()
+            return (unit(matrix[0]) * x + unit(matrix[1]) * y) to
+                -(unit(matrix[4]) * x + unit(matrix[5]) * y)
         }
     }
 }

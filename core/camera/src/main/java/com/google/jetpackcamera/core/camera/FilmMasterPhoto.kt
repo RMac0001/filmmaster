@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera
 
+import com.google.jetpackcamera.core.camera.looks.PhotoStickers
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.graphics.Bitmap
@@ -71,18 +72,21 @@ object FilmMasterPhoto {
         resolver: ContentResolver,
         uri: Uri,
         portrait: PortraitSettings? = null,
-        filter: ActiveFilter? = null
+        filter: ActiveFilter? = null,
+        stickers: PhotoStickers? = null
     ): Uri {
         val stamp = timestamp
         val toHeif = heif && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
         val look = sceneLook
-        if (!stamp && !toHeif && look == null && portrait == null && filter == null) {
+        if (!stamp && !toHeif && look == null && portrait == null && filter == null &&
+            stickers == null
+        ) {
             return uri
         }
         return mutex.withLock {
             withContext(Dispatchers.IO) {
                 try {
-                    processLocked(resolver, uri, stamp, toHeif, look, portrait, filter)
+                    processLocked(resolver, uri, stamp, toHeif, look, portrait, filter, stickers)
                 } catch (e: Exception) {
                     Log.w(TAG, "Couldn't finish the photo; keeping the JPEG", e)
                     uri
@@ -98,7 +102,8 @@ object FilmMasterPhoto {
         toHeif: Boolean,
         look: SceneLook?,
         portrait: PortraitSettings?,
-        filter: ActiveFilter?
+        filter: ActiveFilter?,
+        stickers: PhotoStickers?
     ): Uri {
         val jpeg = resolver.openInputStream(uri)!!.use { it.readBytes() }
         val exif = ExifInterface(ByteArrayInputStream(jpeg))
@@ -107,6 +112,7 @@ object FilmMasterPhoto {
             .let { if (portrait != null) PortraitPhoto.render(it, portrait) else it }
             .let { look?.applyTo(it) ?: it }
             .let { if (filter != null) PhotoLook.render(it, filter) else it }
+        stickers?.drawOn(bitmap, exif.isFlipped)
         if (stamp) drawStamp(bitmap, captureDate(exif))
 
         // The pixels are now upright, so the copied EXIF says so too.
