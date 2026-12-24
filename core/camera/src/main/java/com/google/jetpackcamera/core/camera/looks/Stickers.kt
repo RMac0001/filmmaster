@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera.looks
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -33,8 +34,13 @@ import kotlinx.coroutines.flow.update
 // from one eye to the other and y points down the face. The nose tip is near y = 0.45, the base of the
 // nose 0.6, the mouth 0.95 and the top of the head -1.45; the head is about 2.4 wide.
 
+/** A sticker that can be worn on a face: one of [FaceSticker], or a [MySticker]. */
+sealed interface LiveSticker {
+    val label: String
+}
+
 /** The stickers Camera Tools offers. */
-enum class FaceSticker(val label: String) {
+enum class FaceSticker(override val label: String) : LiveSticker {
     GLASSES("Glasses"),
     PARTY_HAT("Party Hat"),
     CROWN("Crown"),
@@ -108,8 +114,8 @@ data class FaceFrame(
 
 /** The stickers and doodles in use. Both start empty every time the app opens. */
 object Stickers {
-    private val _sticker = MutableStateFlow<FaceSticker?>(null)
-    val sticker: StateFlow<FaceSticker?> = _sticker.asStateFlow()
+    private val _sticker = MutableStateFlow<LiveSticker?>(null)
+    val sticker: StateFlow<LiveSticker?> = _sticker.asStateFlow()
 
     private val _strokes = MutableStateFlow<List<DoodleStroke>>(emptyList())
     val strokes: StateFlow<List<DoodleStroke>> = _strokes.asStateFlow()
@@ -125,7 +131,7 @@ object Stickers {
 
     internal class LiveFaces(val faces: List<FaceFrame>, val width: Float, val height: Float)
 
-    fun select(sticker: FaceSticker?) {
+    fun select(sticker: LiveSticker?) {
         _sticker.value = sticker
     }
 
@@ -174,14 +180,14 @@ object Stickers {
 /** Draws stickers and strokes on a canvas already set to the units they are in. */
 internal object StickerArt {
     /** Whether [sticker] has a part worn on the head: a hat or ears. */
-    fun hasHeadPart(sticker: FaceSticker?) = when (sticker) {
+    fun hasHeadPart(sticker: LiveSticker?) = when (sticker) {
         FaceSticker.PARTY_HAT, FaceSticker.CROWN, FaceSticker.SANTA_HAT,
         FaceSticker.BUNNY, FaceSticker.CAT, FaceSticker.PUPPY -> true
         else -> false
     }
 
     /** Hats and ears, placed by [FaceFrame.fromHead]. */
-    fun drawHead(canvas: Canvas, sticker: FaceSticker?) {
+    fun drawHead(canvas: Canvas, sticker: LiveSticker?) {
         when (sticker) {
             FaceSticker.PARTY_HAT -> lowered(canvas, 0.25f) { partyHat(canvas) }
             FaceSticker.CROWN -> lowered(canvas, 0.3f) { crown(canvas) }
@@ -194,8 +200,9 @@ internal object StickerArt {
     }
 
     /** What is on the face itself, placed by [FaceFrame.fromFace]. */
-    fun drawFace(canvas: Canvas, sticker: FaceSticker?, strokes: List<DoodleStroke>) {
+    fun drawFace(canvas: Canvas, sticker: LiveSticker?, strokes: List<DoodleStroke>) {
         when (sticker) {
+            is MySticker -> cutout(canvas, sticker.picture, oval(0f, -0.1f, 1.6f, 2f))
             FaceSticker.GLASSES -> glasses(canvas)
             FaceSticker.MUSTACHE -> lowered(canvas, -0.08f) { mustache(canvas) }
             FaceSticker.HEART_EYES -> heartEyes(canvas)
@@ -205,6 +212,42 @@ internal object StickerArt {
             else -> {}
         }
         strokes.forEach { stroke(canvas, it.points, it.color, it.width) }
+    }
+
+    /** [sticker] by itself, about 1 wide with its middle at the origin, for putting on a photo. */
+    fun drawOnce(canvas: Canvas, sticker: LiveSticker) {
+        if (sticker is MySticker) {
+            cutout(canvas, sticker.picture, oval(0f, 0f, 0.5f, 0.5f))
+            return
+        }
+        val box = when (sticker) {
+            FaceSticker.PARTY_HAT -> RectF(-1f, -3.7f, 1f, -1f)
+            FaceSticker.CROWN -> RectF(-1.45f, -2.95f, 1.45f, -1f)
+            FaceSticker.SANTA_HAT -> RectF(-1.45f, -3.2f, 2.2f, -0.95f)
+            FaceSticker.BUNNY -> RectF(-1.5f, -3.7f, 1.5f, 1.4f)
+            FaceSticker.CAT, FaceSticker.PUPPY -> RectF(-1.7f, -2.4f, 1.7f, 1.4f)
+            FaceSticker.MUSTACHE -> RectF(-0.9f, 0.4f, 0.9f, 1.2f)
+            else -> RectF(-1.25f, -0.7f, 1.25f, 0.7f)
+        }
+        canvas.save()
+        canvas.scale(1f / box.width(), 1f / box.width())
+        canvas.translate(-box.centerX(), -box.centerY())
+        drawHead(canvas, sticker)
+        drawFace(canvas, sticker, emptyList())
+        canvas.restore()
+    }
+
+    /** [picture] as large as fits in [box], in its middle. */
+    private fun cutout(canvas: Canvas, picture: Bitmap, box: RectF) {
+        val scale = minOf(box.width() / picture.width, box.height() / picture.height)
+        canvas.drawBitmap(
+            picture,
+            null,
+            oval(
+                box.centerX(), box.centerY(), picture.width * scale / 2, picture.height * scale / 2
+            ),
+            Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        )
     }
 
     private inline fun lowered(canvas: Canvas, by: Float, draw: () -> Unit) {

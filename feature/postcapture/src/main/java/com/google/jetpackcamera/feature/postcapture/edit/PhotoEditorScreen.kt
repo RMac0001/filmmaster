@@ -15,6 +15,9 @@
  */
 package com.google.jetpackcamera.feature.postcapture.edit
 
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -48,8 +51,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,11 +65,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.google.jetpackcamera.core.camera.edit.Adjustment
+import com.google.jetpackcamera.core.camera.edit.Backdrop
 import com.google.jetpackcamera.core.camera.edit.EditGeometry
 import com.google.jetpackcamera.core.camera.edit.EditLook
 import com.google.jetpackcamera.core.camera.edit.PhotoEdit
@@ -89,6 +96,8 @@ internal fun PhotoEditorScreen(
     onSaved: (Uri) -> Unit
 ) {
     var shape by remember { mutableStateOf(CropShape.FREE) }
+    var sticker by remember { mutableIntStateOf(-1) }
+    val context = LocalContext.current
     var brush by remember { mutableFloatStateOf(EditorTokens.BRUSH) }
     val edit = state.edit
     EditorFrame(
@@ -120,10 +129,24 @@ internal fun PhotoEditorScreen(
                     contentDescription = "Edited photo",
                     modifier = Modifier
                         .fillMaxSize()
-                        .holdToCompare(
-                            state.tool != EditTool.CROP && state.tool != EditTool.ERASE,
-                            viewModel::compare
+                        .checkered(
+                            edit.backdrop == Backdrop.Clear,
+                            fitted(shown.width, shown.height, box)
                         )
+                        .holdToCompare(
+                            state.tool !in listOf(EditTool.CROP, EditTool.ERASE, EditTool.STICKERS),
+                            viewModel::compare
+                        ) { at ->
+                            if (state.tool != EditTool.BACKGROUND) return@holdToCompare
+                            val place = fitted(shown.width, shown.height, box)
+                            val x = (at.x - place.left) / place.width
+                            val y = (at.y - place.top) / place.height
+                            val m = edit.geometry.toSource(state.width, state.height)
+                            viewModel.switchSubject(
+                                m[0] * x + m[1] * y + m[2],
+                                m[3] * x + m[4] * y + m[5]
+                            )
+                        }
                 )
                 if (state.tool == EditTool.CROP) {
                     CropOverlay(
@@ -133,6 +156,25 @@ internal fun PhotoEditorScreen(
                         onChange = { crop ->
                             viewModel.edit(finished = false) {
                                 it.copy(geometry = it.geometry.copy(crop = crop))
+                            }
+                        },
+                        onFinished = viewModel::finishStep
+                    )
+                }
+                if (state.tool == EditTool.STICKERS) {
+                    StickerOverlay(
+                        stickers = edit.stickers,
+                        chosen = sticker,
+                        geometry = edit.geometry,
+                        width = state.width,
+                        height = state.height,
+                        picture = fitted(shown.width, shown.height, box),
+                        onChoose = { sticker = it },
+                        onChange = { i, moved ->
+                            viewModel.edit(finished = false) {
+                                it.copy(
+                                    stickers = it.stickers.mapIndexed { n, s -> if (n == i) moved else s }
+                                )
                             }
                         },
                         onFinished = viewModel::finishStep
@@ -176,6 +218,31 @@ internal fun PhotoEditorScreen(
                     onChange = { look -> viewModel.edit(finished = false) { it.copy(look = look) } },
                     onFinished = viewModel::finishStep
                 )
+                EditTool.BACKGROUND -> BackgroundPanel(
+                    backdrop = edit.backdrop,
+                    onChange = viewModel::setBackdrop,
+                    onFinished = viewModel::finishStep,
+                    onPhoto = viewModel::setBackdropPhoto,
+                    onCutout = { use -> viewModel.useCutout(use) { context.sharePicture(it) } }
+                )
+                EditTool.STICKERS -> StickerPanel(
+                    chosen = edit.stickers.getOrNull(sticker),
+                    onAdd = { art ->
+                        sticker = edit.stickers.size
+                        viewModel.edit {
+                            it.copy(
+                                stickers = it.stickers +
+                                    newSticker(art, it.geometry, state.width, state.height)
+                            )
+                        }
+                    },
+                    onRemove = {
+                        viewModel.edit {
+                            it.copy(stickers = it.stickers.filterIndexed { i, _ -> i != sticker })
+                        }
+                        sticker = -1
+                    }
+                )
                 EditTool.ERASE -> ErasePanel(
                     brush = brush,
                     ready = state.marksChange >= 0 && state.marks?.isEmpty == false,
@@ -211,14 +278,38 @@ internal fun fitted(width: Int, height: Int, box: IntSize): Rect {
     return Rect(Offset((box.width - size.width) / 2, (box.height - size.height) / 2), size)
 }
 
-/** Shows the original while the picture is held. */
-private fun Modifier.holdToCompare(on: Boolean, onCompare: (Boolean) -> Unit): Modifier =
-    if (!on) {
+private fun Context.sharePicture(picture: Uri) {
+    val send = Intent(Intent.ACTION_SEND)
+        .setType("image/png")
+        .putExtra(Intent.EXTRA_STREAM, picture)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    // The chooser shows a preview from the clip data.
+    send.clipData = ClipData.newRawUri(null, picture)
+    startActivity(Intent.createChooser(send, null))
+}
+
+/** Shows the original while the picture is held; a quick tap goes to [onTap]. */
+@Composable
+private fun Modifier.holdToCompare(
+    on: Boolean,
+    onCompare: (Boolean) -> Unit,
+    onTap: (Offset) -> Unit
+): Modifier {
+    val tap by rememberUpdatedState(onTap)
+    return if (!on) {
         this
     } else {
         pointerInput(Unit) {
             awaitEachGesture {
-                awaitFirstDown()
+                val down = awaitFirstDown()
+                val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                    // A pair, to tell a finger that slid off (null) from one that is still down.
+                    waitForUpOrCancellation() to Unit
+                }
+                if (up != null) {
+                    up.first?.let { tap(it.position) }
+                    return@awaitEachGesture
+                }
                 onCompare(true)
                 try {
                     waitForUpOrCancellation()
@@ -228,6 +319,7 @@ private fun Modifier.holdToCompare(on: Boolean, onCompare: (Boolean) -> Unit): M
             }
         }
     }
+}
 
 /** The editor's frame, for photos and videos: the bar on top, the picture, a panel and the tabs. */
 @Composable

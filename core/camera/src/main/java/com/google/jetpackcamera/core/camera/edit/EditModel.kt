@@ -151,5 +151,9 @@ data class PhotoEdit(
     val geometry: EditGeometry = EditGeometry(),
     val look: EditLook = EditLook(),
     /** Which of the session's pictures it starts from; 0 is the untouched photo. */
-    val version: Int = 0
+    val version: Int = 0,
+    val backdrop: Backdrop = Backdrop.Original,
+    /** The subjects, by number, that count as background. */
+    val leftOut: Set<Int> = emptySet(),
+    val stickers: List<PlacedSticker> = emptyList()
 )
