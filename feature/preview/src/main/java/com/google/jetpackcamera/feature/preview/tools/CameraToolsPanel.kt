@@ -187,6 +187,8 @@ internal fun CameraToolsPanel(
     // FilmMaster: Underwater color correction; null outside Photo and Video.
     underwater: Boolean? = null,
     onUnderwaterChange: (Boolean) -> Unit = {},
+    /** FilmMaster: touch off, volume keys work the camera. */
+    onUnderwaterLock: () -> Unit = {},
     // FilmMaster: Portrait mode's choices; null outside Portrait.
     portrait: PortraitSettings? = null,
     // FilmMaster: the Filter row; null outside Photo and Video.
@@ -378,6 +380,9 @@ internal fun CameraToolsPanel(
             OptionRow("Underwater") {
                 ToolChip("Off", !underwater) { onUnderwaterChange(false) }
                 ToolChip("On", underwater) { onUnderwaterChange(true) }
+            }
+            OptionRow("Underwater Lock") {
+                ToolChip("Turn On", false) { onUnderwaterLock() }
             }
         }
         if (proContent != null) {

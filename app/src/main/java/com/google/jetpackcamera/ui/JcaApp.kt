@@ -29,7 +29,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.google.jetpackcamera.ui.components.capture.UnderwaterLock
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -126,8 +128,13 @@ private fun JetpackCameraNavHost(
     // stays owned by this policy rather than by the screen.
     val backStackEntry by navController.currentBackStackEntryAsState()
     var previewRequiresImmersive by remember { mutableStateOf(false) }
+    // FilmMaster: Underwater Lock hides the navigation bar too.
+    val underwaterLock by UnderwaterLock.on.collectAsState()
     SystemBarsPolicyEffect(
-        systemBarsPolicyFor(backStackEntry?.destination?.route, previewRequiresImmersive),
+        systemBarsPolicyFor(
+            backStackEntry?.destination?.route,
+            previewRequiresImmersive || underwaterLock
+        ),
         isDarkTheme = isDarkTheme
     )
 

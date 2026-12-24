@@ -25,6 +25,8 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -71,6 +73,7 @@ import com.google.jetpackcamera.model.ImageCaptureEvent
 import com.google.jetpackcamera.model.VideoCaptureEvent
 import com.google.jetpackcamera.ui.JcaApp
 import com.google.jetpackcamera.ui.components.capture.LocalDisableAnimations
+import com.google.jetpackcamera.ui.components.capture.UnderwaterLock
 import com.google.jetpackcamera.ui.theme.JetpackCameraTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -193,6 +196,13 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    // FilmMaster: Underwater Lock ignores touches and takes the volume-down and Back keys.
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+        UnderwaterLock.blocksTouch || super.dispatchTouchEvent(event)
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        UnderwaterLock.takesKey(event) || super.dispatchKeyEvent(event)
 
     private val debugSettings: DebugSettings
         get() = cameraLaunchConfigProvider.config.value.debugSettings

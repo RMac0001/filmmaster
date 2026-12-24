@@ -30,6 +30,9 @@ import com.google.jetpackcamera.core.camera.looks.Stickers
 import com.google.jetpackcamera.feature.preview.tools.FilterSection
 import com.google.jetpackcamera.core.camera.looks.Filters
 import com.google.jetpackcamera.core.camera.horizon.HorizonLock
+import com.google.jetpackcamera.ui.components.capture.UnderwaterLock
+import com.google.jetpackcamera.ui.components.capture.UnderwaterLockOverlay
+import com.google.jetpackcamera.ui.components.capture.nextLockZoom
 import com.google.jetpackcamera.ui.components.capture.LocalZoomStabilization
 import com.google.jetpackcamera.feature.preview.smart.SkyGuide
 import com.google.jetpackcamera.feature.preview.smart.SkyGuideOverlay
@@ -509,6 +512,11 @@ fun PreviewScreen(
             if (doodling) {
                 DoodlePad(onDone = { Stickers.setDrawing(false) }, modifier = slotModifier)
             }
+            // FilmMaster: Phase 8, Underwater Lock.
+            UnderwaterLockOverlay(
+                onZoomStep = { animateZoomTo(nextLockZoom(viewModel.currentZoom)) },
+                modifier = slotModifier
+            )
             // FilmMaster: the Camera Tools panel over the viewfinder.
             if (toolsOpen) {
                 CameraToolsPanel(
@@ -566,6 +574,10 @@ fun PreviewScreen(
                     onScopeChange = { scope = it },
                     portrait = portraitSettings.takeIf { portraitMode },
                     onUnderwaterChange = viewModel::setUnderwater,
+                    onUnderwaterLock = {
+                        toolsOpen = false
+                        UnderwaterLock.set(true)
+                    },
                     // Cinematic Blur and the Flat profile draw their own picture.
                     filterContent = if (proMode && cinematicBlur != true &&
                         !proUiState.controls.flatProfile
