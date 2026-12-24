@@ -149,5 +149,7 @@ data class EditLook(
 /** Everything done to a photo. */
 data class PhotoEdit(
     val geometry: EditGeometry = EditGeometry(),
-    val look: EditLook = EditLook()
+    val look: EditLook = EditLook(),
+    /** Which of the session's pictures it starts from; 0 is the untouched photo. */
+    val version: Int = 0
 )
