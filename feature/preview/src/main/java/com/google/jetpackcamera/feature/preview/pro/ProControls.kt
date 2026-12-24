@@ -98,6 +98,7 @@ internal object ProTokens {
     val Manual = Color(0xFFFFD600)
     val Spacing: Dp = 6.dp
     val HistogramTopPadding: Dp = 64.dp
+    val ScopeDrop: Dp = 40.dp
 
     /** The viewfinder stays usable up to a 1 s shutter; longer comes with Long Exposure. */
     const val MAX_SHUTTER_NANOS = 1_000_000_000L
@@ -128,18 +129,27 @@ internal fun ProOverlays(
     state: ProUiState,
     peaking: Boolean,
     histogram: Boolean,
+    zebra: Zebra,
+    scope: Scope,
     modifier: Modifier = Modifier
 ) {
     Box(modifier.fillMaxSize()) {
+        if (zebra != Zebra.OFF) ZebraOverlay(zebra, Modifier.fillMaxSize())
         if (peaking && state.controls.focus is ManualFocus.Manual) {
             FocusPeakingOverlay(Modifier.fillMaxSize())
         }
-        if (histogram) {
-            LiveHistogram(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 12.dp, top = ProTokens.HistogramTopPadding)
-            )
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(horizontal = 12.dp)
+                .padding(top = ProTokens.HistogramTopPadding)
+        ) {
+            if (histogram) LiveHistogram()
+            // Below the microphone label.
+            if (scope != Scope.OFF) {
+                ScopeView(scope, Modifier.padding(top = if (histogram) 0.dp else ProTokens.ScopeDrop))
+            }
         }
     }
 }

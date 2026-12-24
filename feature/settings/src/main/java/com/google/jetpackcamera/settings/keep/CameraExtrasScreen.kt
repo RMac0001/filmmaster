@@ -154,6 +154,22 @@ fun CameraExtrasScreen(onNavigateBack: () -> Unit) {
                 enabled = true
             )
             SwitchSettingUI(
+                title = stringResource(R.string.extras_dirty_lens_title),
+                description = stringResource(R.string.extras_dirty_lens_description),
+                leadingIcon = null,
+                onSwitchChanged = { on -> viewModel.update { it.copy(dirtyLens = on) } },
+                settingValue = current.dirtyLens,
+                enabled = true
+            )
+            SwitchSettingUI(
+                title = stringResource(R.string.extras_earbud_shutter_title),
+                description = stringResource(R.string.extras_earbud_shutter_description),
+                leadingIcon = null,
+                onSwitchChanged = { on -> viewModel.update { it.copy(earbudShutter = on) } },
+                settingValue = current.earbudShutter,
+                enabled = true
+            )
+            SwitchSettingUI(
                 title = stringResource(R.string.extras_instant_view_title),
                 description = stringResource(R.string.extras_instant_view_description),
                 leadingIcon = null,

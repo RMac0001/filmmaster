@@ -115,7 +115,11 @@ data class CameraExtras(
     // Phase 6: a strip of recent shots beside the viewfinder.
     val instantView: Boolean = false,
     // Phase 6: a sharper AI copy of photos zoomed past about 12x.
-    val aiZoom: Boolean = false
+    val aiZoom: Boolean = false,
+    // Phase 8: a hint to wipe the lens when the picture looks hazy.
+    val dirtyLens: Boolean = false,
+    // Phase 8: the play/pause button on earbuds presses the shutter.
+    val earbudShutter: Boolean = false
 )
 
 /** Phase 6: the Teleprompter's script and how it scrolls. */
@@ -183,7 +187,9 @@ class SettingsToKeepStore @Inject constructor(
             motionPhotos = prefs[MOTION_PHOTOS] ?: defaults.motionPhotos,
             zoomStabilization = prefs[ZOOM_STABILIZATION] ?: defaults.zoomStabilization,
             instantView = prefs[INSTANT_VIEW] ?: defaults.instantView,
-            aiZoom = prefs[AI_ZOOM] ?: defaults.aiZoom
+            aiZoom = prefs[AI_ZOOM] ?: defaults.aiZoom,
+            dirtyLens = prefs[DIRTY_LENS] ?: defaults.dirtyLens,
+            earbudShutter = prefs[EARBUD_SHUTTER] ?: defaults.earbudShutter
         )
     }
 
@@ -207,6 +213,8 @@ class SettingsToKeepStore @Inject constructor(
             prefs[ZOOM_STABILIZATION] = extras.zoomStabilization
             prefs[INSTANT_VIEW] = extras.instantView
             prefs[AI_ZOOM] = extras.aiZoom
+            prefs[DIRTY_LENS] = extras.dirtyLens
+            prefs[EARBUD_SHUTTER] = extras.earbudShutter
         }
     }
 
@@ -301,6 +309,8 @@ class SettingsToKeepStore @Inject constructor(
         val ZOOM_STABILIZATION = booleanPreferencesKey("zoom_stabilization")
         val INSTANT_VIEW = booleanPreferencesKey("instant_view")
         val AI_ZOOM = booleanPreferencesKey("ai_zoom")
+        val DIRTY_LENS = booleanPreferencesKey("dirty_lens")
+        val EARBUD_SHUTTER = booleanPreferencesKey("earbud_shutter")
         val PROMPTER_SCRIPT = stringPreferencesKey("prompter_script")
         val PROMPTER_SPEED = intPreferencesKey("prompter_speed")
         val PROMPTER_SIZE = intPreferencesKey("prompter_size")

@@ -182,7 +182,7 @@ internal fun LiveHistogram(modifier: Modifier = Modifier) {
     }
 }
 
-private fun luminance(argb: Int): Int {
+internal fun luminance(argb: Int): Int {
     val r = (argb shr 16) and 0xFF
     val g = (argb shr 8) and 0xFF
     val b = argb and 0xFF

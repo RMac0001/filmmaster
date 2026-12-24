@@ -340,6 +340,10 @@
     <string name="extras_guided_frame_title">Guided Frame</string>
     <string name="extras_ai_zoom_title">AI Zoom</string>
     <string name="extras_ai_zoom_description">Photos zoomed past about 12x also get a sharper copy, with detail rebuilt on the phone. The original is kept; small text and far faces may come out wrong</string>
+    <string name="extras_dirty_lens_title">Dirty Lens Warning</string>
+    <string name="extras_dirty_lens_description">Suggests wiping the lens when the picture stays hazy or soft for several seconds. Photo and Video only</string>
+    <string name="extras_earbud_shutter_title">Earbud Shutter</string>
+    <string name="extras_earbud_shutter_description">One press of play/pause on earbuds or a headset presses the shutter. It may not work while another app is playing music. The earbuds\' microphone is not used</string>
     <string name="extras_instant_view_title">Instant View</string>
     <string name="extras_instant_view_description">Shows a strip of your latest photos and videos beside the viewfinder; tap one to open it</string>
     <string name="extras_zoom_stabilization_title">Zoom Stabilization</string>

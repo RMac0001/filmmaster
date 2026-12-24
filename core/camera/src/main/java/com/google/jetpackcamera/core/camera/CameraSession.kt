@@ -51,6 +51,8 @@ import android.location.Location
 import android.os.Build
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.hardware.camera2.CameraManager
+import java.util.concurrent.ConcurrentHashMap
 import android.util.Log
 import android.util.Range
 import android.util.Rational
@@ -1822,6 +1824,17 @@ private fun Preview.Builder.updateCameraStateWithCaptureResults(
     // FilmMaster: when the live manual-control readout was last published.
     val lastReadoutMillis = atomic(0L)
     val targetCameraLogicalId = Camera2CameraInfo.from(targetCameraInfo).cameraId
+    // FilmMaster: with one lens locked (Macro, the lens picker) the target is that lens's own
+    // id, while the open camera is the logical one that holds it. Remembered per camera id.
+    val targetMatches = ConcurrentHashMap<String, Boolean>()
+    fun isTargetCamera(openId: String): Boolean = openId == targetCameraLogicalId ||
+        targetMatches.getOrPut(openId) {
+            runCatching {
+                context.getSystemService(CameraManager::class.java)
+                    .getCameraCharacteristics(openId)
+                    .physicalCameraIds.contains(targetCameraLogicalId)
+            }.getOrDefault(false)
+        }
     // Read once per bound camera, since reading zoomState can be expensive for camera extensions.
     var zoomRange: ClosedFloatingPointRange<Float>? = null
     Camera2Interop.Extender(this).setSessionCaptureCallback(
@@ -1860,7 +1873,7 @@ private fun Preview.Builder.updateCameraStateWithCaptureResults(
 
                 // todo(b/405987189): remove completely after buggy zoomState is fixed
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                    logicalCameraId == targetCameraLogicalId
+                    isTargetCamera(logicalCameraId)
                 ) {
                     // update camerastate with zoom ratio
                     val newZoomRatio = result.get(CaptureResult.CONTROL_ZOOM_RATIO)
@@ -1901,7 +1914,7 @@ private fun Preview.Builder.updateCameraStateWithCaptureResults(
                     }
                 }
 
-                if (logicalCameraId != targetCameraLogicalId) return
+                if (!isTargetCamera(logicalCameraId)) return
                 try {
                     val physicalCameraId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
