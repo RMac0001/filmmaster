@@ -82,7 +82,7 @@ private object ToolsTokens {
     val PanelBackground = Color.Black.copy(alpha = 0.82f)
     val OnBackground = Color.White.copy(alpha = 0.25f)
     val Active = Color(0xFFFFD600)
-    val LabelWidth: Dp = 84.dp
+    val LabelWidth: Dp = 92.dp
 }
 
 /** The top-bar button. A yellow dot shows when something is on (Burst, Timer or manual Pro). */

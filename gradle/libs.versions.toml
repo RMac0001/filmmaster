@@ -48,6 +48,8 @@ composeMaterial = "1.5.0-alpha27"
 cmake = "3.22.1"
 kotlinxAtomicfu = "0.29.0"
 kotlinxCoroutines = "1.10.2"
+arcore = "1.58.0"
+litert = "2.1.4"
 mlkitBarcodeScanning = "17.3.0"
 mlkitSubjectSegmentation = "16.0.0-beta1"
 mlkitTextRecognition = "16.0.1"
@@ -128,6 +130,8 @@ hilt-navigation-compose = { module = "androidx.hilt:hilt-navigation-compose", ve
 hilt-lifecycle-viewmodel-compose = { module = "androidx.hilt:hilt-lifecycle-viewmodel-compose", version.ref = "androidxHiltNavigationCompose" }
 junit = { module = "junit:junit", version.ref = "junit" }
 kotlinx-atomicfu = { module = "org.jetbrains.kotlinx:atomicfu", version.ref = "kotlinxAtomicfu" }
+arcore = { module = "com.google.ar:core", version.ref = "arcore" }
+litert = { module = "com.google.ai.edge.litert:litert", version.ref = "litert" }
 mlkit-barcode-scanning = { module = "com.google.mlkit:barcode-scanning", version.ref = "mlkitBarcodeScanning" }
 mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version.ref = "mlkitTextRecognition" }
 mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkitTranslate" }

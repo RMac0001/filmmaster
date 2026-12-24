@@ -106,7 +106,7 @@ internal object ProTokens {
     const val KELVIN_STEP = 100
     const val MAX_EV = 2f
     const val MAIN_LENS_MM = 24
-    val LabelWidth: Dp = 84.dp
+    val LabelWidth: Dp = 92.dp
 }
 
 /** Shutter speeds in third stops, from 1/8000 s to 1 s. */

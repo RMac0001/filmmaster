@@ -160,20 +160,28 @@ internal fun FilterSection(
     }
 }
 
-/** FilmMaster: Camera Tools' Stickers and Doodle rows. [onDraw] opens the drawing screen. */
+/**
+ * FilmMaster: Camera Tools' Stickers and Doodle rows. [onDraw] opens the drawing screen, and
+ * [onOpenAr] AR Doodle. Without [onDraw] (group shots) only AR Doodle is offered.
+ */
 @Composable
-internal fun StickerSection(onDraw: () -> Unit) {
+internal fun StickerSection(onDraw: (() -> Unit)?, onOpenAr: () -> Unit) {
     val sticker by Stickers.sticker.collectAsState()
     val strokes by Stickers.strokes.collectAsState()
-    LabeledChips("Stickers") {
-        PanelChip("Off", sticker == null) { Stickers.select(null) }
-        FaceSticker.entries.forEach { choice ->
-            PanelChip(choice.label, sticker == choice) { Stickers.select(choice) }
+    if (onDraw != null) {
+        LabeledChips("Stickers") {
+            PanelChip("Off", sticker == null) { Stickers.select(null) }
+            FaceSticker.entries.forEach { choice ->
+                PanelChip(choice.label, sticker == choice) { Stickers.select(choice) }
+            }
         }
     }
     LabeledChips("Doodle") {
-        PanelChip("Draw", strokes.isNotEmpty(), onDraw)
-        if (strokes.isNotEmpty()) PanelChip("Clear", false) { Stickers.clearDoodle() }
+        if (onDraw != null) {
+            PanelChip("Draw", strokes.isNotEmpty(), onDraw)
+            if (strokes.isNotEmpty()) PanelChip("Clear", false) { Stickers.clearDoodle() }
+        }
+        PanelChip("AR Doodle", false, onOpenAr)
     }
 }
 
