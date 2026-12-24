@@ -110,6 +110,8 @@ fun NavGraphBuilder.previewScreen(
     onNavigateToDirectorsView: () -> Unit = {},
     // FilmMaster: opens AR Doodle.
     onNavigateToArDoodle: () -> Unit = {},
+    // FilmMaster: opens 3D Scan and Measure.
+    onNavigateToScan3d: () -> Unit = {},
     onNavigateToPostCapture: () -> Unit,
     onCaptureEvent: (CaptureEvent) -> Unit,
     onCloseCamera: () -> Unit = {},
@@ -141,6 +143,7 @@ fun NavGraphBuilder.previewScreen(
             onNavigateToSettings = onNavigateToSettings,
             onNavigateToDirectorsView = onNavigateToDirectorsView,
             onNavigateToArDoodle = onNavigateToArDoodle,
+            onNavigateToScan3d = onNavigateToScan3d,
             onNavigateToPostCapture = onNavigateToPostCapture,
             onRequestWindowColorMode = onRequestWindowColorMode,
             onFirstFrameCaptureCompleted = onFirstFrameCaptureCompleted,

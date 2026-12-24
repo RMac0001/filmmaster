@@ -120,20 +120,8 @@ internal class EglCore {
 
     fun program(fragmentSource: String): Int = program(PortraitShaders.VERTEX, fragmentSource)
 
-    fun program(vertexSource: String, fragmentSource: String): Int {
-        val vertex = shader(GLES30.GL_VERTEX_SHADER, vertexSource)
-        val fragment = shader(GLES30.GL_FRAGMENT_SHADER, fragmentSource)
-        val program = GLES30.glCreateProgram()
-        GLES30.glAttachShader(program, vertex)
-        GLES30.glAttachShader(program, fragment)
-        GLES30.glLinkProgram(program)
-        val status = IntArray(1)
-        GLES30.glGetProgramiv(program, GLES30.GL_LINK_STATUS, status, 0)
-        check(status[0] != 0) { "Link failed: ${GLES30.glGetProgramInfoLog(program)}" }
-        GLES30.glDeleteShader(vertex)
-        GLES30.glDeleteShader(fragment)
-        return program
-    }
+    fun program(vertexSource: String, fragmentSource: String): Int =
+        glProgram(vertexSource, fragmentSource)
 
     fun release() {
         GLES30.glDeleteBuffers(1, intArrayOf(quad), 0)
@@ -148,22 +136,38 @@ internal class EglCore {
         EGL14.eglReleaseThread()
     }
 
-    private fun shader(type: Int, source: String): Int {
-        val shader = GLES30.glCreateShader(type)
-        GLES30.glShaderSource(shader, source)
-        GLES30.glCompileShader(shader)
-        val status = IntArray(1)
-        GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, status, 0)
-        check(status[0] != 0) { "Compile failed: ${GLES30.glGetShaderInfoLog(shader)}" }
-        return shader
-    }
-
     private companion object {
         const val BITS = 8
         const val GLES_VERSION = 3
         const val EGL_RECORDABLE_ANDROID = 0x3142
         val QUAD = floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
     }
+}
+
+/** Builds a program in the current context, from any thread that has one. */
+internal fun glProgram(vertexSource: String, fragmentSource: String): Int {
+    val vertex = shader(GLES30.GL_VERTEX_SHADER, vertexSource)
+    val fragment = shader(GLES30.GL_FRAGMENT_SHADER, fragmentSource)
+    val program = GLES30.glCreateProgram()
+    GLES30.glAttachShader(program, vertex)
+    GLES30.glAttachShader(program, fragment)
+    GLES30.glLinkProgram(program)
+    val status = IntArray(1)
+    GLES30.glGetProgramiv(program, GLES30.GL_LINK_STATUS, status, 0)
+    check(status[0] != 0) { "Link failed: ${GLES30.glGetProgramInfoLog(program)}" }
+    GLES30.glDeleteShader(vertex)
+    GLES30.glDeleteShader(fragment)
+    return program
+}
+
+private fun shader(type: Int, source: String): Int {
+    val shader = GLES30.glCreateShader(type)
+    GLES30.glShaderSource(shader, source)
+    GLES30.glCompileShader(shader)
+    val status = IntArray(1)
+    GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, status, 0)
+    check(status[0] != 0) { "Compile failed: ${GLES30.glGetShaderInfoLog(shader)}" }
+    return shader
 }
 
 /** A texture with linear filtering and clamped edges. */

@@ -15,7 +15,6 @@
  */
 package com.google.jetpackcamera.core.camera.ardoodle
 
-import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -23,11 +22,8 @@ import android.graphics.Matrix as BitmapMatrix
 import android.media.MediaRecorder
 import android.net.Uri
 import android.opengl.EGLSurface
-import android.opengl.GLES11Ext
 import android.opengl.GLES30
 import android.opengl.Matrix
-import android.os.Handler
-import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
@@ -35,19 +31,13 @@ import android.util.Log
 import android.util.Size
 import android.view.Surface
 import com.google.ar.core.Anchor
-import com.google.ar.core.ArCoreApk
 import com.google.ar.core.Camera
-import com.google.ar.core.CameraConfig
-import com.google.ar.core.CameraConfigFilter
 import com.google.ar.core.Config
-import com.google.ar.core.Coordinates2d
 import com.google.ar.core.Frame
 import com.google.ar.core.Plane
 import com.google.ar.core.Pose
 import com.google.ar.core.Session
-import com.google.ar.core.TrackingFailureReason
 import com.google.ar.core.TrackingState
-import com.google.ar.core.exceptions.CameraNotAvailableException
 import com.google.ar.core.exceptions.NotYetAvailableException
 import com.google.jetpackcamera.core.camera.group.saveGroupPhoto
 import com.google.jetpackcamera.core.camera.portrait.EglCore
@@ -55,7 +45,6 @@ import com.google.jetpackcamera.core.camera.portrait.bindSampler
 import com.google.jetpackcamera.core.camera.portrait.textureParameters
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.FloatBuffer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -66,9 +55,9 @@ private const val TAG = "ArDoodle"
 /**
  * FilmMaster: AR Doodle. Draws in the room with a finger: ARCore (free, on the phone) tracks the
  * camera, so each stroke stays where it was drawn while the phone moves, and real things in front
- * hide it. Runs its own camera session; everything but the public calls is on one GL thread.
+ * hide it. Everything but the public calls is on [ArStage]'s GL thread.
  */
-class ArDoodleEngine(private val context: Context) {
+class ArDoodleEngine(context: Context) : ArStage(context) {
     data class State(
         /** What to tell the person, or null while all is well. */
         val hint: String? = "Starting…",
@@ -94,28 +83,14 @@ class ArDoodleEngine(private val context: Context) {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
-    private val thread = HandlerThread("FilmMasterAr").apply { start() }
-    private val handler = Handler(thread.looper)
-
     /** Where the finger is on the viewfinder (0 to 1), or null when it's up. */
     @Volatile
     private var finger: Finger? = null
 
-    @Volatile
-    private var running = false
-
     // GL thread only from here.
-    private var core: EglCore? = null
-    private var session: Session? = null
-    private var resumed = false
-    private var installAsked = false
-    private var window: EGLSurface? = null
-    private var windowSize = Size(1, 1)
-    private var cameraTexture = 0
     private var depthTexture = 0
     private var depthOn = false
     private var depthReady = false
-    private var backgroundProgram = 0
     private var strokeProgram = 0
     private val strokes = ArrayList<Stroke>()
     private var current: Stroke? = null
@@ -127,47 +102,10 @@ class ArDoodleEngine(private val context: Context) {
     private var output: ParcelFileDescriptor? = null
     private var outputUri: Uri? = null
 
-    private val ndc = floats(6).apply { put(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f)).rewind() }
-    private val uvs = floats(6)
-    private val view = FloatArray(16)
-    private val projection = FloatArray(16)
     private val model = FloatArray(16)
     private val modelView = FloatArray(16)
 
     // ---- Called from the screen ----------------------------------------------------------------
-
-    /**
-     * Starts or resumes. [activity] is only for ARCore's own install prompt. The camera may still
-     * be closing in the main camera screen, so opening it is retried.
-     */
-    fun resume(activity: Activity) {
-        running = true
-        handler.post { open(activity, OPEN_TRIES) }
-    }
-
-    fun pause() {
-        running = false
-        finger = null
-        handler.post {
-            stopRecordingNow()
-            endStroke()
-            if (resumed) runCatching { session?.pause() }
-            resumed = false
-        }
-    }
-
-    fun setWindow(surface: Surface, width: Int, height: Int) {
-        handler.post {
-            val c = ensureCore() ?: return@post
-            dropWindow()
-            windowSize = Size(width, height)
-            window = c.windowSurface(surface)
-            session?.setDisplayGeometry(Surface.ROTATION_0, width, height)
-        }
-    }
-
-    /** Blocks until the GL thread has let go of the surface. */
-    fun clearWindow() = blocking { dropWindow() }
 
     /** [x] and [y] are fractions of the viewfinder; [width] is the pen's thickness in meters. */
     fun touch(x: Float, y: Float, color: Int, width: Float, onSurface: Boolean) {
@@ -208,185 +146,58 @@ class ArDoodleEngine(private val context: Context) {
         handler.post { stopRecordingNow() }
     }
 
-    /** Closes the camera before returning, so the main camera screen can have it. */
-    fun close() {
-        running = false
-        blocking {
-            stopRecordingNow()
-            if (resumed) runCatching { session?.pause() }
-            resumed = false
-            session?.close()
-            session = null
-            dropWindow()
-            core?.release()
-            core = null
-        }
-        thread.quitSafely()
-    }
-
-    private fun blocking(work: () -> Unit) {
-        val done = java.util.concurrent.CountDownLatch(1)
-        handler.post {
-            try {
-                work()
-            } finally {
-                done.countDown()
-            }
-        }
-        done.await(CLOSE_WAIT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
-    }
-
-    // ---- Session -------------------------------------------------------------------------------
-
-    private fun open(activity: Activity, triesLeft: Int) {
-        if (!running || resumed) return
-        try {
-            val s = session ?: createSession(activity) ?: return
-            ensureCore() ?: return
-            s.setCameraTextureName(cameraTexture)
-            s.setDisplayGeometry(Surface.ROTATION_0, windowSize.width, windowSize.height)
-            s.resume()
-            resumed = true
-            handler.post(::frame)
-        } catch (e: CameraNotAvailableException) {
-            Log.d(TAG, "Camera still busy; tries left: $triesLeft")
-            if (triesLeft > 0) {
-                handler.postDelayed({ open(activity, triesLeft - 1) }, RETRY_MS)
-            } else {
-                fail("The camera is busy. Go back and try again.", e)
-            }
-        } catch (e: Exception) {
-            fail("AR isn't available: ${e.javaClass.simpleName}", e)
-        }
-    }
-
-    private fun createSession(activity: Activity): Session? {
-        // Google Play Services for AR ships on the phone; if it's missing or old, Google's own
-        // screen offers it, and this runs again when the person comes back.
-        val status = ArCoreApk.getInstance().requestInstall(activity, !installAsked)
-        if (status == ArCoreApk.InstallStatus.INSTALL_REQUESTED) {
-            installAsked = true
-            return null
-        }
-        val s = Session(context)
-        s.cameraConfig = s.getSupportedCameraConfigs(
-            CameraConfigFilter(s).setFacingDirection(CameraConfig.FacingDirection.BACK)
-        ).maxBy { config ->
-            // The sharpest picture up to 1080p, at 30 frames a second.
-            val pixels = config.textureSize.width * config.textureSize.height
-            (if (pixels <= MAX_PIXELS) pixels else 0) + if (config.fpsRange.upper <= 30) 1 else 0
-        }
-        depthOn = s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)
-        s.configure(
-            Config(s).apply {
-                focusMode = Config.FocusMode.AUTO
-                updateMode = Config.UpdateMode.BLOCKING
-                planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
-                lightEstimationMode = Config.LightEstimationMode.DISABLED
-                if (depthOn) depthMode = Config.DepthMode.AUTOMATIC
-            }
-        )
-        Log.d(TAG, "Camera ${s.cameraConfig.textureSize}, ${s.cameraConfig.fpsRange} fps, depth $depthOn")
-        session = s
-        return s
-    }
-
-    private fun ensureCore(): EglCore? {
-        core?.let { return it }
-        return try {
-            EglCore().also { c ->
-                core = c
-                backgroundProgram = c.program(BACKGROUND)
-                strokeProgram = c.program(STROKE_VERTEX, STROKE_FRAGMENT)
-                val ids = IntArray(2)
-                GLES30.glGenTextures(2, ids, 0)
-                cameraTexture = ids[0]
-                depthTexture = ids[1]
-                GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraTexture)
-                textureParameters(GLES11Ext.GL_TEXTURE_EXTERNAL_OES)
-                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, depthTexture)
-                textureParameters(GLES30.GL_TEXTURE_2D)
-                // Two bytes make one distance, so they can't be blended with their neighbors.
-                GLES30.glTexParameteri(
-                    GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST
-                )
-                GLES30.glTexParameteri(
-                    GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST
-                )
-            }
-        } catch (e: Exception) {
-            fail("AR can't draw on this phone", e)
-            null
-        }
-    }
-
-    private fun fail(message: String, e: Exception) {
-        Log.e(TAG, message, e)
-        _state.update { it.copy(hint = message, ready = false) }
-    }
-
     // ---- Each frame ----------------------------------------------------------------------------
 
-    private fun frame() {
-        val c = core ?: return
-        val s = session ?: return
-        if (!resumed) return
-        try {
-            c.makeCurrentOffscreen()
-            val frame = s.update()
-            val camera = frame.camera
-            if (frame.timestamp != 0L) {
-                val tracking = camera.trackingState == TrackingState.TRACKING
-                report(camera, tracking)
-                frame.transformCoordinates2d(
-                    Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES, ndc.apply { rewind() },
-                    Coordinates2d.TEXTURE_NORMALIZED, uvs.apply { rewind() }
-                )
-                if (tracking) {
-                    camera.getViewMatrix(view, 0)
-                    camera.getProjectionMatrix(projection, 0, NEAR, FAR)
-                    if (depthOn) loadDepth(frame)
-                    follow(s, frame, camera)
-                }
-                strokes.forEach { if (it.dirty) upload(it) }
-                photo?.let {
-                    photo = null
-                    savePhoto(it, tracking)
-                }
-                window?.let { surface ->
-                    if (c.makeCurrent(surface)) {
-                        draw(windowSize, tracking)
-                        c.swap(surface, System.nanoTime())
-                    }
-                }
-                recorderWindow?.let { surface ->
-                    if (c.makeCurrent(surface)) {
-                        draw(VIDEO_SIZE, tracking)
-                        c.swap(surface, System.nanoTime())
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Frame skipped", e)
-        }
-        // The session waits for the next camera frame, so this can go straight on.
-        handler.post(::frame)
+    override fun onPausing() {
+        finger = null
+        stopRecordingNow()
+        endStroke()
     }
 
-    private fun report(camera: Camera, tracking: Boolean) {
-        val hint = if (tracking) {
-            null
-        } else {
-            when (camera.trackingFailureReason) {
-                TrackingFailureReason.INSUFFICIENT_LIGHT -> "Too dark to track the room"
-                TrackingFailureReason.EXCESSIVE_MOTION -> "Move the phone more slowly"
-                TrackingFailureReason.INSUFFICIENT_FEATURES -> "Point at something with more detail"
-                TrackingFailureReason.CAMERA_UNAVAILABLE -> "The camera is busy"
-                else -> "Move the phone slowly to look around"
-            }
+    override fun configure(session: Session, config: Config) {
+        depthOn = session.isDepthModeSupported(Config.DepthMode.AUTOMATIC)
+        if (depthOn) config.depthMode = Config.DepthMode.AUTOMATIC
+        config.planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
+    }
+
+    override fun onCore(core: EglCore) {
+        strokeProgram = core.program(STROKE_VERTEX, STROKE_FRAGMENT)
+        val ids = IntArray(1)
+        GLES30.glGenTextures(1, ids, 0)
+        depthTexture = ids[0]
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, depthTexture)
+        textureParameters(GLES30.GL_TEXTURE_2D)
+        // Two bytes make one distance, so they can't be blended with their neighbors.
+        GLES30.glTexParameteri(
+            GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST
+        )
+        GLES30.glTexParameteri(
+            GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST
+        )
+    }
+
+    override fun onStatus(hint: String?, ready: Boolean) =
+        _state.update { it.copy(hint = hint, ready = ready) }
+
+    override fun onFrame(session: Session, frame: Frame, camera: Camera, tracking: Boolean) {
+        if (tracking) {
+            if (depthOn) loadDepth(frame)
+            follow(session, frame, camera)
         }
-        if (hint != _state.value.hint || tracking != _state.value.ready) {
-            _state.update { it.copy(hint = hint, ready = tracking) }
+        strokes.forEach { if (it.dirty) upload(it) }
+        photo?.let {
+            photo = null
+            savePhoto(it, tracking)
+        }
+    }
+
+    override fun onDrawn(tracking: Boolean) {
+        val c = core ?: return
+        recorderWindow?.let { surface ->
+            if (c.makeCurrent(surface)) {
+                draw(VIDEO_SIZE, tracking)
+                c.swap(surface, System.nanoTime())
+            }
         }
     }
 
@@ -465,15 +276,9 @@ class ArDoodleEngine(private val context: Context) {
 
     // ---- Drawing -------------------------------------------------------------------------------
 
-    private fun draw(size: Size, withStrokes: Boolean) {
-        val c = core ?: return
-        GLES30.glViewport(0, 0, size.width, size.height)
-        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
-        GLES30.glUseProgram(backgroundProgram)
-        bindSampler(backgroundProgram, "cam", 0, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraTexture)
-        setUv(backgroundProgram)
-        c.draw(backgroundProgram)
-        if (!withStrokes || strokes.isEmpty()) return
+    override fun draw(size: Size, tracking: Boolean) {
+        drawPicture(size)
+        if (!tracking || strokes.isEmpty()) return
 
         GLES30.glUseProgram(strokeProgram)
         bindSampler(strokeProgram, "depth", 1, GLES30.GL_TEXTURE_2D, depthTexture)
@@ -512,23 +317,6 @@ class ArDoodleEngine(private val context: Context) {
         GLES30.glDisable(GLES30.GL_CULL_FACE)
     }
 
-    private fun eye(): FloatArray {
-        // The camera's place, from the view matrix: minus its turn undone on its shift.
-        return FloatArray(3) { -(view[it * 4] * view[12] + view[it * 4 + 1] * view[13] + view[it * 4 + 2] * view[14]) }
-    }
-
-    /** Where the screen's bottom left corner, and its right and up edges, lie in the picture. */
-    private fun setUv(program: Int) {
-        val x = uvs.get(0)
-        val y = uvs.get(1)
-        GLES30.glUniform2f(location(program, "origin"), x, y)
-        GLES30.glUniform4f(
-            location(program, "axes"), uvs.get(2) - x, uvs.get(3) - y, uvs.get(4) - x, uvs.get(5) - y
-        )
-    }
-
-    private fun location(program: Int, name: String) = GLES30.glGetUniformLocation(program, name)
-
     private fun upload(stroke: Stroke) {
         val vertices = Tube.vertices(stroke.points, stroke.radius)
         val indices = Tube.indices(vertices.size)
@@ -560,13 +348,6 @@ class ArDoodleEngine(private val context: Context) {
         if (stroke.vertexBuffer != 0) {
             GLES30.glDeleteBuffers(2, intArrayOf(stroke.vertexBuffer, stroke.indexBuffer), 0)
         }
-    }
-
-    private fun dropWindow() {
-        val c = core ?: return
-        c.makeCurrentOffscreen()
-        window?.let { c.destroy(it) }
-        window = null
     }
 
     // ---- Saving --------------------------------------------------------------------------------
@@ -688,24 +469,15 @@ class ArDoodleEngine(private val context: Context) {
     private fun distance(a: FloatArray, b: FloatArray) =
         kotlin.math.sqrt((0..2).sumOf { ((a[it] - b[it]) * (a[it] - b[it])).toDouble() }).toFloat()
 
-    private fun floats(count: Int): FloatBuffer =
-        ByteBuffer.allocateDirect(count * Float.SIZE_BYTES).order(ByteOrder.nativeOrder()).asFloatBuffer()
-
     companion object {
         /** The upright portrait picture that is recorded and saved. */
         private val VIDEO_SIZE = Size(1080, 1920)
         const val ASPECT = 1080f / 1920f
 
-        private const val MAX_PIXELS = 1920 * 1080
         private const val FPS = 30
         private const val BITRATE = 20_000_000
-        private const val OPEN_TRIES = 25
-        private const val RETRY_MS = 200L
-        private const val CLOSE_WAIT_SECONDS = 3L
 
         // Meters.
-        private const val NEAR = 0.05f
-        private const val FAR = 50f
         private const val AIR_DISTANCE = 0.5f
         private const val MAX_SURFACE = 5f
         private const val MIN_STEP = 0.003f
@@ -714,18 +486,6 @@ class ArDoodleEngine(private val context: Context) {
         private const val VERTEX_BYTES = Tube.FLOATS_PER_VERTEX * Float.SIZE_BYTES
         private const val NORMAL_OFFSET = 3 * Float.SIZE_BYTES
 
-        private const val BACKGROUND = """#version 300 es
-#extension GL_OES_EGL_image_external_essl3 : require
-precision highp float;
-in vec2 uv;
-uniform samplerExternalOES cam;
-uniform vec2 origin;
-uniform vec4 axes;
-out vec4 color;
-void main() {
-    color = vec4(texture(cam, origin + uv.x * axes.xy + uv.y * axes.zw).rgb, 1.0);
-}
-"""
         private const val STROKE_VERTEX = """#version 300 es
 in vec3 pos;
 in vec3 normal;

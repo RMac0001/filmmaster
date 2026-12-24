@@ -179,6 +179,8 @@ internal fun CameraToolsPanel(
     horizonLock: Boolean? = null,
     // FilmMaster: opens Director's View; null outside plain Video.
     onOpenDirectorsView: (() -> Unit)? = null,
+    // FilmMaster: opens 3D Scan and Measure; null outside Photo and Scan.
+    onOpenScan3d: (() -> Unit)? = null,
     // FilmMaster: Video mode's Single Take; null outside plain Video.
     singleTake: Boolean? = null,
     onSingleTakeChange: (Boolean) -> Unit = {},
@@ -350,6 +352,11 @@ internal fun CameraToolsPanel(
                         }
                     }
                 }
+            }
+        }
+        if (onOpenScan3d != null) {
+            OptionRow("3D Scan") {
+                ToolChip("Open", false) { onOpenScan3d() }
             }
         }
         if (onOpenDirectorsView != null) {

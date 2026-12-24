@@ -69,6 +69,7 @@ import com.google.jetpackcamera.settings.keep.SettingsToKeepStore
 import com.google.jetpackcamera.core.camera.CameraSystem.Companion.applyDiffs
 import com.google.jetpackcamera.core.camera.CaptureSubModeState
 import com.google.jetpackcamera.core.camera.VideoRecordingState
+import com.google.jetpackcamera.core.camera.scan.SCAN_SUB_MODE_ID
 import com.google.jetpackcamera.core.location.LocationProvider
 import com.google.jetpackcamera.data.camera.CameraSystemRepository
 import com.google.jetpackcamera.data.media.MediaRepository
@@ -321,6 +322,11 @@ class PreviewViewModel @Inject constructor(
                 MultiExposure.setBlend(ExposureBlend.OFF)
             }
         }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** FilmMaster: Scan mode. */
+    val scanMode: StateFlow<Boolean> = cameraSystemRepository.currentSettings
+        .map { it?.captureSubModeId == SCAN_SUB_MODE_ID }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** FilmMaster: Single Take on or off in plain Video mode, else null. */

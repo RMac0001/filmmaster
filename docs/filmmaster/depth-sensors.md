@@ -44,5 +44,8 @@ Google's undocumented keys, `com.google.pixel.experimental2023.*`, on logical ca
 
 ## What 3D Scan and Measure use
 
-ARCore's depth and motion tracking, which are already in real-world units, with the laser as an
-optional check where it can run beside ARCore. The phase-detect stream isn't used.
+ARCore's depth and motion tracking, which are already in real-world units. The laser has its own
+tab, because it needs the camera to itself, and says so when an update has taken the keys away. It
+isn't used to scale the scans. The phase-detect stream isn't used.
+
+ARCore's raw depth is 160x90 and stays empty while the phone is still.

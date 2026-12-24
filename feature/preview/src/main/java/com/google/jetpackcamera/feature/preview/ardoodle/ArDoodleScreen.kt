@@ -15,12 +15,7 @@
  */
 package com.google.jetpackcamera.feature.preview.ardoodle
 
-import android.app.Activity
-import android.content.ContextWrapper
-import android.graphics.SurfaceTexture
 import android.view.OrientationEventListener
-import android.view.Surface
-import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -61,7 +56,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.google.jetpackcamera.core.camera.ardoodle.ArDoodleEngine
 import com.google.jetpackcamera.feature.preview.directors.elapsed
@@ -85,10 +79,7 @@ private object ArTokens {
 @Composable
 fun ArDoodleScreen(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
-    val activity = remember(context) {
-        generateSequence(context) { (it as? ContextWrapper)?.baseContext }
-            .filterIsInstance<Activity>().firstOrNull()
-    }
+    val activity = rememberActivity()
     val engine = remember { ArDoodleEngine(context.applicationContext) }
     val state by engine.state.collectAsState()
     var color by remember { mutableIntStateOf(1) }
@@ -124,25 +115,8 @@ fun ArDoodleScreen(onNavigateBack: () -> Unit) {
     val recording = state.recordingSinceMillis != null
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView(
-            factory = { ctx ->
-                TextureView(ctx).apply {
-                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                        override fun onSurfaceTextureAvailable(texture: SurfaceTexture, w: Int, h: Int) =
-                            engine.setWindow(Surface(texture), w, h)
-
-                        override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, w: Int, h: Int) =
-                            engine.setWindow(Surface(texture), w, h)
-
-                        override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-                            engine.clearWindow()
-                            return true
-                        }
-
-                        override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
-                    }
-                }
-            },
+        ArSurface(
+            engine,
             modifier = Modifier
                 .align(Alignment.Center)
                 .fillMaxWidth()
