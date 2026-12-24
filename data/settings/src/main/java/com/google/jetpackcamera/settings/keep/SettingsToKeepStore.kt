@@ -113,7 +113,9 @@ data class CameraExtras(
     // Phase 5: the viewfinder is steadied past 5x zoom (on by default, like Pixel's).
     val zoomStabilization: Boolean = true,
     // Phase 6: a strip of recent shots beside the viewfinder.
-    val instantView: Boolean = false
+    val instantView: Boolean = false,
+    // Phase 6: a sharper AI copy of photos zoomed past about 12x.
+    val aiZoom: Boolean = false
 )
 
 /** Phase 6: the Teleprompter's script and how it scrolls. */
@@ -180,7 +182,8 @@ class SettingsToKeepStore @Inject constructor(
             guidedFrame = prefs[GUIDED_FRAME] ?: defaults.guidedFrame,
             motionPhotos = prefs[MOTION_PHOTOS] ?: defaults.motionPhotos,
             zoomStabilization = prefs[ZOOM_STABILIZATION] ?: defaults.zoomStabilization,
-            instantView = prefs[INSTANT_VIEW] ?: defaults.instantView
+            instantView = prefs[INSTANT_VIEW] ?: defaults.instantView,
+            aiZoom = prefs[AI_ZOOM] ?: defaults.aiZoom
         )
     }
 
@@ -203,6 +206,7 @@ class SettingsToKeepStore @Inject constructor(
             prefs[MOTION_PHOTOS] = extras.motionPhotos
             prefs[ZOOM_STABILIZATION] = extras.zoomStabilization
             prefs[INSTANT_VIEW] = extras.instantView
+            prefs[AI_ZOOM] = extras.aiZoom
         }
     }
 
@@ -283,6 +287,7 @@ class SettingsToKeepStore @Inject constructor(
         val MOTION_PHOTOS = booleanPreferencesKey("motion_photos")
         val ZOOM_STABILIZATION = booleanPreferencesKey("zoom_stabilization")
         val INSTANT_VIEW = booleanPreferencesKey("instant_view")
+        val AI_ZOOM = booleanPreferencesKey("ai_zoom")
         val PROMPTER_SCRIPT = stringPreferencesKey("prompter_script")
         val PROMPTER_SPEED = intPreferencesKey("prompter_speed")
         val PROMPTER_SIZE = intPreferencesKey("prompter_size")

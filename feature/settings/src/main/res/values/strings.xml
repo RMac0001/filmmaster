@@ -330,6 +330,8 @@
     <string name="extras_tracking_af_title">Tracking Autofocus</string>
     <string name="extras_tracking_af_description">In Photo and Video, tap a subject and focus follows it as it moves, also while recording. Tap it again to stop</string>
     <string name="extras_guided_frame_title">Guided Frame</string>
+    <string name="extras_ai_zoom_title">AI Zoom</string>
+    <string name="extras_ai_zoom_description">Photos zoomed past about 12x also get a sharper copy, with detail rebuilt on the phone. The original is kept; small text and far faces may come out wrong</string>
     <string name="extras_instant_view_title">Instant View</string>
     <string name="extras_instant_view_description">Shows a strip of your latest photos and videos beside the viewfinder; tap one to open it</string>
     <string name="extras_zoom_stabilization_title">Zoom Stabilization</string>

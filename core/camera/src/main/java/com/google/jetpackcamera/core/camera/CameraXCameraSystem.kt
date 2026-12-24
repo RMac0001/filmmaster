@@ -17,6 +17,9 @@
 
 package com.google.jetpackcamera.core.camera
 
+import kotlinx.coroutines.Dispatchers
+import com.google.jetpackcamera.core.camera.group.readPhoto
+import com.google.jetpackcamera.core.camera.ai.AiZoom
 import kotlinx.coroutines.flow.onEach
 import com.google.jetpackcamera.core.camera.looks.StampLayer
 import kotlinx.coroutines.flow.scan
@@ -960,6 +963,13 @@ class CameraXCameraSystem(
         val stickers = LiveLook.photoStickers().takeIf {
             plainPhoto && Group.shot.value == GroupShot.OFF
         }
+        // FilmMaster: how far this photo is stretched past its lens, for AI Zoom.
+        val stretch = currentSettings.value?.cameraLensFacing?.let { facing ->
+            AiZoom.stretch(
+                currentCameraState.value.zoomRatios[facing] ?: 1f,
+                front = facing == LensFacing.FRONT
+            )
+        } ?: 1f
         // FilmMaster: the JPEG's name, reused for a RAW photo's DNG.
         var jpegFileName: String? = null
         // FilmMaster: Motion Photos marks the shutter press, to cut the clip around it.
@@ -1092,6 +1102,17 @@ class CameraXCameraSystem(
                 // FilmMaster: Multiple Exposure layers each photo onto the ones before.
                 if (MultiExposure.blend.value != ExposureBlend.OFF) {
                     groupScope.launch { MultiExposure.onPhoto(contentResolver, groupUri) }
+                }
+            }
+            // FilmMaster: AI Zoom's sharper copy, made in the background. The photo is read now,
+            // before Motion Photos adds its clip to it.
+            if (plainPhoto && groupUri != null && saveLocation is SaveLocation.Default &&
+                AiZoom.helps(stretch)
+            ) {
+                withContext(Dispatchers.IO) { readPhoto(contentResolver, groupUri) }?.let { photo ->
+                    groupScope.launch {
+                        AiZoom.enhance(application, contentResolver, photo, stretch)
+                    }
                 }
             }
             // FilmMaster: the motion clip is joined to the saved photo in the background.
