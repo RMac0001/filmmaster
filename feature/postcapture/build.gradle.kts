@@ -132,6 +132,8 @@ dependencies {
     implementation(libs.kotlinx.atomicfu)
 
     // Project dependencies
+    // FilmMaster: Clean Up.
+    implementation(project(":core:camera"))
     implementation(project(":core:common"))
     implementation(project(":core:model"))
     implementation(project(":data:media"))

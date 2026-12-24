@@ -175,6 +175,27 @@ class PostCaptureViewModel @Inject constructor(
         }
     }
 
+    /** FilmMaster: stops the video, so Clean Up's own sound can be heard. */
+    fun pauseVideo() {
+        player?.pause()
+    }
+
+    /** FilmMaster: shows [uri], just saved (a Clean Up copy). */
+    fun showNew(uri: Uri) {
+        viewModelScope.launch {
+            val list = mediaRepository.getCapturedMediaList()
+            capturedMediaList.value = list
+            val item = list.firstOrNull { it.uri == uri } ?: return@launch
+            hasBrowsed = true
+            pendingBrowseUri = uri
+            mediaRepository.setCurrentMedia(item)
+        }
+    }
+
+    /** The video on screen, or null for a photo. */
+    val currentVideo: Uri?
+        get() = (currentMediaDescriptor as? MediaDescriptor.Content.Video)?.uri
+
     /** Shows the next older item. */
     fun showNextMedia() = browseBy(1)
 
