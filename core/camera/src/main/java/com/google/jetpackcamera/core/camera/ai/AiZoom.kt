@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera.ai
 
+import com.google.jetpackcamera.core.camera.writeNew
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
@@ -126,12 +127,7 @@ object AiZoom {
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: return null
-        try {
-            resolver.openOutputStream(uri)!!.use { it.write(withExif) }
-        } catch (e: Exception) {
-            resolver.delete(uri, null, null)
-            throw e
-        }
+        resolver.writeNew(uri) { it.write(withExif) }
         Log.i(TAG, "Stretch $stretch: done in ${SystemClock.elapsedRealtime() - start} ms")
         return uri
     }

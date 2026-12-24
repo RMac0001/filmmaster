@@ -18,7 +18,7 @@ package com.google.jetpackcamera.core.camera
 import java.io.ByteArrayOutputStream
 
 /**
- * FilmMaster: rewrites the colour label inside H.264 sequence parameter sets (SPS) from the
+ * FilmMaster: rewrites the color label inside H.264 sequence parameter sets (SPS) from the
  * sRGB transfer (13) to the BT.709 transfer (1). Only the label changes, never the picture.
  */
 internal object H264ColorLabel {

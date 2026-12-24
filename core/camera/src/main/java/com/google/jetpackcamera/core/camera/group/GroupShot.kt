@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera.group
 
+import com.google.jetpackcamera.core.camera.writeNew
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.graphics.Bitmap
@@ -84,6 +85,6 @@ internal fun saveGroupPhoto(resolver: ContentResolver, bitmap: Bitmap, prefix: S
         put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/Camera")
     }
     val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-    resolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+    resolver.writeNew(uri) { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
     return uri
 }

@@ -27,6 +27,7 @@ import java.io.File
 import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -94,6 +95,7 @@ internal object FilmMasterRaw {
         val dngs = List(frames) { File(cacheDir, "rawstack-$name-$it.dng") }
         val extraJpegs = List(frames - 1) { File(cacheDir, "rawstack-$name-$it.jpg") }
         var photo: ImageCapture.OutputFileResults? = null
+        var complete = 0
         try {
             for (i in 0 until frames) {
                 val raw = ImageCapture.OutputFileOptions.Builder(dngs[i]).build()
@@ -104,6 +106,7 @@ internal object FilmMasterRaw {
                 }
                 val result = capture(imageCapture, raw, jpeg, if (i == 0) onCaptureStarted else ({}))
                 if (i == 0) photo = result
+                complete++
             }
         } catch (e: ImageCaptureException) {
             // Merge whatever frames came in; the photo itself must exist.
@@ -112,12 +115,15 @@ internal object FilmMasterRaw {
                 throw e
             }
             Log.w(TAG, "RAW frame failed; merging what was taken", e)
+        } catch (e: CancellationException) {
+            dngs.forEach { it.delete() }
+            throw e
         } finally {
             extraJpegs.forEach { it.delete() }
         }
         mergeScope.launch {
             try {
-                val taken = dngs.filter { it.exists() && it.length() > 0 }
+                val taken = dngs.take(complete).filter { it.length() > 0 }
                 val merged = RawStack.merge(taken) ?: taken.first().readBytes()
                 saveDng(contentResolver, relativePath, "$name.dng", merged)
             } catch (e: Exception) {
@@ -139,7 +145,7 @@ internal object FilmMasterRaw {
             }
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return
-        resolver.openOutputStream(uri)?.use { it.write(bytes) }
+        resolver.writeNew(uri) { it.write(bytes) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             resolver.update(
                 uri,

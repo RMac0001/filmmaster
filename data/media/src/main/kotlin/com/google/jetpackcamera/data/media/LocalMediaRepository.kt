@@ -76,6 +76,10 @@ class LocalMediaRepository(
     private var cachedUri: Uri? = null
     private var cachedMediaDescriptor: MediaDescriptor? = null
 
+    // FilmMaster: filters, stamps and Portrait rewrite a photo after it is first saved, so a
+    // thumbnail is only good for the file it was made from.
+    private var cachedVersion: Pair<Long, Long>? = null
+
     // Incremented by refreshLastCapturedMedia(). Its initial value also drives the first query.
     private val refreshRequests = MutableStateFlow(0)
 
@@ -278,10 +282,6 @@ class LocalMediaRepository(
 
         return descriptor
     }
-
-    // FilmMaster: filters, stamps and Portrait rewrite a photo after it is first saved, so a
-    // thumbnail is only good for the file it was made from.
-    private var cachedVersion: Pair<Long, Long>? = null
 
     /** The size and date modified of the file at [uri], or null. */
     private suspend fun fileVersion(uri: Uri): Pair<Long, Long>? = withContext(iODispatcher) {

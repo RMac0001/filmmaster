@@ -144,7 +144,9 @@ class FakeContentProvider : ContentProvider() {
                 MediaStore.MediaColumns.OWNER_PACKAGE_NAME in selection &&
                 selectionArgs != null && selectionArgs.size >= 2
             ) {
-                val pathPattern = selectionArgs[0].replace("%", ".*")
+                // FilmMaster: escaped, since a Windows path's backslashes mean something in a Regex.
+                val pathPattern =
+                    selectionArgs[0].split("%").joinToString(".*") { Regex.escape(it) }
                 val pathRegex = Regex(pathPattern)
                 val targetOwner = selectionArgs[1]
 

@@ -59,6 +59,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -101,6 +102,10 @@ class ProtoDataStoreSettingsDataSourceTest {
         datastoreScope.cancel()
         Dispatchers.resetMain()
     }
+
+    /** FilmMaster: DataStore can't rename over an existing file on Windows, only on Android. */
+    private fun assumeFilesCanBeReplaced() =
+        assumeFalse(System.getProperty("os.name").orEmpty().startsWith("Windows"))
 
     @Test
     fun repository_can_fetch_initial_datastore() = runTest {
@@ -280,6 +285,7 @@ class ProtoDataStoreSettingsDataSourceTest {
 
     @Test
     fun persisted_settings_survive_new_datastore_instance() = runTest {
+        assumeFilesCanBeReplaced()
         repository.updateDarkModeStatus(DarkMode.LIGHT)
         repository.updateTargetFrameRate(60)
         advanceUntilIdle()
@@ -359,6 +365,7 @@ class ProtoDataStoreSettingsDataSourceTest {
 
     @Test
     fun storedUserPreferences_takePrecedenceOverCameraFeaturePolicyDefaults() = runTest {
+        assumeFilesCanBeReplaced()
         // User selects 3:4, standard JPEG, ON stabilization, and explicit TARGET_FPS_AUTO (0)
         repository.updateAspectRatio(AspectRatio.THREE_FOUR)
         repository.updateImageFormat(ImageOutputFormat.JPEG)

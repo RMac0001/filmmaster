@@ -55,8 +55,8 @@ private const val TAG = "FilmMasterPhoto"
 
 /**
  * FilmMaster: optional changes to a saved photo, from Settings > Camera Extras: Scene Optimizer's
- * color look, a date/time stamp drawn in the corner, and saving as HEIF instead of JPEG. Photos are handled one at a time after
- * capture; if anything fails the original JPEG is kept.
+ * color look, a date/time stamp drawn in the corner, and saving as HEIF instead of JPEG. Photos are
+ * handled one at a time after capture; if anything fails the original JPEG is kept.
  */
 object FilmMasterPhoto {
     @Volatile
@@ -149,7 +149,7 @@ object FilmMasterPhoto {
         val withExif = copyExif(exif, encoded, bitmap.width, bitmap.height)
 
         if (!toHeif) {
-            resolver.openOutputStream(uri, "wt")!!.use { it.write(withExif) }
+            resolver.rewrite(uri, { ByteArrayInputStream(jpeg) }) { it.write(withExif) }
             bitmap.recycle()
             return uri
         }

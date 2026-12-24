@@ -22,9 +22,7 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.sin
 import org.junit.Test
 import org.junit.runner.RunWith
 

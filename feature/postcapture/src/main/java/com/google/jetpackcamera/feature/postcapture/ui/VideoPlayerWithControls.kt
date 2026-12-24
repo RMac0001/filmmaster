@@ -67,8 +67,8 @@ private const val POSITION_POLL_MS = 200L
  * FilmMaster video viewer: the original JCA video surface plus playback controls
  * (play/pause, a seek bar with elapsed and total time, and mute).
  *
- * Tap the video to show or hide the controls, with the rest of the viewer's buttons. Pinch to zoom, drag to pan while zoomed, double-tap to zoom in
- * or back out. Zoom only affects the picture; the controls stay put.
+ * Tap the video to show or hide the controls, with the rest of the viewer's buttons. Pinch to
+ * zoom, drag to pan while zoomed, double-tap to zoom in or back out. Zoom only affects the picture; the controls stay put.
  */
 @OptIn(UnstableApi::class)
 @Composable

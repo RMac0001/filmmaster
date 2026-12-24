@@ -208,7 +208,7 @@ internal fun ViewerScreen(
                     if (!isShown || shown?.viewer !is MediaViewerUiState.Content.Image) {
                         PagePicture(item)
                     }
-                    if (isShown && shown != null) {
+                    if (isShown) {
                         MediaViewer(
                             uiState = shown.viewer,
                             onLoadVideo = actions.onLoadVideo,
@@ -233,11 +233,13 @@ internal fun ViewerScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(
+                    .background(
+                        Brush.verticalGradient(
                             0f to ViewerTokens.Scrim,
                             0.7f to ViewerTokens.Scrim.copy(alpha = 0.45f),
                             1f to Color.Transparent
-                        ))
+                        )
+                    )
                     .padding(top = insets.calculateTopPadding())
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {

@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera
 
+import android.annotation.SuppressLint
 import androidx.camera.video.Recorder
 import com.google.jetpackcamera.model.DynamicRange
 import com.google.jetpackcamera.model.VideoQuality
@@ -44,6 +45,7 @@ object FilmMasterVideo {
 
     private const val MBPS = 1_000_000
 
+    @SuppressLint("RestrictedApi")
     internal fun applyTo(
         builder: Recorder.Builder,
         dynamicRange: DynamicRange,

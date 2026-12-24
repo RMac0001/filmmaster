@@ -147,7 +147,10 @@ class DirectorsCamera(private val context: Context) {
             try {
                 orientationHint = (SENSOR_ORIENTATION + deviceDegrees) % 360
                 val values = ContentValues().apply {
-                    put(MediaStore.Video.Media.DISPLAY_NAME, "JCA-recording-DirectorsView-${System.currentTimeMillis()}.mp4")
+                    put(
+                        MediaStore.Video.Media.DISPLAY_NAME,
+                        "JCA-recording-DirectorsView-${System.currentTimeMillis()}.mp4"
+                    )
                     put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
                     put(MediaStore.Video.Media.RELATIVE_PATH, "DCIM/Camera")
                     put(MediaStore.Video.Media.IS_PENDING, 1)
@@ -254,9 +257,17 @@ class DirectorsCamera(private val context: Context) {
         val lenses = sorted.map { (id, view) ->
             val zoom = (view / main.second).coerceIn(zoomRange.lower, zoomRange.upper)
             val isMain = id == main.first
-            DirectorsLens(label = zoomLabel(zoom), physicalId = id, zoomRatio = if (isMain) 1f else zoom, live = !isMain)
+            DirectorsLens(
+                label = zoomLabel(zoom),
+                physicalId = id,
+                zoomRatio = if (isMain) 1f else zoom,
+                live = !isMain
+            )
         }
-        _state.value = _state.value.copy(lenses = lenses, selected = lenses.indexOfFirst { it.zoomRatio == 1f }.coerceAtLeast(0))
+        _state.value = _state.value.copy(
+            lenses = lenses,
+            selected = lenses.indexOfFirst { it.zoomRatio == 1f }.coerceAtLeast(0)
+        )
     }
 
     private fun zoomLabel(zoom: Float): String =
@@ -357,7 +368,10 @@ class DirectorsCamera(private val context: Context) {
             val ids = tileIds()
             for (lens in _state.value.lenses.filter { it.physicalId in ids }) {
                 val reader = ImageReader.newInstance(TILE_WIDTH, TILE_HEIGHT, ImageFormat.YUV_420_888, 3)
-                reader.setOnImageAvailableListener({ r -> r.acquireLatestImage()?.use { onTile(lens.physicalId, it) } }, handler)
+                reader.setOnImageAvailableListener(
+                    { r -> r.acquireLatestImage()?.use { onTile(lens.physicalId, it) } },
+                    handler
+                )
                 readers[lens.physicalId] = reader
                 outputs += OutputConfiguration(reader.surface).apply { setPhysicalCameraId(lens.physicalId) }
             }

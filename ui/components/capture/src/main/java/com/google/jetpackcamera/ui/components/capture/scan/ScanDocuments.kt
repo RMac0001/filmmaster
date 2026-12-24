@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,7 +78,7 @@ internal class ScanStatus {
         private set
     var action: (() -> Unit)? = null
         private set
-    var serial by mutableStateOf(0)
+    var serial by mutableIntStateOf(0)
         private set
 
     fun show(text: String, label: String? = null, onAction: (() -> Unit)? = null) {

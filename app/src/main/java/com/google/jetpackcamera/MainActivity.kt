@@ -25,6 +25,7 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
+import android.annotation.SuppressLint
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
@@ -201,6 +202,8 @@ class MainActivity : ComponentActivity() {
     override fun dispatchTouchEvent(event: MotionEvent): Boolean =
         UnderwaterLock.blocksTouch || super.dispatchTouchEvent(event)
 
+    // Lint takes this for an AndroidX-only call, but it is the ordinary Activity method.
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
         UnderwaterLock.takesKey(event) || super.dispatchKeyEvent(event)
 

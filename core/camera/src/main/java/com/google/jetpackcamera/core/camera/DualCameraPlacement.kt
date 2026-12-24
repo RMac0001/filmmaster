@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera
 
+import android.annotation.SuppressLint
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -78,6 +79,7 @@ object DualCameraPlacement {
     }
 
     /** Forgets the saved position, for Reset to Factory Settings. Waits for the disk. */
+    @SuppressLint("ApplySharedPref")
     fun forget(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
     }

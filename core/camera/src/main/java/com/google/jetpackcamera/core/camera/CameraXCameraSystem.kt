@@ -17,6 +17,7 @@
 
 package com.google.jetpackcamera.core.camera
 
+import android.annotation.SuppressLint
 import kotlinx.coroutines.delay
 import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,7 @@ import com.google.jetpackcamera.core.camera.group.BestTake
 import com.google.jetpackcamera.core.camera.group.FrameJpeg
 import com.google.jetpackcamera.core.camera.group.Group
 import com.google.jetpackcamera.core.camera.group.GroupShot
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asExecutor
@@ -190,7 +192,13 @@ class CameraXCameraSystem(
     private var boundImageCapture: BoundImageCapture? = null
 
     // FilmMaster: Best Take and Add Me finish their photos here, after the shutter returns.
-    private val groupScope by lazy { CoroutineScope(SupervisorJob() + defaultDispatcher) }
+    private val groupScope by lazy {
+        CoroutineScope(
+            SupervisorJob() + defaultDispatcher +
+                // Extras only: a failure here must not close the app; the photo is already saved.
+                CoroutineExceptionHandler { _, e -> Log.e(TAG, "Couldn't finish an extra photo", e) }
+        )
+    }
 
     /** FilmMaster: takes one photo into memory for Best Take; null if the camera refuses. */
     private suspend fun ImageCapture.captureToMemory(): FrameJpeg? =
@@ -939,6 +947,7 @@ class CameraXCameraSystem(
     }
 
     // TODO(b/319733374): Return bitmap for external mediastore capture without URI
+    @SuppressLint("RestrictedApi") // FilmMaster: OutputFileResults is made here.
     override suspend fun takePicture(
         contentResolver: ContentResolver,
         saveLocation: SaveLocation,
@@ -964,6 +973,7 @@ class CameraXCameraSystem(
         takeStillPicture(contentResolver, saveLocation, location, onCaptureStarted)
     }
 
+    @SuppressLint("RestrictedApi")
     private suspend fun takeStillPicture(
         contentResolver: ContentResolver,
         saveLocation: SaveLocation,
@@ -1125,7 +1135,7 @@ class CameraXCameraSystem(
                         repeat(BEST_TAKE_EXTRA_FRAMES) {
                             imageCaptureUseCase.captureToMemory()?.let { extras += it }
                         }
-                        groupScope.launch { 
+                        groupScope.launch {
                             BestTake.merge(contentResolver, groupUri, extras, filter)
                         }
                     }

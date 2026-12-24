@@ -181,7 +181,7 @@ abstract class ArStage internal constructor(protected val context: Context) {
             s.setDisplayGeometry(Surface.ROTATION_0, windowSize.width, windowSize.height)
             s.resume()
             resumed = true
-            handler.post(::frame)
+            nextFrame()
         } catch (e: CameraNotAvailableException) {
             Log.d(TAG, "Camera still busy; tries left: $triesLeft")
             if (triesLeft > 0) {
@@ -260,6 +260,8 @@ abstract class ArStage internal constructor(protected val context: Context) {
 
     // ---- Each frame ----------------------------------------------------------------------------
 
+    private val frames = Runnable(::frame)
+
     private fun frame() {
         val c = core ?: return
         val s = session ?: return
@@ -290,9 +292,17 @@ abstract class ArStage internal constructor(protected val context: Context) {
             }
         } catch (e: Exception) {
             Log.w(TAG, "Frame skipped", e)
+            nextFrame(AFTER_FAILURE_MS)
+            return
         }
         // The session waits for the next camera frame, so this can go straight on.
-        handler.post(::frame)
+        nextFrame()
+    }
+
+    /** Only ever one frame is waiting, also after a quick pause and resume. */
+    private fun nextFrame(delayMs: Long = 0) {
+        handler.removeCallbacks(frames)
+        handler.postDelayed(frames, delayMs)
     }
 
     private fun report(camera: Camera, tracking: Boolean) {
@@ -354,6 +364,7 @@ abstract class ArStage internal constructor(protected val context: Context) {
         private const val MAX_PIXELS = 1920 * 1080
         private const val OPEN_TRIES = 25
         private const val RETRY_MS = 200L
+        private const val AFTER_FAILURE_MS = 100L
         private const val CLOSE_WAIT_SECONDS = 3L
 
         private const val BACKGROUND = """#version 300 es

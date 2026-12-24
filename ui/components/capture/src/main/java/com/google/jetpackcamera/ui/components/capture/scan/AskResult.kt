@@ -111,9 +111,9 @@ internal fun AskResult(picture: Bitmap, onClose: () -> Unit) {
     }
 
     fun ask(text: String) {
-        if (text.isBlank() || ready != FeatureStatus.AVAILABLE) return
+        // The keyboard's Send key also works while an answer is still coming.
+        if (text.isBlank() || ready != FeatureStatus.AVAILABLE || asking != null) return
         focus.clearFocus()
-        asking?.cancel()
         answer = ""
         note = "Thinking…"
         asking = scope.launch {
