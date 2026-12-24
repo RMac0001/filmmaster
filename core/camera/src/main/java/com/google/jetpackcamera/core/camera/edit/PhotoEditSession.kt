@@ -329,15 +329,7 @@ class PhotoEditSession private constructor(
             GLES30.glUseProgram(now.program)
             bindSampler(now.program, "src", 0, GLES30.GL_TEXTURE_2D, texture)
             bindSampler(now.program, "lut", 1, GLES30.GL_TEXTURE_3D, now.lut)
-            setEditUniforms(edit.geometry, edit.look, width, height) { name, v ->
-                val at = GLES30.glGetUniformLocation(now.program, name)
-                when (v.size) {
-                    1 -> GLES30.glUniform1f(at, v[0])
-                    2 -> GLES30.glUniform2f(at, v[0], v[1])
-                    3 -> GLES30.glUniform3f(at, v[0], v[1], v[2])
-                    else -> GLES30.glUniform4f(at, v[0], v[1], v[2], v[3])
-                }
-            }
+            setEditUniforms(now.program, edit.geometry, edit.look, width, height)
             setBackdrop(now, edit, w, h)
             now.egl.draw(now.program)
             val pixels = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())

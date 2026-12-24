@@ -15,6 +15,8 @@
  */
 package com.google.jetpackcamera.core.camera.edit
 
+import android.opengl.GLES30
+
 /** FilmMaster: the editor's shader, the same for photos and videos. */
 internal object EditShaders {
     const val ORIGINAL = 0
@@ -150,6 +152,23 @@ internal fun setEditUniforms(
     floats("sharpness", floatArrayOf(look[Adjustment.SHARPNESS]))
     floats("vignette", floatArrayOf(look[Adjustment.VIGNETTE]))
     floats("strength", floatArrayOf(if (look.filter == null) 0f else look.strength))
+}
+
+/** The same, set on [program], which must be in use. */
+internal fun setEditUniforms(
+    program: Int,
+    geometry: EditGeometry,
+    look: EditLook,
+    width: Int,
+    height: Int
+) = setEditUniforms(geometry, look, width, height) { name, v ->
+    val at = GLES30.glGetUniformLocation(program, name)
+    when (v.size) {
+        1 -> GLES30.glUniform1f(at, v[0])
+        2 -> GLES30.glUniform2f(at, v[0], v[1])
+        3 -> GLES30.glUniform3f(at, v[0], v[1], v[2])
+        else -> GLES30.glUniform4f(at, v[0], v[1], v[2], v[3])
+    }
 }
 
 private const val SHARPEN_SIDE = 2400f
