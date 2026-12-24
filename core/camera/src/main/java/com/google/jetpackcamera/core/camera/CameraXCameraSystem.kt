@@ -17,6 +17,8 @@
 
 package com.google.jetpackcamera.core.camera
 
+import kotlinx.coroutines.delay
+import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
 import com.google.jetpackcamera.core.camera.group.readPhoto
 import com.google.jetpackcamera.core.camera.ai.AiZoom
@@ -147,6 +149,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val BEST_TAKE_EXTRA_FRAMES = 4
+
+// FilmMaster: a flash photo up to about 3 s after the camera goes back from a held video to photo
+// makes the Pixel's camera driver ask for a 16 s exposure, lock up and restart (10 s lost).
+private const val FLASH_SETTLE_MILLIS = 4_000L
 private const val TAG = "CameraXCameraSystem"
 
 /**
@@ -222,6 +228,10 @@ class CameraXCameraSystem(
     // FilmMaster: true while a video held from Photo mode needs the video stream that a flash
     // photo session leaves out (see [flashNeedsPhotoOnly]).
     private val flashVideoHeld = MutableStateFlow(false)
+
+    // FilmMaster: when a flash photo is safe again after a held video (elapsedRealtime).
+    @Volatile
+    private var flashReadyAt = 0L
 
     private val currentSettings = MutableStateFlow<CameraAppSettings?>(null)
     private var externalCaptureMode: ExternalCaptureMode = ExternalCaptureMode.Standard
@@ -1036,6 +1046,10 @@ class CameraXCameraSystem(
         }
 
         try {
+            // FilmMaster: let the camera settle after a held video, or the flash locks it up.
+            if (currentSettings.value?.flashNeedsPhotoOnly() == true) {
+                delay(flashReadyAt - SystemClock.elapsedRealtime())
+            }
             // FilmMaster: Pro mode with RAW on also saves a DNG.
             if (imageCaptureUseCase.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG &&
                 saveLocation is SaveLocation.Default
@@ -1149,6 +1163,7 @@ class CameraXCameraSystem(
                 if (event is OnVideoRecordEvent.OnVideoRecorded ||
                     event is OnVideoRecordEvent.OnVideoRecordError
                 ) {
+                    flashReadyAt = SystemClock.elapsedRealtime() + FLASH_SETTLE_MILLIS
                     flashVideoHeld.value = false
                 }
             }
