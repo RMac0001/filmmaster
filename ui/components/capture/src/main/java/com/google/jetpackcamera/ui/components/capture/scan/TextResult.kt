@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -103,6 +104,7 @@ internal fun TextResult(picture: Bitmap, onClose: () -> Unit, status: ScanStatus
     var lines by remember(picture) { mutableStateOf<List<ScanLine>?>(null) }
     var chosen by remember(picture) { mutableStateOf(emptySet<Int>()) }
     var translating by remember(picture) { mutableStateOf(false) }
+    var planning by remember(picture) { mutableStateOf(false) }
 
     LaunchedEffect(picture) {
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -144,6 +146,12 @@ internal fun TextResult(picture: Bitmap, onClose: () -> Unit, status: ScanStatus
                 }
                 ActionButton("Translate", enabled = chosenText.isNotEmpty()) {
                     translating = true
+                    planning = false
+                }
+                // FilmMaster: Phase 8, flyer to calendar.
+                ActionButton("Calendar", enabled = chosenText.isNotEmpty()) {
+                    planning = true
+                    translating = false
                 }
             }
         }
@@ -203,6 +211,16 @@ internal fun TextResult(picture: Bitmap, onClose: () -> Unit, status: ScanStatus
             when {
                 found == null -> Pill("Reading text…", Modifier.align(Alignment.Center))
                 found.isEmpty() -> Pill("No text found", Modifier.align(Alignment.Center))
+            }
+            if (planning) {
+                CalendarPanel(
+                    text = chosenText,
+                    lines = found.orEmpty().filterIndexed { i, _ -> i in chosen }
+                        .map { it.text to minOf(it.box.height(), it.box.width()) },
+                    onClose = { planning = false },
+                    status = status,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
             }
             if (translating) {
                 TranslatePanel(
@@ -403,8 +421,9 @@ internal fun ResultScreen(
                 .weight(1f)
                 .fillMaxWidth()
         ) { content() }
-        Row(
+        FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp)

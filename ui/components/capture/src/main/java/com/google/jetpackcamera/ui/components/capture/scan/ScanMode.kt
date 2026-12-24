@@ -59,11 +59,12 @@ internal object ScanTokens {
     const val FREEZE_MAX_SIDE = 2048
 }
 
-/** The three Scan tools, picked with the chips at the top of the viewfinder. */
+/** The Scan tools, picked with the chips at the top of the viewfinder. */
 internal enum class ScanTool(val label: String, val hint: String) {
     DOCUMENT("Document", "Tap the shutter to scan pages"),
     TEXT("Text", "Point at text, then tap the shutter"),
-    IDENTIFY("Identify", "Point at something, then tap the shutter")
+    IDENTIFY("Identify", "Point at something, then tap the shutter"),
+    ASK("Ask", "Point at something, then tap the shutter and ask")
 }
 
 /**
@@ -116,6 +117,7 @@ fun ScanMode(active: Boolean, modifier: Modifier = Modifier) {
             BackHandler { frozen = null }
             when (tool) {
                 ScanTool.TEXT -> TextResult(picture, onClose = { frozen = null }, status = status)
+                ScanTool.ASK -> AskResult(picture, onClose = { frozen = null })
                 else -> IdentifyResult(picture, onClose = { frozen = null })
             }
         }
