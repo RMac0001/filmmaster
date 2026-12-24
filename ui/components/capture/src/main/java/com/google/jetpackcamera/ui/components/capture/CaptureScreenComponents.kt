@@ -926,6 +926,8 @@ fun PreviewDisplay(
                 .testTag(PREVIEW_DISPLAY)
                 .onGloballyPositioned { coordinates ->
                     val bounds = coordinates.boundsInWindow()
+                    // FilmMaster: for overlays that draw above the controls.
+                    ViewfinderBounds.inWindow = bounds
                     if (targetBoundsState.value != bounds) {
                         targetBoundsState.value = bounds
                     }

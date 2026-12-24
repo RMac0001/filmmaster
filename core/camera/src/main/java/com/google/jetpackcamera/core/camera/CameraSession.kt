@@ -17,7 +17,7 @@
 
 package com.google.jetpackcamera.core.camera
 
-import com.google.jetpackcamera.core.camera.looks.StampLayer
+import com.google.jetpackcamera.core.camera.looks.Upright
 import com.google.jetpackcamera.core.camera.motion.MotionRecorder
 import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.core.camera.panorama.Panorama
@@ -969,22 +969,25 @@ fun createUseCaseGroup(
         videoCaptureUseCase?.let { addUseCase(videoCaptureUseCase) }
         extraUseCase?.let { addUseCase(it) }
 
-        // FilmMaster: which way up the date/time stamp goes.
-        videoCaptureUseCase?.let { video ->
-            StampLayer.videoRotation = {
-                if (composedFrames) {
-                    // Surface.ROTATION_0 to _270 are 0 to 3.
-                    (360 - video.targetRotation * 90) % 360
-                } else {
-                    cameraInfo.getSensorRotationDegrees(video.targetRotation)
-                }
+        // FilmMaster: which way up filters' stickers and the date/time stamp go.
+        val front = cameraInfo.lensFacing == CameraSelector.LENS_FACING_FRONT
+        Upright.shotRotation = {
+            val held = videoCaptureUseCase?.targetRotation
+                ?: imageCaptureUseCase?.targetRotation
+                ?: previewUseCase.targetRotation
+            if (composedFrames) {
+                // Surface.ROTATION_0 to _270 are 0 to 3.
+                (360 - held * 90) % 360
+            } else {
+                cameraInfo.getSensorRotationDegrees(held)
             }
-            StampLayer.videoMirrored = !composedFrames && when (video.mirrorMode) {
-                androidx.camera.core.MirrorMode.MIRROR_MODE_ON -> true
-                androidx.camera.core.MirrorMode.MIRROR_MODE_ON_FRONT_ONLY ->
-                    cameraInfo.lensFacing == CameraSelector.LENS_FACING_FRONT
-                else -> false
-            }
+        }
+        Upright.viewRotation = cameraInfo.getSensorRotationDegrees(previewUseCase.targetRotation)
+        Upright.viewMirrored = front
+        Upright.videoMirrored = !composedFrames && when (videoCaptureUseCase?.mirrorMode) {
+            androidx.camera.core.MirrorMode.MIRROR_MODE_ON -> true
+            androidx.camera.core.MirrorMode.MIRROR_MODE_ON_FRONT_ONLY -> front
+            else -> false
         }
 
         effect?.let { addEffect(it) }

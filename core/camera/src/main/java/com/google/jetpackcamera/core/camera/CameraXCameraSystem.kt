@@ -952,10 +952,13 @@ class CameraXCameraSystem(
             this.location = location?.takeIfInBounds()
             isReversedHorizontal = bound.isMirrored
         }
-        // FilmMaster: the filter on screen when the shutter was pressed (plain Photo mode).
-        val filter = LiveLook.photoFilter().takeIf {
-            currentSettings.value?.captureMode == CaptureMode.STANDARD &&
-                currentSettings.value?.activeCaptureSubModeId == CaptureSubModeId.DEFAULT
+        // FilmMaster: the filter and stickers on screen when the shutter was pressed (plain Photo
+        // mode). Group shots cut faces out of several photos, so they get no stickers.
+        val plainPhoto = currentSettings.value?.captureMode == CaptureMode.STANDARD &&
+            currentSettings.value?.activeCaptureSubModeId == CaptureSubModeId.DEFAULT
+        val filter = LiveLook.photoFilter().takeIf { plainPhoto }
+        val stickers = LiveLook.photoStickers().takeIf {
+            plainPhoto && Group.shot.value == GroupShot.OFF
         }
         // FilmMaster: the JPEG's name, reused for a RAW photo's DNG.
         var jpegFileName: String? = null
@@ -1057,7 +1060,8 @@ class CameraXCameraSystem(
                         portrait = Portrait.settings.value.takeIf {
                             currentSettings.value?.activeCaptureSubModeId == PORTRAIT_SUB_MODE_ID
                         },
-                        filter = filter
+                        filter = filter,
+                        stickers = stickers
                     )
                 )
             } else {

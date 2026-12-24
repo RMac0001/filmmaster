@@ -118,8 +118,10 @@ internal class EglCore {
         GLES30.glDisableVertexAttribArray(position)
     }
 
-    fun program(fragmentSource: String): Int {
-        val vertex = shader(GLES30.GL_VERTEX_SHADER, PortraitShaders.VERTEX)
+    fun program(fragmentSource: String): Int = program(PortraitShaders.VERTEX, fragmentSource)
+
+    fun program(vertexSource: String, fragmentSource: String): Int {
+        val vertex = shader(GLES30.GL_VERTEX_SHADER, vertexSource)
         val fragment = shader(GLES30.GL_FRAGMENT_SHADER, fragmentSource)
         val program = GLES30.glCreateProgram()
         GLES30.glAttachShader(program, vertex)
