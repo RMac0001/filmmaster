@@ -32,4 +32,7 @@ object Routes {
 
     // FilmMaster: Phase 6 AR Doodle.
     const val AR_DOODLE_ROUTE = "arDoodle"
+
+    // FilmMaster: Phase 8 3D Scan and Measure.
+    const val SCAN_3D_ROUTE = "scan3d"
 }

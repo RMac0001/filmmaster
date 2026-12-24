@@ -18,6 +18,8 @@ package com.google.jetpackcamera.ui
 import com.google.jetpackcamera.ui.Routes.AR_DOODLE_ROUTE
 import com.google.jetpackcamera.feature.preview.ardoodle.ArDoodleScreen
 import com.google.jetpackcamera.feature.preview.directors.DirectorsViewScreen
+import com.google.jetpackcamera.feature.preview.scan3d.Scan3dScreen
+import com.google.jetpackcamera.ui.Routes.SCAN_3D_ROUTE
 import com.google.jetpackcamera.ui.Routes.DIRECTORS_VIEW_ROUTE
 import android.net.Uri
 import android.os.Build
@@ -177,6 +179,7 @@ private fun JetpackCameraNavHost(
             onNavigateToSettings = { navController.navigate(SETTINGS_ROUTE) },
             onNavigateToDirectorsView = { navController.navigate(DIRECTORS_VIEW_ROUTE) },
             onNavigateToArDoodle = { navController.navigate(AR_DOODLE_ROUTE) },
+            onNavigateToScan3d = { navController.navigate(SCAN_3D_ROUTE) },
             onNavigateToPostCapture = { navController.navigate(POST_CAPTURE_ROUTE) },
             onCaptureEvent = onCaptureEvent,
             onCloseCamera = onCloseCamera,
@@ -252,6 +255,10 @@ private fun JetpackCameraNavHost(
             DirectorsViewScreen(onNavigateBack = { navController.popBackStack() })
         }
 
+        // FilmMaster: 3D Scan and Measure run their own camera sessions.
+        composable(SCAN_3D_ROUTE) {
+            Scan3dScreen(onNavigateBack = { navController.popBackStack() })
+        }
         // FilmMaster: AR Doodle runs its own ARCore session.
         composable(AR_DOODLE_ROUTE) {
             ArDoodleScreen(onNavigateBack = { navController.popBackStack() })

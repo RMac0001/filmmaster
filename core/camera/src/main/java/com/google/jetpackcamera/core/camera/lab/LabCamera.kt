@@ -34,7 +34,7 @@ private const val STEP_MS = 5_000L
 private const val WAIT_MS = 1_000L
 private const val WAIT_TRIES = 20
 
-/** FilmMaster: opening a camera and a session with plain Camera2, shared by the Lab tests. */
+/** FilmMaster: opening a camera and a session with plain Camera2, shared by the Lab tests and the laser. */
 internal object LabCamera {
     /** After a driver restart the camera is gone for a few seconds; wait until it's back. */
     suspend fun waitFor(manager: CameraManager, id: String) {

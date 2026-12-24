@@ -147,6 +147,8 @@ fun PreviewScreen(
     // FilmMaster: opens Director's View (Video > Camera Tools).
     onNavigateToDirectorsView: () -> Unit = {},
     onNavigateToArDoodle: () -> Unit = {},
+    // FilmMaster: opens 3D Scan and Measure (Photo and Scan > Camera Tools).
+    onNavigateToScan3d: () -> Unit = {},
     onNavigateToPostCapture: () -> Unit,
     onCaptureEvent: (CaptureEvent) -> Unit,
     modifier: Modifier = Modifier,
@@ -245,6 +247,7 @@ fun PreviewScreen(
     val skyGuideOn by SkyGuide.on.collectAsState()
     val horizonLockOn by HorizonLock.on.collectAsState()
     val photoMode by viewModel.photoMode.collectAsState()
+    val scanMode by viewModel.scanMode.collectAsState()
     val groupShot by Group.shot.collectAsState()
     val addMeGhost by AddMe.ghost.collectAsState()
     val exposureStack by MultiExposure.stack.collectAsState()
@@ -566,6 +569,14 @@ fun PreviewScreen(
                         {
                             toolsOpen = false
                             onNavigateToDirectorsView()
+                        }
+                    } else {
+                        null
+                    },
+                    onOpenScan3d = if (photoMode || scanMode) {
+                        {
+                            toolsOpen = false
+                            onNavigateToScan3d()
                         }
                     } else {
                         null
