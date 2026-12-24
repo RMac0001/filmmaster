@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.feature.preview.tools
 
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -171,6 +172,8 @@ internal fun Teleprompter(
             Column(
                 Modifier
                     .height(PrompterTokens.Height)
+                    // Scrolling text may otherwise be drawn a little above the box.
+                    .clip(RectangleShape)
                     .verticalScroll(scroll)
                     .padding(horizontal = 16.dp)
             ) {
