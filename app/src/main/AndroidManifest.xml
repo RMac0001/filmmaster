@@ -86,6 +86,7 @@
             android:value="optional" />
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="true"
             android:label="@string/app_name_short"
             android:screenOrientation="nosensor"

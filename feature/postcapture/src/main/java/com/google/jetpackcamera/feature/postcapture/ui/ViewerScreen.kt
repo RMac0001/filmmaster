@@ -28,15 +28,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -138,8 +141,10 @@ internal fun ViewerScreen(
     val drag = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val latest by rememberUpdatedState(actions)
-    val insets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
-        .asPaddingValues()
+    val safeArea = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+    val insets = safeArea.asPaddingValues()
+    // Sideways, the camera hole and the navigation buttons are at the ends of the bars.
+    val barEnds = Modifier.windowInsetsPadding(safeArea.only(WindowInsetsSides.Horizontal))
 
     Box(
         modifier
@@ -240,6 +245,7 @@ internal fun ViewerScreen(
                             1f to Color.Transparent
                         )
                     )
+                    .then(barEnds)
                     .padding(top = insets.calculateTopPadding())
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
@@ -270,6 +276,7 @@ internal fun ViewerScreen(
                 Modifier
                     .fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, ViewerTokens.Scrim)))
+                    .then(barEnds)
                     .padding(bottom = insets.calculateBottomPadding())
             ) {
                 if (items.size > 1 && index >= 0) {

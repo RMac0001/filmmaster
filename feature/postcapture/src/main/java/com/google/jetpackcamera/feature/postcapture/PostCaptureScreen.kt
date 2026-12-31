@@ -15,7 +15,11 @@
  */
 package com.google.jetpackcamera.feature.postcapture
 
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.util.Log
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -23,12 +27,17 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -47,8 +56,12 @@ import com.google.jetpackcamera.ui.components.capture.PillSnackbarHost
 import com.google.jetpackcamera.ui.components.capture.TestableSnackbar
 import com.google.jetpackcamera.ui.controller.SnackBarController
 import com.google.jetpackcamera.ui.uistate.SnackBarUiState
+import kotlinx.coroutines.delay
 
 private const val TAG = "PostCaptureScreen"
+
+/** Closes the viewer anyway if the screen hasn't turned upright by then. */
+private const val TURN_TIMEOUT_MILLIS = 1_000L
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -81,6 +94,22 @@ fun PostCaptureScreen(
     val videoEditor: VideoEditorViewModel = hiltViewModel()
     val videoEdit by videoEditor.state.collectAsState()
 
+    // The editors and Clean Up have tall panels, so they stay upright.
+    var closing by remember { mutableStateOf(false) }
+    if (photoEdit == null && videoEdit == null && cleanUp == null && !closing) TurnWithPhone()
+
+    // The camera screen must start upright, so a sideways viewer turns back before it closes.
+    val sideways = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val close = { closing = true }
+    BackHandler(enabled = sideways && !closing, onBack = close)
+    if (closing) {
+        val leave by rememberUpdatedState(onNavigateBack)
+        LaunchedEffect(sideways) {
+            if (sideways) delay(TURN_TIMEOUT_MILLIS)
+            leave()
+        }
+    }
+
     // FilmMaster: Phase 8, the viewer laid out like Pixel Camera's.
     Box {
         ViewerScreen(
@@ -88,7 +117,7 @@ fun PostCaptureScreen(
             current = current as? MediaDescriptor.Content,
             shown = shown,
             actions = ViewerActions(
-                onClose = onNavigateBack,
+                onClose = close,
                 onShow = viewModel::showMedia,
                 onLoadVideo = viewModel::loadCurrentVideo,
                 onShare = viewModel::onShareCurrentMedia,
@@ -106,7 +135,7 @@ fun PostCaptureScreen(
                     }
                 },
                 onSave = viewModel::saveCurrentMedia,
-                onDelete = { viewModel.deleteCurrentMedia(onNavigateBack) }
+                onDelete = { viewModel.deleteCurrentMedia(close) }
             )
         )
         ViewerSnackbar(snackBarUiState, viewModel.snackBarController)
@@ -126,6 +155,20 @@ fun PostCaptureScreen(
             onSave = { cleanUpViewModel.save(viewModel::showNew) },
             onClose = cleanUpViewModel::close
         )
+    }
+}
+
+/**
+ * FilmMaster: lets the screen turn with the phone, following the phone's auto-rotate setting. The
+ * rest of the app stays upright (`nosensor` in the manifest), which comes back when this leaves.
+ */
+@Composable
+private fun TurnWithPhone() {
+    val activity = LocalActivity.current ?: return
+    DisposableEffect(activity) {
+        val upright = activity.requestedOrientation
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER
+        onDispose { activity.requestedOrientation = upright }
     }
 }
 
