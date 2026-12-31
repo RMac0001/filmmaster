@@ -15,61 +15,30 @@
  */
 package com.google.jetpackcamera.feature.preview
 
-import kotlinx.coroutines.flow.mapLatest
-import com.google.jetpackcamera.core.camera.looks.SelfieFraming
-import com.google.jetpackcamera.settings.keep.TeleprompterSettings
-import com.google.jetpackcamera.core.camera.looks.PhotoFilter
-import com.google.jetpackcamera.core.camera.looks.FilterParams
-import com.google.jetpackcamera.core.camera.group.ExposureBlend
-import com.google.jetpackcamera.core.camera.group.MultiExposure
-import com.google.jetpackcamera.core.camera.group.Group
-import com.google.jetpackcamera.core.camera.group.GroupShot
-import kotlinx.coroutines.flow.onEach
-import com.google.jetpackcamera.core.camera.motion.MotionStyle
-import com.google.jetpackcamera.core.camera.motion.Motion
-import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_SUB_MODE_ID
-import com.google.jetpackcamera.core.camera.widescreen.WIDESCREEN_SUB_MODE_ID
-import com.google.jetpackcamera.feature.preview.tools.TimeLapseChoices
-import com.google.jetpackcamera.model.TimeLapseStyle
-import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SUB_MODE_ID
-import com.google.jetpackcamera.core.camera.slowmo.SLOW_MOTION_SUB_MODE_ID
-import com.google.jetpackcamera.model.ManualWhiteBalance
-import com.google.jetpackcamera.model.ManualFocus
-import com.google.jetpackcamera.model.LensFacing
-import com.google.jetpackcamera.feature.preview.smart.SmartTokens
-import com.google.jetpackcamera.feature.preview.smart.lightValue
-import android.os.SystemClock
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
-import com.google.jetpackcamera.model.ProPreset
-import com.google.jetpackcamera.model.CaptureMode
-import com.google.jetpackcamera.model.DynamicRange
-import com.google.jetpackcamera.model.CaptureSubModeId
-import kotlin.math.abs
-import com.google.jetpackcamera.model.ZoomStrategy
-import com.google.jetpackcamera.model.CameraZoomRatio
-import com.google.jetpackcamera.model.ProCaptureOptions
-import kotlinx.coroutines.flow.drop
-import com.google.jetpackcamera.feature.preview.pro.ProUiState
-import com.google.jetpackcamera.settings.keep.CameraExtras
-import com.google.jetpackcamera.settings.ConstraintsRepository
-import com.google.jetpackcamera.ui.components.capture.exposureSliderRange
-import com.google.jetpackcamera.model.ManualExposure
-import com.google.jetpackcamera.model.ManualControlRanges
-import com.google.jetpackcamera.model.ManualControls
-import com.google.jetpackcamera.ui.components.capture.ShutterFeedbackPrefs
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.camera.core.SurfaceRequest
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.jetpackcamera.settings.keep.SettingsToKeepStore
 import com.google.jetpackcamera.core.camera.CameraSystem.Companion.applyDiffs
 import com.google.jetpackcamera.core.camera.CaptureSubModeState
 import com.google.jetpackcamera.core.camera.VideoRecordingState
+import com.google.jetpackcamera.core.camera.group.ExposureBlend
+import com.google.jetpackcamera.core.camera.group.Group
+import com.google.jetpackcamera.core.camera.group.GroupShot
+import com.google.jetpackcamera.core.camera.group.MultiExposure
+import com.google.jetpackcamera.core.camera.looks.PhotoFilter
+import com.google.jetpackcamera.core.camera.looks.SelfieFraming
+import com.google.jetpackcamera.core.camera.looks.savedFilters
+import com.google.jetpackcamera.core.camera.motion.Motion
+import com.google.jetpackcamera.core.camera.motion.MotionStyle
+import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_SUB_MODE_ID
 import com.google.jetpackcamera.core.camera.scan.SCAN_SUB_MODE_ID
+import com.google.jetpackcamera.core.camera.slowmo.SLOW_MOTION_SUB_MODE_ID
+import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SUB_MODE_ID
+import com.google.jetpackcamera.core.camera.widescreen.WIDESCREEN_SUB_MODE_ID
 import com.google.jetpackcamera.core.location.LocationProvider
 import com.google.jetpackcamera.data.camera.CameraSystemRepository
 import com.google.jetpackcamera.data.media.MediaRepository
@@ -77,20 +46,44 @@ import com.google.jetpackcamera.feature.preview.navigation.getCaptureUris
 import com.google.jetpackcamera.feature.preview.navigation.getDebugSettings
 import com.google.jetpackcamera.feature.preview.navigation.getExternalCaptureMode
 import com.google.jetpackcamera.feature.preview.navigation.getRequestedSaveMode
+import com.google.jetpackcamera.feature.preview.pro.ProUiState
+import com.google.jetpackcamera.feature.preview.recording.RecordingSessionBus
+import com.google.jetpackcamera.feature.preview.smart.SmartTokens
+import com.google.jetpackcamera.feature.preview.smart.lightValue
+import com.google.jetpackcamera.feature.preview.tools.TimeLapseChoices
+import com.google.jetpackcamera.model.CameraZoomRatio
 import com.google.jetpackcamera.model.CaptureEvent
+import com.google.jetpackcamera.model.CaptureMode
+import com.google.jetpackcamera.model.CaptureSubModeId
 import com.google.jetpackcamera.model.DebugSettings
+import com.google.jetpackcamera.model.DynamicRange
 import com.google.jetpackcamera.model.ExternalCaptureMode
 import com.google.jetpackcamera.model.ImageCaptureEvent
 import com.google.jetpackcamera.model.IntProgress
+import com.google.jetpackcamera.model.LensFacing
 import com.google.jetpackcamera.model.LowLightBoostState
+import com.google.jetpackcamera.model.ManualControlRanges
+import com.google.jetpackcamera.model.ManualControls
+import com.google.jetpackcamera.model.ManualExposure
+import com.google.jetpackcamera.model.ManualFocus
+import com.google.jetpackcamera.model.ManualWhiteBalance
 import com.google.jetpackcamera.model.MediaDescriptor
+import com.google.jetpackcamera.model.ProCaptureOptions
+import com.google.jetpackcamera.model.ProPreset
 import com.google.jetpackcamera.model.SaveLocation
 import com.google.jetpackcamera.model.SaveMode
+import com.google.jetpackcamera.model.TimeLapseStyle
 import com.google.jetpackcamera.model.VideoCaptureEvent
+import com.google.jetpackcamera.model.ZoomStrategy
+import com.google.jetpackcamera.settings.ConstraintsRepository
 import com.google.jetpackcamera.settings.SettingsRepository
+import com.google.jetpackcamera.settings.keep.CameraExtras
+import com.google.jetpackcamera.settings.keep.SettingsToKeepStore
+import com.google.jetpackcamera.settings.keep.TeleprompterSettings
 import com.google.jetpackcamera.settings.model.CameraAppSettings
 import com.google.jetpackcamera.settings.model.CameraFeaturePolicy
 import com.google.jetpackcamera.ui.components.capture.R
+import com.google.jetpackcamera.ui.components.capture.exposureSliderRange
 import com.google.jetpackcamera.ui.controller.CameraController
 import com.google.jetpackcamera.ui.controller.CaptureController
 import com.google.jetpackcamera.ui.controller.ScreenFlashController
@@ -117,9 +110,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Optional
 import javax.inject.Inject
 import kotlin.jvm.optionals.getOrNull
+import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -128,11 +124,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import com.google.jetpackcamera.feature.preview.recording.RecordingSessionBus
+import kotlinx.coroutines.withContext
 
 private const val TAG = "PreviewViewModel"
 
@@ -684,11 +683,7 @@ class PreviewViewModel @Inject constructor(
     /** FilmMaster: My Filters, copied from photos. */
     val myFilters: StateFlow<List<PhotoFilter>> =
         (settingsToKeep?.myFilters ?: kotlinx.coroutines.flow.flowOf(emptyList()))
-            .map { saved ->
-                saved.mapNotNull { (name, numbers) ->
-                    FilterParams.decode(numbers)?.let { PhotoFilter(name, it, custom = true) }
-                }
-            }
+            .map(::savedFilters)
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Saves [filter], replacing one with the same name. */

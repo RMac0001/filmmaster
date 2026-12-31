@@ -20,20 +20,17 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import androidx.core.content.FileProvider
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.jetpackcamera.core.camera.edit.Backdrop
 import com.google.jetpackcamera.core.camera.edit.EraseMarks
 import com.google.jetpackcamera.core.camera.edit.PhotoBlur
 import com.google.jetpackcamera.core.camera.edit.PhotoEdit
-import com.google.jetpackcamera.core.camera.portrait.PortraitLight
-import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
 import com.google.jetpackcamera.core.camera.edit.PhotoEditSession
 import com.google.jetpackcamera.core.camera.edit.PhotoSubject
 import com.google.jetpackcamera.core.camera.edit.savePng
-import com.google.jetpackcamera.core.camera.looks.FilterParams
 import com.google.jetpackcamera.core.camera.looks.MyStickers
-import com.google.jetpackcamera.core.camera.looks.PhotoFilter
+import com.google.jetpackcamera.core.camera.portrait.PortraitLight
+import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
 import com.google.jetpackcamera.settings.keep.SettingsToKeepStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -42,14 +39,10 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -79,7 +72,7 @@ internal data class PhotoEditorState(
     /** The photo's size, once open. */
     val width: Int = 1,
     val height: Int = 1,
-    val edit: PhotoEdit = PhotoEdit(),
+    override val edit: PhotoEdit = PhotoEdit(),
     /** The edit it opened with: nothing, or a Portrait photo's own blur. */
     val opening: PhotoEdit = PhotoEdit(),
     val tool: EditTool = EditTool.ADJUST,
@@ -92,31 +85,23 @@ internal data class PhotoEditorState(
     val marksChange: Int = 0,
     val busy: String? = null,
     val message: String? = null
-)
+) : EditorState<PhotoEdit, PhotoEditorState> {
+    override fun showing(edit: PhotoEdit) = copy(edit = edit)
+
+    override fun atStep(edit: PhotoEdit, canUndo: Boolean, canRedo: Boolean) =
+        copy(edit = edit, canUndo = canUndo, canRedo = canRedo)
+}
 
 /** FilmMaster: Phase 7, the photo editor over the viewer. */
 @HiltViewModel
 internal class PhotoEditorViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     settings: SettingsToKeepStore
-) : ViewModel() {
-    private val _state = MutableStateFlow<PhotoEditorState?>(null)
-
-    /** Null while the editor is closed. */
-    val state: StateFlow<PhotoEditorState?> = _state.asStateFlow()
-
-    val myFilters: StateFlow<List<PhotoFilter>> = settings.myFilters.map { saved ->
-        saved.mapNotNull { (name, numbers) ->
-            FilterParams.decode(numbers)?.let { PhotoFilter(name, it, custom = true) }
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
+) : EditorViewModel<PhotoEdit, PhotoEditorState>(settings, PhotoEdit()) {
     private var session: PhotoEditSession? = null
     private var work: Job? = null
     private var finding: Job? = null
     private var subjects: Pair<Int, List<PhotoSubject>>? = null
-
-    private var steps = EditSteps(PhotoEdit())
 
     fun open(photo: Uri) {
         close()
@@ -329,31 +314,8 @@ internal class PhotoEditorViewModel @Inject constructor(
 
     fun compare(on: Boolean) = _state.update { it?.copy(comparing = on) }
 
-    /** Shows [change]; it becomes a step for Undo when [finished]. */
-    fun edit(finished: Boolean = true, change: (PhotoEdit) -> PhotoEdit) {
-        _state.update { it?.copy(edit = change(it.edit)) }
-        if (finished) finishStep()
-    }
-
-    fun finishStep() {
-        steps.add(_state.value?.edit ?: return)
-        showStep()
-    }
-
-    fun undo() {
-        steps.undo()
-        showStep()
-    }
-
-    fun redo() {
-        steps.redo()
-        showStep()
-    }
-
-    private fun showStep() {
-        _state.update {
-            it?.copy(edit = steps.now, canUndo = steps.canUndo, canRedo = steps.canRedo)
-        }
+    override fun showStep() {
+        super.showStep()
         val tool = _state.value?.tool
         if (tool in SUBJECT_TOOLS) findSubjects()
     }
@@ -377,7 +339,7 @@ internal class PhotoEditorViewModel @Inject constructor(
         }
     }
 
-    fun close() {
+    override fun close() {
         work?.cancel()
         work = null
         finding?.cancel()
@@ -387,6 +349,4 @@ internal class PhotoEditorViewModel @Inject constructor(
         steps = EditSteps(PhotoEdit())
         _state.value = null
     }
-
-    override fun onCleared() = close()
 }

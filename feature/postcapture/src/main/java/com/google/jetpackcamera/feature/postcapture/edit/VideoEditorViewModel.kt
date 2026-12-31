@@ -21,7 +21,6 @@ import android.net.Uri
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.compose.ui.unit.IntSize
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -36,8 +35,6 @@ import com.google.jetpackcamera.core.camera.edit.VideoEdit
 import com.google.jetpackcamera.core.camera.edit.VideoEdits
 import com.google.jetpackcamera.core.camera.edit.VideoFacts
 import com.google.jetpackcamera.core.camera.edit.videoEditPreview
-import com.google.jetpackcamera.core.camera.looks.FilterParams
-import com.google.jetpackcamera.core.camera.looks.PhotoFilter
 import com.google.jetpackcamera.core.camera.portrait.SharpOriginals
 import com.google.jetpackcamera.settings.keep.SettingsToKeepStore
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -47,12 +44,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -84,7 +75,7 @@ internal data class VideoEditorState(
     /** The preview's own size, once it has started. */
     val preview: IntSize? = null,
     val strip: List<Bitmap> = emptyList(),
-    val edit: VideoEdit = VideoEdit(),
+    override val edit: VideoEdit = VideoEdit(),
     /** What the edits are made on: the video, or a Cinematic Blur video before its blur. */
     val source: Uri = video,
     /** The edit it opened with: nothing, or a Cinematic Blur video's own blur. */
@@ -100,7 +91,12 @@ internal data class VideoEditorState(
     /** 0 to 1 while saving. */
     val saving: Float? = null,
     val message: String? = null
-) {
+) : EditorState<VideoEdit, VideoEditorState> {
+    override fun showing(edit: VideoEdit) = copy(edit = edit)
+
+    override fun atStep(edit: VideoEdit, canUndo: Boolean, canRedo: Boolean) =
+        copy(edit = edit, canUndo = canUndo, canRedo = canRedo)
+
     /** What the preview shows: the whole picture while it is being cropped. */
     val previewed: VideoEdit
         get() = when {
@@ -117,18 +113,7 @@ internal data class VideoEditorState(
 internal class VideoEditorViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     settings: SettingsToKeepStore
-) : ViewModel() {
-    private val _state = MutableStateFlow<VideoEditorState?>(null)
-
-    /** Null while the editor is closed. */
-    val state: StateFlow<VideoEditorState?> = _state.asStateFlow()
-
-    val myFilters: StateFlow<List<PhotoFilter>> = settings.myFilters.map { saved ->
-        saved.mapNotNull { (name, numbers) ->
-            FilterParams.decode(numbers)?.let { PhotoFilter(name, it, custom = true) }
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
+) : EditorViewModel<VideoEdit, VideoEditorState>(settings, VideoEdit()) {
     // Read by the effect on the player's GL thread.
     @Volatile
     private var previewed = VideoEdit()
@@ -136,8 +121,6 @@ internal class VideoEditorViewModel @Inject constructor(
     private var work: Job? = null
     private var saving: Job? = null
     private var finding: Job? = null
-    private var steps = EditSteps(VideoEdit())
-
     fun open(video: Uri) {
         close()
         _state.value = VideoEditorState(video)
@@ -245,31 +228,6 @@ internal class VideoEditorViewModel @Inject constructor(
         player?.seekTo(millis)
     }
 
-    /** Shows [change]; it becomes a step for Undo when [finished]. */
-    fun edit(finished: Boolean = true, change: (VideoEdit) -> VideoEdit) {
-        _state.update { it?.copy(edit = change(it.edit)) }
-        if (finished) finishStep()
-    }
-
-    fun finishStep() {
-        steps.add(_state.value?.edit ?: return)
-        showStep()
-    }
-
-    fun undo() {
-        steps.undo()
-        showStep()
-    }
-
-    fun redo() {
-        steps.redo()
-        showStep()
-    }
-
-    private fun showStep() = _state.update {
-        it?.copy(edit = steps.now, canUndo = steps.canUndo, canRedo = steps.canRedo)
-    }
-
     /** Turns Eye Contact on, by where the person looks, or off for null. */
     fun aimEyes(aim: EyeAim?) {
         val now = _state.value ?: return
@@ -332,7 +290,7 @@ internal class VideoEditorViewModel @Inject constructor(
         _state.update { it?.copy(saving = null, finding = null) }
     }
 
-    fun close() {
+    override fun close() {
         work?.cancel()
         finding?.cancel()
         val unfinished = _state.value?.saving != null
@@ -342,6 +300,4 @@ internal class VideoEditorViewModel @Inject constructor(
         player = null
         steps = EditSteps(VideoEdit())
     }
-
-    override fun onCleared() = close()
 }
