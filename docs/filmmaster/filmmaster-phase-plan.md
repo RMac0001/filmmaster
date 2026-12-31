@@ -68,7 +68,7 @@ By the end of Phase 15, FilmMaster should be able to replace the stock camera da
 - Everything in 6.1: viewfinder, status icons, zoom pill, shutter, last photo and switch camera buttons, bottom row, Photo/Video switch
 - **D5** level angle, highlight color and calibration
 
-Details from the reference image:
+Details from the reference image (see "Reference pictures" at the end):
 
 - Zoom choices come from the mode. Photo: 0.5, 1x, 2, 5, 10. Video: 0.5, 1x, 2, 5. Slow Motion: 1x, 2. Panorama: 1, 2x, 5.
 - The bottom right button depends on the mode: Controls in most, the speed in Slow Motion, nothing in Panorama.
@@ -85,7 +85,7 @@ Code notes:
 - JCA's top bar gains `topBarLeadingContent`, which suits the status icons.
 - Match Pixel's colors and motion as closely as possible (decision 2).
 
-**Screenshots needed first:** recording and paused; the front camera; the phone held sideways.
+**Screenshots needed first:** recording and paused; the front camera; the phone held sideways. Files: `recording.png`, `recording-paused.png`, `front-camera.png`, `sideways.png`.
 
 ### Phase 11: Modes and Sheets
 
@@ -100,7 +100,7 @@ Details:
 - Keep 1:1 beside Pixel's two ratios. Leave room for a More button, since Phase 20 adds shapes.
 - Motion Photo stays Off by default (Roger, December 24), though Pixel uses Auto. Give Top Shot its own switch.
 
-**Screenshots needed first:** Night Sight, Portrait and Time Lapse, each with its settings sheet.
+**Screenshots needed first:** Night Sight, Portrait and Time Lapse, each with its settings sheet. Files: `night-sight.png`, `portrait.png`, `time-lapse.png`, and the same names ending in `-settings.png`.
 
 ### Phase 12: Controls Panel
 
@@ -118,7 +118,7 @@ Details:
 - Each dial has its own end icons.
 
 **Test first:** Shadows must change the saved photo, not only the viewfinder. If it can't, move it to Phase 18.
-**Screenshot needed first:** the quick access sliders.
+**Screenshot needed first:** the quick access sliders. File: `quick-access-sliders.png`.
 
 ### Phase 13: Settings Page
 
@@ -131,7 +131,7 @@ Details:
 - **I1** choose and reorder tools
 - Turn the grid off by default, like Pixel
 
-**Screenshot needed first:** the Video group on the full settings page.
+**Screenshot needed first:** the Video group on the full settings page. File: `camera-settings-video.png`.
 
 ### Phase 14: Quick Opening and Buttons
 
@@ -314,10 +314,19 @@ Do this between two phases once CameraX 1.8 is stable, separate from feature wor
 
 Photo, Video, Night, Portrait, Dual, Panorama, Slow Motion, Time Lapse, RAW, Pro controls, microphone choice and QR.
 
-## Reference image
+## Reference pictures
 
-`pixel-camera-layout-reference.png` shows the inside of a home and a person's face. The repo is public, so don't commit it. Keep it on the computer and point Claude Code to it there.
+They are in `C:\Users\roger\AndroidStudioProjects\FilmMaster-reference`, a folder beside the project, on Roger's computer:
+
+- `pixel-camera-layout-reference.png`: 18 labeled screens in one picture.
+- `pixel-camera\`: Pixel Camera's screens at full size, some with an `.xml` file giving the position of each item. The screenshots that Phases 10 to 13 need go here too, under the file names given in each phase.
+- `filmmaster-dec-31\`: FilmMaster's own screens before the new layout.
+- `README.md`: what each picture shows and which are still to be taken.
+
+The pictures show the inside of a home and a person's face, and the repo is public. Never commit them or copy them into the project folder.
+
+At the start of Phases 10 to 13, check that folder for the phase's screenshots. If one is missing, ask Roger before planning around it.
 
 ## Open items for Roger
 
-1. The screenshots listed in Phases 10 to 13.
+1. The screenshots listed in Phases 10 to 13, saved in the `pixel-camera` part of the reference folder.

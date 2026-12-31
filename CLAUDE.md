@@ -51,7 +51,7 @@ Full feature lists and plan: https://claude.ai/artifact/1finNT3Kb6L9gDpxCdzTPW
 | 30 Collage | G10 collage; G11 blending inside a cell. Built with: Its own screen, fed by the gallery's multi-select. Size: Medium |
 | JCA merge, part 2 | The remaining 25 JCA changes, plus newer ones. When: Between two phases, once CameraX 1.8 is stable. Size: Large |
 
-The plan for Phases 9 to 30, with the rules for every phase, Roger's decisions and the details of each phase, is `docs/filmmaster/filmmaster-phase-plan.md`. Read it before planning a phase.
+The plan for Phases 9 to 30, with the rules for every phase, Roger's decisions and the details of each phase, is `docs/filmmaster/filmmaster-phase-plan.md`. Read it before planning a phase. The Pixel Camera reference pictures for Phases 10 to 13 are outside the repo, in `C:\Users\roger\AndroidStudioProjects\FilmMaster-reference`; they are private, so never commit them.
 
 Codes such as A1 in Phases 9 to 30 point to the features writeup, `docs/filmmaster/next-features-writeup.md`.
 

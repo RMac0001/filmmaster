@@ -350,7 +350,7 @@ Camera Tools is one long panel now. In Pixel's layout it breaks up:
 
 ### 6.9 Not captured yet
 
-Take these screenshots in Pixel Camera if the plan needs them:
+Take these screenshots in Pixel Camera if the plan needs them (where to save them: "Reference pictures" in `filmmaster-phase-plan.md`):
 
 1. While recording a video, and while recording is paused
 2. After tapping the viewfinder with Quick access controls on
