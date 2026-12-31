@@ -17,15 +17,14 @@ package com.google.jetpackcamera.core.camera.looks
 
 import android.graphics.Bitmap
 import android.opengl.GLES30
-import android.opengl.GLUtils
 import android.util.Log
 import com.google.jetpackcamera.core.camera.portrait.EglCore
 import com.google.jetpackcamera.core.camera.portrait.bindSampler
 import com.google.jetpackcamera.core.camera.portrait.framebuffer
+import com.google.jetpackcamera.core.camera.portrait.readPicture
 import com.google.jetpackcamera.core.camera.portrait.texture2d
 import com.google.jetpackcamera.core.camera.portrait.textureParameters
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import com.google.jetpackcamera.core.camera.portrait.uploadPicture
 
 private const val TAG = "PhotoLook"
 
@@ -44,11 +43,7 @@ internal object PhotoLook {
         try {
             val w = source.width
             val h = source.height
-            val ids = IntArray(1)
-            GLES30.glGenTextures(1, ids, 0)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, ids[0])
-            textureParameters(GLES30.GL_TEXTURE_2D)
-            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, source, 0)
+            val sharp = uploadPicture(source)
             val lut = lutTexture()
             uploadLut(lut, filter.params)
 
@@ -57,19 +52,16 @@ internal object PhotoLook {
             val program = egl.program(LookShaders.PHOTO)
             GLES30.glViewport(0, 0, w, h)
             GLES30.glUseProgram(program)
-            bindSampler(program, "src", 0, GLES30.GL_TEXTURE_2D, ids[0])
+            bindSampler(program, "src", 0, GLES30.GL_TEXTURE_2D, sharp)
             bindSampler(program, "lut", 1, GLES30.GL_TEXTURE_3D, lut)
             GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "strength"), filter.strength)
             setGrain(program, w, h, filter.grain, 0f)
             egl.draw(program)
 
-            val pixels = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-            GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
+            val picture = readPicture(w, h)
             val error = GLES30.glGetError()
             check(error == GLES30.GL_NO_ERROR) { "GL error $error" }
-            pixels.rewind()
-            return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                .apply { copyPixelsFromBuffer(pixels) }
+            return picture
         } finally {
             // Deleting the context frees everything made in it.
             egl.release()

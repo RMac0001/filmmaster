@@ -15,6 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera.portrait
 
+import android.graphics.Bitmap
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -22,6 +23,7 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.opengl.GLES30
+import android.opengl.GLUtils
 import android.view.Surface
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -209,4 +211,27 @@ internal fun bindSampler(program: Int, name: String, unit: Int, target: Int, tex
     GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + unit)
     GLES30.glBindTexture(target, texture)
     GLES30.glUniform1i(GLES30.glGetUniformLocation(program, name), unit)
+}
+
+/** Binds the plain [texture] to texture unit [unit] and points [program]'s sampler [name] at it. */
+internal fun bindSampler(program: Int, name: String, unit: Int, texture: Int) =
+    bindSampler(program, name, unit, GLES30.GL_TEXTURE_2D, texture)
+
+/** A new texture holding [picture], with linear filtering and clamped edges. */
+internal fun uploadPicture(picture: Bitmap): Int {
+    val ids = IntArray(1)
+    GLES30.glGenTextures(1, ids, 0)
+    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, ids[0])
+    textureParameters(GLES30.GL_TEXTURE_2D)
+    GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, picture, 0)
+    return ids[0]
+}
+
+/** Reads the [w] x [h] picture in the bound framebuffer back. */
+internal fun readPicture(w: Int, h: Int): Bitmap {
+    val pixels = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+    GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
+    pixels.rewind()
+    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        .apply { copyPixelsFromBuffer(pixels) }
 }
