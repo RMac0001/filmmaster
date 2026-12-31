@@ -42,6 +42,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,12 +71,36 @@ private const val VIDEO_MIME_TYPE = "video/mp4"
  *
  * @param ioCoroutineContext The [CoroutineContext] used for blocking I/O work. Any [Job] in this
  * context is ignored.
+ * @param hideUpTo FilmMaster: leaves out everything up to this [mediaGeneration], or null for
+ * nothing. The camera over the lock screen uses it to show only its own shots.
  */
 class LocalMediaRepository(
     private val context: Context,
     ioCoroutineContext: CoroutineContext,
-    private val filePathGenerator: FilePathGenerator
+    private val filePathGenerator: FilePathGenerator,
+    private val hideUpTo: Long? = null
 ) : MediaRepository {
+    private val _olderMediaHidden = MutableStateFlow(hideUpTo != null)
+    override val olderMediaHidden = _olderMediaHidden.asStateFlow()
+
+    override fun showOlderMedia() {
+        _olderMediaHidden.value = false
+        refreshLastCapturedMedia()
+    }
+
+    /** Added to every search for this app's shots. */
+    private val hideOlder: String
+        get() = if (_olderMediaHidden.value) {
+            " AND ${MediaStore.MediaColumns.GENERATION_ADDED} > $hideUpTo"
+        } else {
+            ""
+        }
+
+    /** FilmMaster: stops watching the MediaStore; for a repository that isn't the app's only one. */
+    fun close() {
+        repositoryScope.cancel()
+    }
+
     // Strip any Job so that withContext() keeps the work a child of the calling coroutine.
     private val ioCoroutineContext = ioCoroutineContext.minusKey(Job)
     private val repositoryScope = CoroutineScope(ioCoroutineContext + SupervisorJob())
@@ -327,10 +352,10 @@ class LocalMediaRepository(
         val selectionArgs: Array<String>
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND " +
-                "${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ?"
+                "${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ?" + hideOlder
             selectionArgs = arrayOf("${filePathGenerator.baseRelativePath}%", context.packageName)
         } else {
-            selection = "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?"
+            selection = "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?" + hideOlder
             selectionArgs = arrayOf("${filePathGenerator.prefix}%")
         }
         val results = mutableListOf<Pair<Uri, Long>>()
@@ -710,14 +735,14 @@ class LocalMediaRepository(
 
             // Primary Filter: Relative Path + App Ownership
             selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND " +
-                "${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ?"
+                "${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ?" + hideOlder
             selectionArgs = arrayOf(
                 "${filePathGenerator.baseRelativePath}%",
                 context.packageName
             )
         } else {
             // Legacy Filter: Filename Prefix
-            selection = "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?"
+            selection = "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?" + hideOlder
             selectionArgs = arrayOf("${filePathGenerator.prefix}%")
         }
 
@@ -747,6 +772,21 @@ class LocalMediaRepository(
         }
         return null
     }
+}
+
+/**
+ * FilmMaster: the MediaStore's counter, which goes up with every file added. When it can't be read
+ * (or before Android 11, which has none) this is the highest number, so everything stays hidden.
+ */
+fun mediaGeneration(context: Context): Long = try {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        MediaStore.getGeneration(context, MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    } else {
+        Long.MAX_VALUE
+    }
+} catch (e: Exception) {
+    Log.e(TAG, "Can't read the MediaStore's counter; hiding every shot", e)
+    Long.MAX_VALUE
 }
 
 private fun mediaStoreChangesFlow(contentResolver: ContentResolver): Flow<Unit> = callbackFlow {

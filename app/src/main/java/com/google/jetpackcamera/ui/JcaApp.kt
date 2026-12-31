@@ -77,6 +77,7 @@ import com.google.jetpackcamera.ui.Routes.SETTINGS_ROUTE
 import com.google.jetpackcamera.ui.Routes.SETTINGS_TO_KEEP_ROUTE
 import com.google.jetpackcamera.ui.components.capture.UnderwaterLock
 import com.google.jetpackcamera.ui.components.capture.turnUpright
+import com.google.jetpackcamera.ui.components.capture.whenUnlocked
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -199,7 +200,10 @@ private fun JetpackCameraNavHost(
             debugSettings = debugSettings,
             onRequestWindowColorMode = onRequestWindowColorMode,
             onFirstFrameCaptureCompleted = onFirstFrameCaptureCompleted,
-            onNavigateToSettings = { navController.navigate(SETTINGS_ROUTE) },
+            onNavigateToSettings = {
+                // FilmMaster: over the lock screen, Settings needs an unlock.
+                activity?.whenUnlocked { navController.navigate(SETTINGS_ROUTE) }
+            },
             onNavigateToDirectorsView = { navController.navigate(DIRECTORS_VIEW_ROUTE) },
             onNavigateToArDoodle = { navController.navigate(AR_DOODLE_ROUTE) },
             onNavigateToScan3d = { navController.navigate(SCAN_3D_ROUTE) },

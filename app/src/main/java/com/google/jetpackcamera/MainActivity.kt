@@ -90,7 +90,10 @@ private const val TAG = "MainActivity"
  * Activity for the JetpackCameraApp.
  */
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
+    /** FilmMaster: true for the camera that opens over the lock screen. */
+    protected open val overLockScreen: Boolean get() = false
+
     @Inject lateinit var cameraLaunchConfigProvider: CameraLaunchConfigProvider
     private val viewModel: MainActivityViewModel by viewModels()
 
@@ -107,7 +110,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
-        cameraLaunchConfigProvider.setIntent(intent)
+        cameraLaunchConfigProvider.setIntent(intent, overLockScreen)
         var uiState: MainActivityUiState by mutableStateOf(Loading)
 
         lifecycleScope.launch {

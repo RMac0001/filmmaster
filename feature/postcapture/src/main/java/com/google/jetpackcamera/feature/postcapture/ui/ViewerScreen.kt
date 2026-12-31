@@ -103,7 +103,9 @@ internal class ViewerActions(
     val onEdit: () -> Unit,
     val onCleanUp: () -> Unit,
     val onSave: () -> Unit,
-    val onDelete: () -> Unit
+    val onDelete: () -> Unit,
+    /** Asks for an unlock to show older shots; null when none are hidden. */
+    val onUnlockOlder: (() -> Unit)? = null
 )
 
 /**
@@ -259,6 +261,11 @@ internal fun ViewerScreen(
                 ) {
                     Text(info?.day.orEmpty(), color = Color.White, style = MaterialTheme.typography.titleMedium)
                     Text(info?.time.orEmpty(), color = Color.White, style = MaterialTheme.typography.bodySmall)
+                }
+                actions.onUnlockOlder?.let {
+                    IconButton(onClick = it) {
+                        ViewerIcon(R.drawable.ic_fm_lock, "Unlock to See Older Photos")
+                    }
                 }
                 IconButton(onClick = { details = true }) {
                     ViewerIcon(R.drawable.ic_fm_info, "Details")

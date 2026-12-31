@@ -74,6 +74,22 @@ class CameraLaunchConfigTest {
         .putStringArrayListExtra(MediaStore.EXTRA_OUTPUT, arrayListOf("content://a", "content://b"))
 
     @Test
+    fun secureShortcut_opensPhotoOverTheLockScreen() {
+        val secure = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)
+            .putStringArrayListExtra(MediaStore.EXTRA_OUTPUT, arrayListOf("content://a"))
+        val provider = CameraLaunchConfigProvider()
+        assertThat(provider.config.value.overLockScreen).isFalse()
+        provider.setIntent(secure, overLockScreen = true)
+        val config = provider.config.value
+        assertThat(config.overLockScreen).isTrue()
+        assertThat(config.openMode).isEqualTo(CaptureMode.STANDARD)
+        assertThat(config.externalCaptureMode).isEqualTo(ExternalCaptureMode.Standard)
+        // The screen decides, not the intent.
+        provider.setIntent(null, overLockScreen = true)
+        assertThat(provider.config.value.overLockScreen).isTrue()
+    }
+
+    @Test
     fun toOpenMode_onlyShortcutsAskForAMode() {
         assertThat(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).toOpenMode())
             .isEqualTo(CaptureMode.STANDARD)

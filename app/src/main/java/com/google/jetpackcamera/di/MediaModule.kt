@@ -17,11 +17,17 @@ package com.google.jetpackcamera.di
 
 import android.content.Context
 import com.google.jetpackcamera.core.common.FilePathGenerator
+import com.google.jetpackcamera.data.camera.CameraLaunchConfigProvider
 import com.google.jetpackcamera.data.media.LocalMediaRepository
 import com.google.jetpackcamera.data.media.MediaRepository
+import com.google.jetpackcamera.data.media.mediaGeneration
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.ActivityRetainedLifecycle
+import dagger.hilt.android.components.ActivityRetainedComponent
+import dagger.hilt.android.scopes.ActivityRetainedScoped
+import javax.inject.Provider
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
@@ -36,11 +42,41 @@ internal object MediaModule {
 
     @Provides
     @Singleton
-    fun provideMediaRepository(
+    fun provideLocalMediaRepository(
+        @ApplicationContext context: Context,
+        @IODispatcher ioDispatcher: CoroutineDispatcher,
+        filePathGenerator: FilePathGenerator
+    ): LocalMediaRepository {
+        return LocalMediaRepository(context, ioDispatcher, filePathGenerator)
+    }
+}
+
+/**
+ * FilmMaster: gives each camera screen its [MediaRepository]. The one over the lock screen gets its
+ * own, which knows only the shots taken since it opened.
+ */
+@Module
+@InstallIn(ActivityRetainedComponent::class)
+internal object SessionMediaModule {
+
+    @Provides
+    @ActivityRetainedScoped
+    fun provideSessionMediaRepository(
+        everything: Provider<LocalMediaRepository>,
+        launchConfig: CameraLaunchConfigProvider,
+        lifecycle: ActivityRetainedLifecycle,
         @ApplicationContext context: Context,
         @IODispatcher ioDispatcher: CoroutineDispatcher,
         filePathGenerator: FilePathGenerator
     ): MediaRepository {
-        return LocalMediaRepository(context, ioDispatcher, filePathGenerator)
+        if (!launchConfig.config.value.overLockScreen) return everything.get()
+        val session = LocalMediaRepository(
+            context,
+            ioDispatcher,
+            filePathGenerator,
+            hideUpTo = mediaGeneration(context)
+        )
+        lifecycle.addOnClearedListener { session.close() }
+        return session
     }
 }
