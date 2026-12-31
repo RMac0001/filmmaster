@@ -18,14 +18,19 @@ package com.google.jetpackcamera.data.camera
 import android.content.Intent
 import android.provider.MediaStore
 import android.util.Log
+import com.google.jetpackcamera.model.CaptureMode
 import com.google.jetpackcamera.model.DebugSettings
 import com.google.jetpackcamera.model.ExternalCaptureMode
 import com.google.jetpackcamera.model.LensFacing
 import dagger.hilt.android.scopes.ActivityRetainedScoped
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 private const val TAG = "CameraLaunchConfig"
 internal const val KEY_DEBUG_MODE = "KEY_DEBUG_MODE"
@@ -36,7 +41,9 @@ internal const val KEY_DEBUG_SINGLE_LENS_MODE = "KEY_DEBUG_SINGLE_LENS_MODE"
  */
 data class CameraLaunchConfig(
     val externalCaptureMode: ExternalCaptureMode = ExternalCaptureMode.Standard,
-    val debugSettings: DebugSettings = DebugSettings()
+    val debugSettings: DebugSettings = DebugSettings(),
+    // FilmMaster: the mode a camera shortcut asks for, or null to open as usual.
+    val openMode: CaptureMode? = null
 )
 
 /**
@@ -45,13 +52,32 @@ data class CameraLaunchConfig(
 internal fun Intent.toExternalCaptureMode(): ExternalCaptureMode = when (action) {
     MediaStore.ACTION_IMAGE_CAPTURE -> ExternalCaptureMode.ImageCapture
     MediaStore.ACTION_VIDEO_CAPTURE -> ExternalCaptureMode.VideoCapture
-    MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA -> ExternalCaptureMode.MultipleImageCapture
+    // FilmMaster: only a caller that sends its list of files is asking for several photos.
+    MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA ->
+        if (hasExtra(MediaStore.EXTRA_OUTPUT)) {
+            ExternalCaptureMode.MultipleImageCapture
+        } else {
+            ExternalCaptureMode.Standard
+        }
+    MediaStore.INTENT_ACTION_VIDEO_CAMERA -> ExternalCaptureMode.Standard
     else -> {
         if (action != null) {
             Log.w(TAG, "Ignoring external intent with unknown action: $action")
         }
         ExternalCaptureMode.Standard
     }
+}
+
+/**
+ * FilmMaster: the mode a camera shortcut (such as a double press of the power button) asks for, or
+ * null for any other launch. Reopening from Recents repeats the old intent, so it doesn't count.
+ */
+internal fun Intent.toOpenMode(): CaptureMode? = when {
+    flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> null
+    toExternalCaptureMode() != ExternalCaptureMode.Standard -> null
+    action == MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA -> CaptureMode.STANDARD
+    action == MediaStore.INTENT_ACTION_VIDEO_CAMERA -> CaptureMode.VIDEO_ONLY
+    else -> null
 }
 
 /**
@@ -86,6 +112,29 @@ class CameraLaunchConfigProvider @Inject constructor() {
      */
     val config: StateFlow<CameraLaunchConfig> = _config.asStateFlow()
 
+    private val _openModeRequests = MutableSharedFlow<CaptureMode>(extraBufferCapacity = 1)
+
+    /** FilmMaster: modes asked for by camera shortcuts while the app is already open. */
+    val openModeRequests: SharedFlow<CaptureMode> = _openModeRequests.asSharedFlow()
+
+    /**
+     * FilmMaster: handles an intent sent to the app while it is open. Returns false when it needs
+     * a fresh start, because it is another app's capture request or this copy is serving one.
+     */
+    fun onNewIntent(intent: Intent): Boolean {
+        if (config.value.externalCaptureMode != ExternalCaptureMode.Standard ||
+            intent.toExternalCaptureMode() != ExternalCaptureMode.Standard
+        ) {
+            return false
+        }
+        intent.toOpenMode()?.let { mode ->
+            // Also kept in the config, in case the camera hasn't started yet.
+            _config.update { it.copy(openMode = mode) }
+            _openModeRequests.tryEmit(mode)
+        }
+        return true
+    }
+
     /**
      * Updates the configuration by parsing the provided [intent].
      */
@@ -93,7 +142,8 @@ class CameraLaunchConfigProvider @Inject constructor() {
         if (intent == null) return
         _config.value = CameraLaunchConfig(
             externalCaptureMode = intent.toExternalCaptureMode(),
-            debugSettings = intent.toDebugSettings()
+            debugSettings = intent.toDebugSettings(),
+            openMode = intent.toOpenMode()
         )
     }
 

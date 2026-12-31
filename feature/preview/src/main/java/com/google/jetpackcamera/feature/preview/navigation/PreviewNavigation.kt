@@ -98,6 +98,9 @@ fun NavController.navigateToPreview(
     this.navigate(route, builder)
 }
 
+/** FilmMaster: closes whatever is open over the camera screen. */
+fun NavController.returnToPreview(): Boolean = popBackStack(FULL_ROUTE_DEF, inclusive = false)
+
 fun NavGraphBuilder.previewScreen(
     externalCaptureMode: ExternalCaptureMode,
     shouldCacheReview: Boolean,

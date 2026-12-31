@@ -57,6 +57,11 @@ import com.google.jetpackcamera.model.ExternalCaptureMode
 import com.google.jetpackcamera.permissions.navigation.PermissionsRoute
 import com.google.jetpackcamera.permissions.navigation.isPermissionsRoute
 import com.google.jetpackcamera.permissions.navigation.navigateToPermissions
+import com.google.jetpackcamera.feature.preview.navigation.returnToPreview
+import com.google.jetpackcamera.ui.components.capture.turnUpright
+import androidx.activity.compose.LocalActivity
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import com.google.jetpackcamera.permissions.navigation.permissionsScreen
 import com.google.jetpackcamera.permissions.navigation.popUpToPermissions
 import com.google.jetpackcamera.settings.DefaultCameraSettings
@@ -86,7 +91,9 @@ fun JcaApp(
     onCaptureEvent: (CaptureEvent) -> Unit,
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean = true,
-    onCloseCamera: () -> Unit = {}
+    onCloseCamera: () -> Unit = {},
+    // FilmMaster: each item closes whatever is open over the camera screen.
+    returnToCamera: Flow<*> = emptyFlow<Unit>()
 ) {
     JetpackCameraNavHost(
         modifier = modifier,
@@ -100,7 +107,8 @@ fun JcaApp(
         onFirstFrameCaptureCompleted = onFirstFrameCaptureCompleted,
         onCaptureEvent = onCaptureEvent,
         isDarkTheme = isDarkTheme,
-        onCloseCamera = onCloseCamera
+        onCloseCamera = onCloseCamera,
+        returnToCamera = returnToCamera
     )
 }
 
@@ -119,6 +127,7 @@ private fun JetpackCameraNavHost(
     onCaptureEvent: (CaptureEvent) -> Unit,
     isDarkTheme: Boolean = true,
     onCloseCamera: () -> Unit = {},
+    returnToCamera: Flow<*> = emptyFlow<Unit>(),
     navController: NavHostController = rememberNavController()
 ) {
     // A single owner for system bar visibility, driven by the destination that is currently on top
@@ -139,6 +148,15 @@ private fun JetpackCameraNavHost(
         ),
         isDarkTheme = isDarkTheme
     )
+
+    // FilmMaster: camera shortcuts. The camera screen must start upright.
+    val activity = LocalActivity.current
+    LaunchedEffect(returnToCamera, activity) {
+        returnToCamera.collect {
+            activity?.turnUpright()
+            navController.returnToPreview()
+        }
+    }
 
     CameraPermissionGuard(navController)
     StoragePermissionGuard(onStoragePermissionGranted)

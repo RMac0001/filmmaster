@@ -23,6 +23,8 @@ import androidx.camera.core.SurfaceRequest
 import com.google.jetpackcamera.core.camera.CameraState
 import com.google.jetpackcamera.core.camera.CameraSystem
 import com.google.jetpackcamera.core.camera.CameraXCameraSystem
+import com.google.jetpackcamera.core.camera.VideoRecordingState
+import com.google.jetpackcamera.model.CaptureMode
 import com.google.jetpackcamera.model.CaptureSubModeId
 import com.google.jetpackcamera.model.ExternalCaptureMode
 import com.google.jetpackcamera.settings.ConstraintsRepository
@@ -104,7 +106,10 @@ class CameraXCameraSystemRepository(
             val keepStore = settingsToKeep.takeIf {
                 launchConfig.externalCaptureMode == ExternalCaptureMode.Standard
             }
-            val initialSettings = (keepStore?.let { defaultSettings.applyKept(it) } ?: defaultSettings)
+            val initialSettings = (
+                keepStore?.let { defaultSettings.applyKept(it, launchConfig.openMode) }
+                    ?: defaultSettings.openedIn(launchConfig.openMode)
+                )
                 .applyExternalCaptureMode(launchConfig.externalCaptureMode)
                 .copy(debugSettings = launchConfig.debugSettings)
             // FilmMaster: video codec and bitrate from Camera Extras, kept current.
@@ -139,6 +144,7 @@ class CameraXCameraSystemRepository(
                 _cameraPropertiesJSON.value = properties
             }
             keepStore?.let { store -> scope.launch { rememberSettings(store) } }
+            scope.launch { launchConfigProvider.openModeRequests.collect(::switchTo) }
             defaultSettings
         }.also { deferred ->
             // Log failures that nothing observes through await()
@@ -187,14 +193,20 @@ class CameraXCameraSystemRepository(
     }
     // FilmMaster: Settings to keep.
 
-    /** Applies the kept mode, lens, zoom and that mode's own values to the launch settings. */
-    private suspend fun CameraAppSettings.applyKept(store: SettingsToKeepStore): CameraAppSettings {
+    /**
+     * Applies the kept mode, lens, zoom and that mode's own values to the launch settings. A camera
+     * shortcut's [openMode] wins over the kept mode.
+     */
+    private suspend fun CameraAppSettings.applyKept(
+        store: SettingsToKeepStore,
+        openMode: CaptureMode?
+    ): CameraAppSettings {
         val choices = store.choices.first()
         val kept = store.readState()
-        var settings = this
+        var settings = openedIn(openMode)
         val keptMode = kept.captureMode
         val keptSubMode = kept.captureSubModeId
-        if (choices.cameraMode && keptMode != null && keptSubMode != null) {
+        if (openMode == null && choices.cameraMode && keptMode != null && keptSubMode != null) {
             settings = settings.copy(captureMode = keptMode, captureSubModeId = keptSubMode)
         }
         if (choices.lens) {
@@ -207,6 +219,13 @@ class CameraXCameraSystemRepository(
             kept.modeValues[settings.modeKey()]?.let { settings = settings.withModeValues(it) }
         }
         return settings
+    }
+
+    /** Switches the open camera to a shortcut's mode, unless it is busy recording. */
+    private suspend fun switchTo(mode: CaptureMode) {
+        if (currentCameraState.value.videoRecordingState !is VideoRecordingState.Inactive) return
+        cameraSystem.setCaptureMode(mode)
+        cameraSystem.setCaptureSubMode(CaptureSubModeId.DEFAULT)
     }
 
     /**
@@ -259,6 +278,10 @@ class CameraXCameraSystemRepository(
         if (current.flashMode != saved.flashMode) cameraSystem.setFlashMode(saved.flashMode)
     }
 }
+
+/** FilmMaster: these settings in plain Photo or Video mode; unchanged when [mode] is null. */
+private fun CameraAppSettings.openedIn(mode: CaptureMode?): CameraAppSettings =
+    if (mode == null) this else copy(captureMode = mode, captureSubModeId = CaptureSubModeId.DEFAULT)
 
 private fun CameraAppSettings?.activeCaptureSubModeIdOrDefault(): CaptureSubModeId =
     this?.activeCaptureSubModeId ?: CaptureSubModeId.DEFAULT
