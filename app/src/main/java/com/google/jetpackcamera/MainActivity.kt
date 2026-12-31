@@ -188,13 +188,24 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onCaptureEvent = captureEventCallback,
                                     isDarkTheme = isDarkTheme,
-                                    onCloseCamera = ::finish
+                                    onCloseCamera = ::finish,
+                                    returnToCamera = cameraLaunchConfigProvider.openModeRequests
                                 )
                             }
                         }
                     }
                 }
             }
+        }
+    }
+
+    // FilmMaster: a camera shortcut switches the open copy's mode. Another app's capture request
+    // starts over, since it changes how the whole camera screen works.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (!cameraLaunchConfigProvider.onNewIntent(intent)) {
+            finish()
+            startActivity(Intent(intent))
         }
     }
 

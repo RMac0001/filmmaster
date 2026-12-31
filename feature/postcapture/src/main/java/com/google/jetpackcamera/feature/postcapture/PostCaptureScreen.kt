@@ -54,14 +54,11 @@ import com.google.jetpackcamera.feature.postcapture.utils.MediaSharing
 import com.google.jetpackcamera.model.MediaDescriptor
 import com.google.jetpackcamera.ui.components.capture.PillSnackbarHost
 import com.google.jetpackcamera.ui.components.capture.TestableSnackbar
+import com.google.jetpackcamera.ui.components.capture.turnUpright
 import com.google.jetpackcamera.ui.controller.SnackBarController
 import com.google.jetpackcamera.ui.uistate.SnackBarUiState
-import kotlinx.coroutines.delay
 
 private const val TAG = "PostCaptureScreen"
-
-/** Closes the viewer anyway if the screen hasn't turned upright by then. */
-private const val TURN_TIMEOUT_MILLIS = 1_000L
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -104,8 +101,9 @@ fun PostCaptureScreen(
     BackHandler(enabled = sideways && !closing, onBack = close)
     if (closing) {
         val leave by rememberUpdatedState(onNavigateBack)
-        LaunchedEffect(sideways) {
-            if (sideways) delay(TURN_TIMEOUT_MILLIS)
+        val activity = LocalActivity.current
+        LaunchedEffect(Unit) {
+            activity?.turnUpright()
             leave()
         }
     }

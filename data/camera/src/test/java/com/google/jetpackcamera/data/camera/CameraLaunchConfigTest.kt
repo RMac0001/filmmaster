@@ -18,6 +18,7 @@ package com.google.jetpackcamera.data.camera
 import android.content.Intent
 import android.provider.MediaStore
 import com.google.common.truth.Truth.assertThat
+import com.google.jetpackcamera.model.CaptureMode
 import com.google.jetpackcamera.model.DebugSettings
 import com.google.jetpackcamera.model.ExternalCaptureMode
 import com.google.jetpackcamera.model.LensFacing
@@ -58,12 +59,50 @@ class CameraLaunchConfigTest {
             .isEqualTo(ExternalCaptureMode.ImageCapture)
         assertThat(Intent(MediaStore.ACTION_VIDEO_CAPTURE).toExternalCaptureMode())
             .isEqualTo(ExternalCaptureMode.VideoCapture)
-        assertThat(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).toExternalCaptureMode())
+        // FilmMaster: several photos only when the caller sends its list of files.
+        assertThat(severalPhotos().toExternalCaptureMode())
             .isEqualTo(ExternalCaptureMode.MultipleImageCapture)
+        assertThat(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).toExternalCaptureMode())
+            .isEqualTo(ExternalCaptureMode.Standard)
         assertThat(Intent("UNKNOWN_ACTION").toExternalCaptureMode())
             .isEqualTo(ExternalCaptureMode.Standard)
         assertThat(Intent().toExternalCaptureMode())
             .isEqualTo(ExternalCaptureMode.Standard)
+    }
+
+    private fun severalPhotos() = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+        .putStringArrayListExtra(MediaStore.EXTRA_OUTPUT, arrayListOf("content://a", "content://b"))
+
+    @Test
+    fun toOpenMode_onlyShortcutsAskForAMode() {
+        assertThat(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).toOpenMode())
+            .isEqualTo(CaptureMode.STANDARD)
+        assertThat(Intent(MediaStore.INTENT_ACTION_VIDEO_CAMERA).toOpenMode())
+            .isEqualTo(CaptureMode.VIDEO_ONLY)
+        assertThat(severalPhotos().toOpenMode()).isNull()
+        assertThat(Intent(Intent.ACTION_MAIN).toOpenMode()).isNull()
+        // Recents repeats the intent the app was first opened with.
+        val fromRecents = Intent(MediaStore.INTENT_ACTION_VIDEO_CAMERA)
+            .addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        assertThat(fromRecents.toOpenMode()).isNull()
+    }
+
+    @Test
+    fun onNewIntent_shortcutChangesTheModeOfTheOpenApp() {
+        val provider = CameraLaunchConfigProvider()
+        assertThat(provider.onNewIntent(Intent(MediaStore.INTENT_ACTION_VIDEO_CAMERA))).isTrue()
+        assertThat(provider.config.value.openMode).isEqualTo(CaptureMode.VIDEO_ONLY)
+        // Tapping the app's icon leaves everything as it is.
+        assertThat(provider.onNewIntent(Intent(Intent.ACTION_MAIN))).isTrue()
+        assertThat(provider.config.value.openMode).isEqualTo(CaptureMode.VIDEO_ONLY)
+    }
+
+    @Test
+    fun onNewIntent_captureRequestsNeedAFreshStart() {
+        val provider = CameraLaunchConfigProvider()
+        assertThat(provider.onNewIntent(severalPhotos())).isFalse()
+        provider.setIntent(severalPhotos())
+        assertThat(provider.onNewIntent(Intent(MediaStore.INTENT_ACTION_VIDEO_CAMERA))).isFalse()
     }
 
     @Test

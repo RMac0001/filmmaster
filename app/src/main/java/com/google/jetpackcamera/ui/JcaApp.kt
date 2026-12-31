@@ -15,14 +15,9 @@
  */
 package com.google.jetpackcamera.ui
 
-import com.google.jetpackcamera.ui.Routes.AR_DOODLE_ROUTE
-import com.google.jetpackcamera.feature.preview.ardoodle.ArDoodleScreen
-import com.google.jetpackcamera.feature.preview.directors.DirectorsViewScreen
-import com.google.jetpackcamera.feature.preview.scan3d.Scan3dScreen
-import com.google.jetpackcamera.ui.Routes.SCAN_3D_ROUTE
-import com.google.jetpackcamera.ui.Routes.DIRECTORS_VIEW_ROUTE
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.EaseIn
 import androidx.compose.animation.core.EaseOut
@@ -33,10 +28,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import com.google.jetpackcamera.ui.components.capture.UnderwaterLock
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
@@ -49,8 +45,12 @@ import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import com.google.jetpackcamera.BuildConfig
 import com.google.jetpackcamera.feature.postcapture.PostCaptureScreen
+import com.google.jetpackcamera.feature.preview.ardoodle.ArDoodleScreen
+import com.google.jetpackcamera.feature.preview.directors.DirectorsViewScreen
 import com.google.jetpackcamera.feature.preview.navigation.navigateToPreview
 import com.google.jetpackcamera.feature.preview.navigation.previewScreen
+import com.google.jetpackcamera.feature.preview.navigation.returnToPreview
+import com.google.jetpackcamera.feature.preview.scan3d.Scan3dScreen
 import com.google.jetpackcamera.model.CaptureEvent
 import com.google.jetpackcamera.model.DebugSettings
 import com.google.jetpackcamera.model.ExternalCaptureMode
@@ -61,17 +61,24 @@ import com.google.jetpackcamera.permissions.navigation.permissionsScreen
 import com.google.jetpackcamera.permissions.navigation.popUpToPermissions
 import com.google.jetpackcamera.settings.DefaultCameraSettings
 import com.google.jetpackcamera.settings.SettingsScreen
+import com.google.jetpackcamera.settings.VersionInfoHolder
 import com.google.jetpackcamera.settings.capability.CameraCapabilitiesScreen
 import com.google.jetpackcamera.settings.capability.HiResLabScreen
 import com.google.jetpackcamera.settings.keep.CameraExtrasScreen
 import com.google.jetpackcamera.settings.keep.SettingsToKeepScreen
-import com.google.jetpackcamera.settings.VersionInfoHolder
-import com.google.jetpackcamera.ui.Routes.POST_CAPTURE_ROUTE
+import com.google.jetpackcamera.ui.Routes.AR_DOODLE_ROUTE
 import com.google.jetpackcamera.ui.Routes.CAMERA_CAPABILITIES_ROUTE
-import com.google.jetpackcamera.ui.Routes.HIRES_LAB_ROUTE
 import com.google.jetpackcamera.ui.Routes.CAMERA_EXTRAS_ROUTE
-import com.google.jetpackcamera.ui.Routes.SETTINGS_TO_KEEP_ROUTE
+import com.google.jetpackcamera.ui.Routes.DIRECTORS_VIEW_ROUTE
+import com.google.jetpackcamera.ui.Routes.HIRES_LAB_ROUTE
+import com.google.jetpackcamera.ui.Routes.POST_CAPTURE_ROUTE
+import com.google.jetpackcamera.ui.Routes.SCAN_3D_ROUTE
 import com.google.jetpackcamera.ui.Routes.SETTINGS_ROUTE
+import com.google.jetpackcamera.ui.Routes.SETTINGS_TO_KEEP_ROUTE
+import com.google.jetpackcamera.ui.components.capture.UnderwaterLock
+import com.google.jetpackcamera.ui.components.capture.turnUpright
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 @Composable
 fun JcaApp(
@@ -86,7 +93,9 @@ fun JcaApp(
     onCaptureEvent: (CaptureEvent) -> Unit,
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean = true,
-    onCloseCamera: () -> Unit = {}
+    onCloseCamera: () -> Unit = {},
+    // FilmMaster: each item closes whatever is open over the camera screen.
+    returnToCamera: Flow<*> = emptyFlow<Unit>()
 ) {
     JetpackCameraNavHost(
         modifier = modifier,
@@ -100,7 +109,8 @@ fun JcaApp(
         onFirstFrameCaptureCompleted = onFirstFrameCaptureCompleted,
         onCaptureEvent = onCaptureEvent,
         isDarkTheme = isDarkTheme,
-        onCloseCamera = onCloseCamera
+        onCloseCamera = onCloseCamera,
+        returnToCamera = returnToCamera
     )
 }
 
@@ -119,6 +129,7 @@ private fun JetpackCameraNavHost(
     onCaptureEvent: (CaptureEvent) -> Unit,
     isDarkTheme: Boolean = true,
     onCloseCamera: () -> Unit = {},
+    returnToCamera: Flow<*> = emptyFlow<Unit>(),
     navController: NavHostController = rememberNavController()
 ) {
     // A single owner for system bar visibility, driven by the destination that is currently on top
@@ -139,6 +150,17 @@ private fun JetpackCameraNavHost(
         ),
         isDarkTheme = isDarkTheme
     )
+
+    // FilmMaster: camera shortcuts. The camera screen must start upright.
+    val activity = LocalActivity.current
+    var shortcutCount by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(returnToCamera, activity) {
+        returnToCamera.collect {
+            activity?.turnUpright()
+            navController.returnToPreview()
+            shortcutCount++
+        }
+    }
 
     CameraPermissionGuard(navController)
     StoragePermissionGuard(onStoragePermissionGranted)
@@ -170,6 +192,7 @@ private fun JetpackCameraNavHost(
         )
 
         previewScreen(
+            shortcutCount = { shortcutCount },
             externalCaptureMode = externalCaptureMode,
             shouldCacheReview = shouldReviewAfterCapture,
             captureUris = captureUris,
