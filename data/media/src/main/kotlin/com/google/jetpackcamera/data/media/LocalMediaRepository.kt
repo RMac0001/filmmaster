@@ -35,10 +35,11 @@ import com.google.jetpackcamera.model.Media
 import com.google.jetpackcamera.model.MediaDescriptor
 import java.io.File
 import java.io.IOException
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
@@ -64,12 +65,20 @@ private const val TAG = "LocalMediaRepository"
 private const val IMAGE_MIME_TYPE = "image/jpeg"
 private const val VIDEO_MIME_TYPE = "video/mp4"
 
+/**
+ * A [MediaRepository] backed by the device's MediaStore and app cache.
+ *
+ * @param ioCoroutineContext The [CoroutineContext] used for blocking I/O work. Any [Job] in this
+ * context is ignored.
+ */
 class LocalMediaRepository(
     private val context: Context,
-    private val iODispatcher: CoroutineDispatcher,
+    ioCoroutineContext: CoroutineContext,
     private val filePathGenerator: FilePathGenerator
 ) : MediaRepository {
-    private val repositoryScope = CoroutineScope(iODispatcher + SupervisorJob())
+    // Strip any Job so that withContext() keeps the work a child of the calling coroutine.
+    private val ioCoroutineContext = ioCoroutineContext.minusKey(Job)
+    private val repositoryScope = CoroutineScope(ioCoroutineContext + SupervisorJob())
     private val _currentMedia = MutableStateFlow<MediaDescriptor>(MediaDescriptor.None)
 
     private val cacheMutex = Mutex()
@@ -221,7 +230,7 @@ class LocalMediaRepository(
         }
     }
 
-    private suspend fun exists(uri: Uri): Boolean = withContext(iODispatcher) {
+    private suspend fun exists(uri: Uri): Boolean = withContext(ioCoroutineContext) {
         // 1. File URI check (for cached media)
         if (uri.scheme == ContentResolver.SCHEME_FILE) {
             val path = uri.path ?: return@withContext false
@@ -284,7 +293,7 @@ class LocalMediaRepository(
     }
 
     /** The size and date modified of the file at [uri], or null. */
-    private suspend fun fileVersion(uri: Uri): Pair<Long, Long>? = withContext(iODispatcher) {
+    private suspend fun fileVersion(uri: Uri): Pair<Long, Long>? = withContext(ioCoroutineContext) {
         try {
             context.contentResolver.query(
                 uri,
@@ -299,7 +308,7 @@ class LocalMediaRepository(
     }
 
     override suspend fun getCapturedMediaList(): List<MediaDescriptor.Content> =
-        withContext(iODispatcher) {
+        withContext(ioCoroutineContext) {
             try {
                 val images = queryAppMedia(MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
                     .map { (uri, date) -> date to MediaDescriptor.Content.Image(uri, null) }
@@ -347,7 +356,7 @@ class LocalMediaRepository(
     /**
      * Returns the most recent app-specific media URI from the MediaStore.
      */
-    private suspend fun findLatestAppSpecificUri(): Uri? = withContext(iODispatcher) {
+    private suspend fun findLatestAppSpecificUri(): Uri? = withContext(ioCoroutineContext) {
         val imagePair =
             getLastSavedMediaUriWithDate(
                 context.contentResolver,
@@ -493,7 +502,7 @@ class LocalMediaRepository(
     override suspend fun saveToMediaStore(
         mediaDescriptor: MediaDescriptor.Content,
         outputFilename: String?
-    ): Uri? = withContext(iODispatcher) {
+    ): Uri? = withContext(ioCoroutineContext) {
         val finalOutputFilename: String
         val mimeType: String
         val mediaUrl: Uri
@@ -605,7 +614,7 @@ class LocalMediaRepository(
      * Loads an image from bitmap
      */
     @Throws(IOException::class)
-    private suspend fun loadImage(uri: Uri): Bitmap? = withContext(iODispatcher) {
+    private suspend fun loadImage(uri: Uri): Bitmap? = withContext(ioCoroutineContext) {
         try {
             val loadedBitmap = when {
                 uri.scheme == ContentResolver.SCHEME_FILE -> {
@@ -659,7 +668,7 @@ class LocalMediaRepository(
      * @return The [Bitmap] thumbnail, or `null` if retrieval fails.
      */
     private suspend fun getThumbnail(uri: Uri, collectionUri: Uri): Bitmap? =
-        withContext(iODispatcher) {
+        withContext(ioCoroutineContext) {
             if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
                 Log.e(TAG, "URI is not managed by a content provider")
                 null

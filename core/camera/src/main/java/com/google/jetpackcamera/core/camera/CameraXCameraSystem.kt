@@ -18,6 +18,13 @@
 package com.google.jetpackcamera.core.camera
 
 import android.annotation.SuppressLint
+import com.google.jetpackcamera.core.camera.looks.ActiveFilter
+import com.google.jetpackcamera.core.camera.looks.Framing
+import com.google.jetpackcamera.core.camera.looks.PhotoStickers
+import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
+import com.google.jetpackcamera.core.camera.widescreen.WidescreenFraming
+import kotlin.coroutines.ContinuationInterceptor
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
 import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
@@ -137,8 +144,9 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Provider
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -163,11 +171,16 @@ private const val TAG = "CameraXCameraSystem"
 
 /**
  * CameraX based implementation for [CameraSystem]
+ *
+ * @param defaultCoroutineContext The [CoroutineContext] used for CPU-bound background work. Any
+ * [Job] in this context is ignored.
+ * @param ioCoroutineContext The [CoroutineContext] used for blocking I/O work. Any [Job] in this
+ * context is ignored.
  */
 class CameraXCameraSystem(
     private val application: Application,
-    private val defaultDispatcher: CoroutineDispatcher,
-    private val iODispatcher: CoroutineDispatcher,
+    defaultCoroutineContext: CoroutineContext,
+    ioCoroutineContext: CoroutineContext,
     private val filePathGenerator: FilePathGenerator,
     availabilityCheckers:
     Map<LowLightBoostFeatureKey, @JvmSuppressWildcards Provider<LowLightBoostAvailabilityChecker>>,
@@ -183,18 +196,54 @@ class CameraXCameraSystem(
     private val defaultCaptureSubModes:
     Map<CaptureMode, @JvmSuppressWildcards CaptureSubModeFeatureKey> =
         emptyMap(),
-    private val cameraFeaturePolicy: CameraFeaturePolicy = CameraFeaturePolicy()
+    private val cameraFeaturePolicy: CameraFeaturePolicy = CameraFeaturePolicy(),
+    /**
+     * The maximum number of still captures allowed in flight at once. The effective limit is the
+     * lower of this and the active capture sub-mode's
+     * [CaptureSubModeProvider.maxInFlightCaptures]. Host apps that leave the capture screen after
+     * each photo can set this to 1 to disable the shutter until it is saved.
+     */
+    private val maxInFlightCaptures: Int = DEFAULT_MAX_IN_FLIGHT_CAPTURES
 ) : CameraSystem {
+    // Strip any Job so that withContext() keeps the work a child of the calling coroutine.
+    private val defaultCoroutineContext = defaultCoroutineContext.minusKey(Job)
+    private val ioCoroutineContext = ioCoroutineContext.minusKey(Job)
+
+    init {
+        require(maxInFlightCaptures >= 1) {
+            "maxInFlightCaptures must be at least 1, was $maxInFlightCaptures"
+        }
+    }
+
     private lateinit var cameraProvider: ProcessCameraProvider
 
     private data class BoundImageCapture(val useCase: ImageCapture, val isMirrored: Boolean)
 
-    private var boundImageCapture: BoundImageCapture? = null
+    // Coordinates still captures with session restarts so that a restart never aborts a capture in
+    // flight, and a capture requested during a restart is taken by the new session.
+    private val imageCaptureGate = CaptureSessionGate<BoundImageCapture>(
+        onInFlightCapturesChanged = { delta ->
+            currentCameraState.update { old ->
+                old.copy(
+                    inFlightCapturesCount = (old.inFlightCapturesCount + delta).coerceAtLeast(0)
+                )
+            }
+        },
+        onRestartingChanged = { isRestarting ->
+            currentCameraState.update { old -> old.copy(isSessionRestarting = isRestarting) }
+        }
+    )
+
+    // FilmMaster: runs the callbacks of photos taken into memory.
+    private val defaultExecutor = (
+        this.defaultCoroutineContext[ContinuationInterceptor] as? CoroutineDispatcher
+            ?: Dispatchers.Default
+        ).asExecutor()
 
     // FilmMaster: Best Take and Add Me finish their photos here, after the shutter returns.
     private val groupScope by lazy {
         CoroutineScope(
-            SupervisorJob() + defaultDispatcher +
+            SupervisorJob() + this.defaultCoroutineContext +
                 // Extras only: a failure here must not close the app; the photo is already saved.
                 CoroutineExceptionHandler { _, e -> Log.e(TAG, "Couldn't finish an extra photo", e) }
         )
@@ -204,7 +253,7 @@ class CameraXCameraSystem(
     private suspend fun ImageCapture.captureToMemory(): FrameJpeg? =
         suspendCancellableCoroutine { cont ->
             takePicture(
-                defaultDispatcher.asExecutor(),
+                defaultExecutor,
                 object : ImageCapture.OnImageCapturedCallback() {
                     override fun onCaptureSuccess(image: androidx.camera.core.ImageProxy) {
                         val frame = try {
@@ -265,6 +314,10 @@ class CameraXCameraSystem(
                     "CaptureSubModeFeatureKey.id (${key.id}) does not match " +
                         "provider.descriptor.id (${provider.descriptor.id})"
                 }
+                require(provider.maxInFlightCaptures >= 1) {
+                    "Provider ${key.id} maxInFlightCaptures must be at least 1, was " +
+                        "${provider.maxInFlightCaptures}"
+                }
                 val captureModeConfig = provider.featurePolicy.captureMode
                 require(
                     captureModeConfig == null ||
@@ -298,7 +351,8 @@ class CameraXCameraSystem(
     }
 
     // Could be improved by setting initial value only when camera is initialized
-    private var currentCameraState = MutableStateFlow(CameraState())
+    private var currentCameraState =
+        MutableStateFlow(CameraState(maxInFlightCaptures = maxInFlightCaptures))
     override fun getCurrentCameraState(): StateFlow<CameraState> = currentCameraState.asStateFlow()
 
     private val _systemConstraints = MutableStateFlow<CameraSystemConstraints?>(null)
@@ -578,7 +632,7 @@ class CameraXCameraSystem(
                 .tryApplyTestPatternConstraints()
                 .tryApplyCaptureSubModeConstraints()
         if (debugSettings.isDebugModeEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            withContext(iODispatcher) {
+            withContext(ioCoroutineContext) {
                 val cameraPropertiesJSON =
                     getAllCamerasPropertiesJSONArray(cameraProvider.availableCameraInfos).toString()
                 val fileDir = File(application.getExternalFilesDir(null), "Debug")
@@ -681,6 +735,7 @@ class CameraXCameraSystem(
                     cameraError = CameraError.FatalCameraError
                 )
             }
+            rejectStillCaptures()
             kotlinx.coroutines.awaitCancellation()
         }
 
@@ -692,6 +747,7 @@ class CameraXCameraSystem(
                     cameraError = CameraError.CameraRemoved
                 )
             }
+            rejectStillCaptures()
             kotlinx.coroutines.awaitCancellation()
         }
 
@@ -750,6 +806,7 @@ class CameraXCameraSystem(
 
                     val resolvedStabilizationMode = resolveStabilizationMode(
                         requestedStabilizationMode = currentCameraSettings.stabilizationMode,
+                        captureMode = currentCameraSettings.captureMode,
                         targetFrameRate = currentCameraSettings.targetFrameRate,
                         cameraConstraints = cameraConstraints
                     )
@@ -847,14 +904,23 @@ class CameraXCameraSystem(
                 }
             }
             .distinctUntilChanged()
-            .collectLatest { sessionSettings ->
-                if (sessionSettings == null) return@collectLatest
+            // collectLatest cancels the running session as soon as new settings arrive, and
+            // stopping the camera aborts any still capture in flight. Wait for in-flight captures
+            // to finish first; captures requested meanwhile wait for the new session.
+            .map { sessionSettings -> sessionSettings to imageCaptureGate.closeAndAwaitIdle() }
+            .collectLatest { (sessionSettings, restart) ->
+                if (sessionSettings == null) {
+                    // No session can start with these settings. Fail still captures right away
+                    // instead of leaving them to wait for one.
+                    imageCaptureGate.open(restart, null)
+                    kotlinx.coroutines.awaitCancellation()
+                }
                 coroutineScope {
                     with(
                         CameraSessionContext(
                             context = application,
                             cameraProvider = cameraProvider,
-                            backgroundDispatcher = defaultDispatcher,
+                            backgroundContext = defaultCoroutineContext,
                             screenFlashEvents = screenFlashEvents,
                             filePathGenerator = filePathGenerator,
                             focusMeteringEvents = focusMeteringEvents,
@@ -866,30 +932,49 @@ class CameraXCameraSystem(
                             cameraEffectProviders = cameraEffectProviders,
                             captureSubModeProviders = subModeProviderMap,
                             sessionSettings = sessionSettings,
-                            perLensConstraints = systemConstraints.perLensConstraints
+                            perLensConstraints = systemConstraints.perLensConstraints,
+                            maxInFlightCaptures = maxInFlightCaptures
                         )
                     ) {
                         try {
                             when (sessionSettings) {
                                 is PerpetualSessionSettings.SingleCamera -> runSingleCameraSession(
                                     sessionSettings,
-                                    onImageCaptureCreated = { imageCapture, lensFacing ->
-                                        boundImageCapture = BoundImageCapture(
-                                            useCase = imageCapture,
-                                            isMirrored = sessionSettings.mirrorMode
-                                                .appliesTo(lensFacing)
+                                    awaitCapturesBeforeRestart =
+                                    imageCaptureGate::closeAndAwaitIdle,
+                                    onImageCaptureBound = { rebind, imageCapture, lensFacing ->
+                                        imageCaptureGate.open(
+                                            rebind,
+                                            imageCapture?.let {
+                                                BoundImageCapture(
+                                                    useCase = it,
+                                                    isMirrored = sessionSettings.mirrorMode
+                                                        .appliesTo(lensFacing)
+                                                )
+                                            }
                                         )
                                     }
                                 )
 
                                 is PerpetualSessionSettings.CustomSession -> {
-                                    val runner = requireNotNull(
+                                    val provider =
                                         captureSubModeProviders[sessionSettings.subModeKey]
-                                            ?.sessionBinding as? CameraSessionBinding.Custom
+                                    val runner = requireNotNull(
+                                        provider?.sessionBinding as? CameraSessionBinding.Custom
                                     ) {
                                         "Custom session runner missing for sub-mode: " +
                                             "${sessionSettings.subModeKey}"
                                     }
+                                    currentCameraState.update { old ->
+                                        old.copy(
+                                            maxInFlightCaptures = minOf(
+                                                maxInFlightCaptures,
+                                                provider.maxInFlightCaptures
+                                            )
+                                        )
+                                    }
+                                    // Custom sessions don't bind an ImageCapture use case.
+                                    imageCaptureGate.open(restart, null)
                                     runner.runSession(this)
                                 }
                             }
@@ -904,45 +989,31 @@ class CameraXCameraSystem(
             }
     }
 
+    /**
+     * Makes still captures fail right away, for when the camera cannot start. Otherwise they would
+     * wait for a camera session that never binds. This lasts until the calling coroutine completes
+     * or the camera session restarts.
+     */
+    private suspend fun rejectStillCaptures() {
+        imageCaptureGate.open(imageCaptureGate.closeAndAwaitIdle(), null)
+    }
+
     override fun clearCameraError() {
         currentCameraState.update { old ->
             old.copy(cameraError = null)
         }
     }
 
-    private fun resolveStabilizationMode(
-        requestedStabilizationMode: StabilizationMode,
-        targetFrameRate: Int,
-        cameraConstraints: CameraConstraints
-    ): StabilizationMode = with(cameraConstraints) {
-        // Convert AUTO stabilization mode to the first supported stabilization mode
-        val stabilizationMode = if (requestedStabilizationMode == StabilizationMode.AUTO) {
-            // Choose between ON, OPTICAL, or OFF, depending on support, in that order
-            sequenceOf(StabilizationMode.ON, StabilizationMode.OPTICAL, StabilizationMode.OFF)
-                .first {
-                    it in supportedStabilizationModes &&
-                        targetFrameRate !in it.unsupportedFpsSet
-                }
-        } else {
-            requestedStabilizationMode
-        }
-
-        // Check that the stabilization mode can be supported, otherwise return OFF
-        stabilizationMode.takeIf {
-            it in supportedStabilizationModes && targetFrameRate !in it.unsupportedFpsSet
-        } ?: StabilizationMode.OFF
-    }
-
     override suspend fun takePicture(onCaptureStarted: (() -> Unit)) {
-        val imageCaptureUseCase = boundImageCapture?.useCase
-            ?: throw RuntimeException("Attempted take picture with null imageCapture use case")
-        try {
-            val imageProxy = imageCaptureUseCase.takePicture(onCaptureStarted)
-            Log.d(TAG, "onCaptureSuccess")
-            imageProxy.close()
-        } catch (exception: Exception) {
-            Log.d(TAG, "takePicture onError: $exception")
-            throw exception
+        imageCaptureGate.withCapture { bound ->
+            try {
+                val imageProxy = bound.useCase.takePicture(onCaptureStarted)
+                Log.d(TAG, "onCaptureSuccess")
+                imageProxy.close()
+            } catch (exception: Exception) {
+                Log.d(TAG, "takePicture onError: $exception")
+                throw exception
+            }
         }
     }
 
@@ -979,203 +1050,237 @@ class CameraXCameraSystem(
         saveLocation: SaveLocation,
         location: Location?,
         onCaptureStarted: (() -> Unit)
-    ): ImageCapture.OutputFileResults = boundImageCapture?.let { bound ->
-        val imageCaptureUseCase = bound.useCase
-        val metadata = ImageCapture.Metadata().apply {
-            this.location = location?.takeIfInBounds()
-            isReversedHorizontal = bound.isMirrored
-        }
-        // FilmMaster: the filter and stickers on screen when the shutter was pressed (plain Photo
-        // mode). Group shots cut faces out of several photos, so they get no stickers.
-        val plainPhoto = currentSettings.value?.captureMode == CaptureMode.STANDARD &&
-            currentSettings.value?.activeCaptureSubModeId == CaptureSubModeId.DEFAULT
-        val filter = LiveLook.photoFilter().takeIf { plainPhoto }
-        // FilmMaster: Selfie Framing's crop when the shutter was pressed.
-        val framing = SelfieFraming.current?.takeIf {
-            plainPhoto && !it.isFull && currentSettings.value?.cameraLensFacing == LensFacing.FRONT
-        }
-        val stickers = LiveLook.photoStickers().takeIf {
-            plainPhoto && Group.shot.value == GroupShot.OFF
-        }
-        // FilmMaster: how far this photo is stretched past its lens, for AI Zoom.
-        val stretch = currentSettings.value?.cameraLensFacing?.let { facing ->
-            AiZoom.stretch(
-                currentCameraState.value.zoomRatios[facing] ?: 1f,
-                front = facing == LensFacing.FRONT
-            )
-        } ?: 1f
-        // FilmMaster: the JPEG's name, reused for a RAW photo's DNG.
-        var jpegFileName: String? = null
-        // FilmMaster: Motion Photos marks the shutter press, to cut the clip around it.
-        val motionShutter = if (saveLocation is SaveLocation.Default) MotionPhoto.shutter() else null
-        val (outputFileOptions, closeable) = when (saveLocation) {
-            is SaveLocation.Default -> {
-                val filename = filePathGenerator.generateImageFilename()
-                jpegFileName = filename
-                val contentValues = ContentValues()
-                contentValues.put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
-                contentValues.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-                val relativePath = filePathGenerator.relativeImageOutputPath
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) { // Android 10+
-                    contentValues.put(
-                        MediaStore.Images.Media.RELATIVE_PATH,
-                        relativePath
-                    )
-                }
-                val options = OutputFileOptions.Builder(
-                    contentResolver,
-                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                    contentValues
-                )
-                    .setMetadata(metadata)
-                    .build()
-                options to null
+    ): ImageCapture.OutputFileResults {
+        // FilmMaster: a mode change made while this photo is taken shows in currentSettings at
+        // once, so what the photo needs is read when the capture starts and kept in here.
+        val shot = imageCaptureGate.withCapture { bound ->
+            val metadata = ImageCapture.Metadata().apply {
+                this.location = location?.takeIfInBounds()
+                isReversedHorizontal = bound.isMirrored
             }
-
-            is SaveLocation.Explicit -> {
-                try {
-                    val imageCaptureUri = saveLocation.locationUri
-                    val outputStream = contentResolver.openOutputStream(imageCaptureUri)
-                        ?: throw RuntimeException("Provider recently crashed.")
-                    val options = OutputFileOptions.Builder(outputStream)
+            val settings = currentSettings.value
+            // FilmMaster: the filter and stickers on screen when the shutter was pressed (plain
+            // Photo mode). Group shots cut faces out of several photos, so they get no stickers.
+            val plainPhoto = settings?.captureMode == CaptureMode.STANDARD &&
+                settings.activeCaptureSubModeId == CaptureSubModeId.DEFAULT
+            val group = Group.shot.value.takeIf {
+                plainPhoto && saveLocation is SaveLocation.Default
+            } ?: GroupShot.OFF
+            val filter = LiveLook.photoFilter().takeIf { plainPhoto }
+            // FilmMaster: Selfie Framing's crop when the shutter was pressed.
+            val framing = SelfieFraming.current?.takeIf {
+                plainPhoto && !it.isFull && settings?.cameraLensFacing == LensFacing.FRONT
+            }
+            val stickers = LiveLook.photoStickers().takeIf {
+                plainPhoto && Group.shot.value == GroupShot.OFF
+            }
+            // FilmMaster: Portrait mode finishes each photo with the blur.
+            val portrait = Portrait.settings.value.takeIf {
+                settings?.activeCaptureSubModeId == PORTRAIT_SUB_MODE_ID
+            }
+            // FilmMaster: Widescreen mode keeps a 65:24 strip.
+            val widescreen = Widescreen.framing.value.takeIf {
+                settings?.activeCaptureSubModeId == WIDESCREEN_SUB_MODE_ID
+            }
+            // FilmMaster: how far this photo is stretched past its lens, for AI Zoom.
+            val stretch = settings?.cameraLensFacing?.let { facing ->
+                AiZoom.stretch(
+                    currentCameraState.value.zoomRatios[facing] ?: 1f,
+                    front = facing == LensFacing.FRONT
+                )
+            } ?: 1f
+            // FilmMaster: the JPEG's name, reused for a RAW photo's DNG.
+            var jpegFileName: String? = null
+            // FilmMaster: Motion Photos marks the shutter press, to cut the clip around it.
+            val motionShutter =
+                if (saveLocation is SaveLocation.Default) MotionPhoto.shutter() else null
+            val (outputFileOptions, closeable) = when (saveLocation) {
+                is SaveLocation.Default -> {
+                    val filename = filePathGenerator.generateImageFilename()
+                    jpegFileName = filename
+                    val contentValues = ContentValues()
+                    contentValues.put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+                    contentValues.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                    val relativePath = filePathGenerator.relativeImageOutputPath
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) { // Android 10+
+                        contentValues.put(
+                            MediaStore.Images.Media.RELATIVE_PATH,
+                            relativePath
+                        )
+                    }
+                    val options = OutputFileOptions.Builder(
+                        contentResolver,
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        contentValues
+                    )
                         .setMetadata(metadata)
                         .build()
-                    options to outputStream
-                } catch (e: FileNotFoundException) {
-                    Log.d(TAG, "takePicture onError: $e")
-                    throw e
+                    options to null
                 }
-            }
 
-            is SaveLocation.Cache -> {
-                // 1. Get the app's cache directory
-                val cacheDir = saveLocation.cacheDir?.toFile() ?: application.cacheDir
+                is SaveLocation.Explicit -> {
+                    try {
+                        val imageCaptureUri = saveLocation.locationUri
+                        val outputStream = contentResolver.openOutputStream(imageCaptureUri)
+                            ?: throw RuntimeException("Provider recently crashed.")
+                        val options = OutputFileOptions.Builder(outputStream)
+                            .setMetadata(metadata)
+                            .build()
+                        options to outputStream
+                    } catch (e: FileNotFoundException) {
+                        Log.d(TAG, "takePicture onError: $e")
+                        throw e
+                    }
+                }
 
-                // 2. Create a unique temporary file
-                val tempFile = File.createTempFile(
-                    "JCA_IMG_CAPTURE_TEMP_",
-                    ".jpg", // Use .jpg to support Ultra HDR
-                    cacheDir
-                )
-                Log.d(TAG, "cached image location: ${tempFile.absolutePath}")
+                is SaveLocation.Cache -> {
+                    // 1. Get the app's cache directory
+                    val cacheDir = saveLocation.cacheDir?.toFile() ?: application.cacheDir
 
-                // 3. Build OutputFileOptions directly with the File object
-                val options = OutputFileOptions.Builder(tempFile)
-                    .setMetadata(metadata)
-                    .build()
-
-                // 4. Return options. Since CameraX manages the stream, we return null for the 'closeable'.
-                options to null
-            }
-        }
-
-        try {
-            // FilmMaster: let the camera settle after a held video, or the flash locks it up.
-            if (currentSettings.value?.flashNeedsPhotoOnly() == true) {
-                delay(flashReadyAt - SystemClock.elapsedRealtime())
-            }
-            // FilmMaster: Pro mode with RAW on also saves a DNG.
-            if (imageCaptureUseCase.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG &&
-                saveLocation is SaveLocation.Default
-            ) {
-                FilmMasterRaw.takePicture(
-                    imageCaptureUseCase,
-                    contentResolver,
-                    filePathGenerator.relativeImageOutputPath,
-                    jpegFileName ?: filePathGenerator.generateImageFilename(),
-                    outputFileOptions,
-                    onCaptureStarted,
-                    frames = RawStack.frames.value,
-                    cacheDir = application.cacheDir
-                )
-            } else {
-                imageCaptureUseCase.takePicture(
-                    outputFileOptions,
-                    onCaptureStarted
-                )
-            }
-        } finally {
-            closeable?.close()
-        }.let { results ->
-            // FilmMaster: date/time stamp and HEIF, for photos saved to the gallery.
-            val saved = results.savedUri
-            if (saveLocation is SaveLocation.Default && saved != null) {
-                ImageCapture.OutputFileResults(
-                    FilmMasterPhoto.process(
-                        contentResolver,
-                        saved,
-                        // FilmMaster: Portrait mode finishes each photo with the blur.
-                        portrait = Portrait.settings.value.takeIf {
-                            currentSettings.value?.activeCaptureSubModeId == PORTRAIT_SUB_MODE_ID
-                        },
-                        filter = filter,
-                        stickers = stickers,
-                        framing = framing,
-                        // FilmMaster: Widescreen mode keeps a 65:24 strip.
-                        widescreen = Widescreen.framing.value.takeIf {
-                            currentSettings.value?.activeCaptureSubModeId == WIDESCREEN_SUB_MODE_ID
-                        }
+                    // 2. Create a unique temporary file
+                    val tempFile = File.createTempFile(
+                        "JCA_IMG_CAPTURE_TEMP_",
+                        ".jpg", // Use .jpg to support Ultra HDR
+                        cacheDir
                     )
-                )
-            } else {
-                results
-            }
-        }.also { outputFileResults ->
-            // FilmMaster: Best Take and Add Me (Camera Tools > Group) in Photo mode.
-            val groupUri = outputFileResults.savedUri
-            val group = Group.shot.value
-            if (groupUri != null && saveLocation is SaveLocation.Default &&
-                currentSettings.value?.captureMode == CaptureMode.STANDARD &&
-                currentSettings.value?.activeCaptureSubModeId == CaptureSubModeId.DEFAULT
-            ) {
-                when (group) {
-                    GroupShot.BEST_TAKE -> {
-                        // A few quick frames right after the photo, kept in memory.
-                        val extras = mutableListOf<FrameJpeg>()
-                        repeat(BEST_TAKE_EXTRA_FRAMES) {
-                            imageCaptureUseCase.captureToMemory()?.let { extras += it }
-                        }
-                        groupScope.launch {
-                            BestTake.merge(contentResolver, groupUri, extras, filter)
-                        }
-                    }
-                    GroupShot.ADD_ME -> groupScope.launch { AddMe.onPhoto(contentResolver, groupUri) }
-                    GroupShot.OFF -> {}
-                }
-                // FilmMaster: Multiple Exposure layers each photo onto the ones before.
-                if (MultiExposure.blend.value != ExposureBlend.OFF) {
-                    groupScope.launch { MultiExposure.onPhoto(contentResolver, groupUri) }
+                    Log.d(TAG, "cached image location: ${tempFile.absolutePath}")
+
+                    // 3. Build OutputFileOptions directly with the File object
+                    val options = OutputFileOptions.Builder(tempFile)
+                        .setMetadata(metadata)
+                        .build()
+
+                    // 4. Return options. Since CameraX manages the stream, we return null for the 'closeable'.
+                    options to null
                 }
             }
-            // FilmMaster: AI Zoom's sharper copy, made in the background. The photo is read now,
-            // before Motion Photos adds its clip to it.
-            if (plainPhoto && groupUri != null && saveLocation is SaveLocation.Default &&
-                AiZoom.helps(stretch)
-            ) {
-                withContext(Dispatchers.IO) { readPhoto(contentResolver, groupUri) }?.let { photo ->
-                    groupScope.launch {
-                        AiZoom.enhance(application, contentResolver, photo, stretch)
-                    }
+
+            val results = try {
+                // FilmMaster: let the camera settle after a held video, or the flash locks it up.
+                if (settings?.flashNeedsPhotoOnly() == true) {
+                    delay(flashReadyAt - SystemClock.elapsedRealtime())
                 }
-            }
-            // FilmMaster: the motion clip is joined to the saved photo in the background.
-            if (motionShutter != null) {
-                val uri = outputFileResults.savedUri
-                if (uri != null) {
-                    MotionPhoto.finishLater(contentResolver, uri, motionShutter)
+                // FilmMaster: Pro mode with RAW on also saves a DNG.
+                if (bound.useCase.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG &&
+                    saveLocation is SaveLocation.Default
+                ) {
+                    FilmMasterRaw.takePicture(
+                        bound.useCase,
+                        contentResolver,
+                        filePathGenerator.relativeImageOutputPath,
+                        jpegFileName ?: filePathGenerator.generateImageFilename(),
+                        outputFileOptions,
+                        onCaptureStarted,
+                        frames = RawStack.frames.value,
+                        cacheDir = application.cacheDir
+                    )
                 } else {
-                    MotionPhoto.cancel(motionShutter)
+                    bound.useCase.takePicture(
+                        outputFileOptions,
+                        onCaptureStarted
+                    )
+                }
+            } finally {
+                closeable?.close()
+            }
+            // FilmMaster: Best Take's few quick frames right after the photo, kept in memory.
+            val extraFrames = mutableListOf<FrameJpeg>()
+            if (group == GroupShot.BEST_TAKE && results.savedUri != null) {
+                repeat(BEST_TAKE_EXTRA_FRAMES) {
+                    bound.useCase.captureToMemory()?.let { extraFrames += it }
                 }
             }
-            outputFileResults.savedUri?.let {
-                for ((key, value) in imagePostProcessors) {
-                    value.get().postProcessImage(it)
-                    Log.d(TAG, "Post processed image with $key")
+            StillShot(
+                results = results,
+                plainPhoto = plainPhoto,
+                group = group,
+                extraFrames = extraFrames,
+                filter = filter,
+                stickers = stickers,
+                framing = framing,
+                portrait = portrait,
+                widescreen = widescreen,
+                stretch = stretch,
+                motionShutter = motionShutter
+            )
+        }
+        // Post-process after the capture has ended, so that a pending session restart doesn't
+        // wait for post-processing.
+        val outputFileResults = finishStill(contentResolver, saveLocation, shot)
+        outputFileResults.savedUri?.let {
+            for ((key, value) in imagePostProcessors) {
+                value.get().postProcessImage(it)
+                Log.d(TAG, "Post processed image with $key")
+            }
+            Log.d(TAG, "Saved image to $it")
+        }
+        return outputFileResults
+    }
+
+    /** FilmMaster: a photo just taken, with what was chosen when its shutter was pressed. */
+    private class StillShot(
+        val results: ImageCapture.OutputFileResults,
+        val plainPhoto: Boolean,
+        val group: GroupShot,
+        val extraFrames: List<FrameJpeg>,
+        val filter: ActiveFilter?,
+        val stickers: PhotoStickers?,
+        val framing: Framing?,
+        val portrait: PortraitSettings?,
+        val widescreen: WidescreenFraming?,
+        val stretch: Float,
+        val motionShutter: Long?
+    )
+
+    /**
+     * FilmMaster: everything done to a photo once the camera is finished with it: the stamp, HEIF,
+     * Portrait's blur, filters, group shots, AI Zoom and Motion Photos.
+     */
+    @SuppressLint("RestrictedApi")
+    private suspend fun finishStill(
+        contentResolver: ContentResolver,
+        saveLocation: SaveLocation,
+        shot: StillShot
+    ): ImageCapture.OutputFileResults {
+        val saved = shot.results.savedUri
+        if (saveLocation !is SaveLocation.Default || saved == null) {
+            shot.motionShutter?.let { MotionPhoto.cancel(it) }
+            return shot.results
+        }
+        val uri = FilmMasterPhoto.process(
+            contentResolver,
+            saved,
+            portrait = shot.portrait,
+            filter = shot.filter,
+            stickers = shot.stickers,
+            framing = shot.framing,
+            widescreen = shot.widescreen
+        )
+        // FilmMaster: Best Take and Add Me (Camera Tools > Group) in Photo mode.
+        when (shot.group) {
+            GroupShot.BEST_TAKE -> groupScope.launch {
+                BestTake.merge(contentResolver, uri, shot.extraFrames, shot.filter)
+            }
+            GroupShot.ADD_ME -> groupScope.launch { AddMe.onPhoto(contentResolver, uri) }
+            GroupShot.OFF -> {}
+        }
+        // FilmMaster: Multiple Exposure layers each photo onto the ones before.
+        if (shot.plainPhoto && MultiExposure.blend.value != ExposureBlend.OFF) {
+            groupScope.launch { MultiExposure.onPhoto(contentResolver, uri) }
+        }
+        // FilmMaster: AI Zoom's sharper copy, made in the background. The photo is read now,
+        // before Motion Photos adds its clip to it.
+        if (shot.plainPhoto && AiZoom.helps(shot.stretch)) {
+            withContext(Dispatchers.IO) { readPhoto(contentResolver, uri) }?.let { photo ->
+                groupScope.launch {
+                    AiZoom.enhance(application, contentResolver, photo, shot.stretch)
                 }
-                Log.d(TAG, "Saved image to $it")
             }
         }
-    } ?: throw RuntimeException("Attempted take picture with null imageCapture use case")
+        // FilmMaster: the motion clip is joined to the saved photo in the background.
+        shot.motionShutter?.let { MotionPhoto.finishLater(contentResolver, uri, it) }
+        return ImageCapture.OutputFileResults(uri)
+    }
 
     override suspend fun startVideoRecording(
         saveLocation: SaveLocation,
@@ -1776,8 +1881,10 @@ class CameraXCameraSystem(
     }
 
     override fun isScreenFlashEnabled() =
-        boundImageCapture?.useCase?.flashMode == ImageCapture.FLASH_MODE_SCREEN &&
-            boundImageCapture?.useCase?.screenFlash != null
+        imageCaptureGate.currentTarget?.useCase?.let { imageCapture ->
+            imageCapture.flashMode == ImageCapture.FLASH_MODE_SCREEN &&
+                imageCapture.screenFlash != null
+        } ?: false
 
     override suspend fun setAspectRatio(aspectRatio: AspectRatio) {
         currentSettings.update { old ->

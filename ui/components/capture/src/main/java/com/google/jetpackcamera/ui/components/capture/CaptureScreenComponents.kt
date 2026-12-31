@@ -16,7 +16,6 @@
 package com.google.jetpackcamera.ui.components.capture
 
 import androidx.compose.runtime.rememberCoroutineScope
-import android.annotation.SuppressLint
 import android.content.ContentResolver
 import android.content.pm.ActivityInfo
 import android.icu.text.MessageFormat
@@ -46,13 +45,16 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -61,7 +63,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -91,6 +92,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -102,6 +104,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -117,10 +120,12 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -130,6 +135,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
@@ -638,19 +644,33 @@ fun AmplitudeToggleButton(
  * determined by [LocalCameraControlBackgroundStyle], so that the toggle remains legible when drawn
  * over the viewfinder.
  *
+ * In [Orientation.Vertical], Photo sits at the top and Video sits at the bottom with a downward
+ * drag to switch to video, and this top-to-bottom order is not inverted in RTL.
+ *
  * @param uiState the [CaptureModeToggleUiState.Available] for this component.
  * @param onChangeCaptureMode the callback for changing the capture mode.
- * @param onToggleWhenDisabled the callback for when the toggle is disabled.
+ * @param onToggleWhenDisabled optional callback invoked with the [DisableRationale] when the user
+ *   activates the toggle while disabled; when `null` or when no rationale exists, the disabled
+ *   toggle is inert and non-focusable.
  * @param modifier the modifier for this component.
+ * @param orientation the primary axis of the toggle track and drag gesture.
+ * @param controlSize the track size variant; any size other than [ControlSize.Standard] uses the
+ *   mini track (`92x48.dp` or `48x92.dp`).
+ * @param iconRotationDegrees provider for clockwise rotation in degrees applied around each
+ *   icon's center in the draw phase.
  */
+// TODO: Confirm final vertical ordering with UX.
 @Composable
 fun CaptureModeToggleButton(
     uiState: CaptureModeToggleUiState.Available,
     onChangeCaptureMode: (CaptureMode) -> Unit,
-    onToggleWhenDisabled: (DisableRationale) -> Unit,
-    modifier: Modifier = Modifier
+    onToggleWhenDisabled: ((DisableRationale) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    orientation: Orientation = Orientation.Horizontal,
+    controlSize: ControlSize = ControlSize.Standard,
+    iconRotationDegrees: () -> Float = { 0f }
 ) {
-    // Captures image (left), else captures video (right).
+    // Captures image (start/top), else captures video (end/bottom).
     val toggleState = remember(uiState.selectedCaptureMode) {
         when (uiState.selectedCaptureMode) {
             CaptureMode.IMAGE_ONLY, CaptureMode.STANDARD -> false
@@ -664,6 +684,31 @@ fun CaptureModeToggleButton(
                 CaptureMode.IMAGE_ONLY
             ) && uiState.selectedCaptureMode != CaptureMode.STANDARD
 
+    val currentOnToggleWhenDisabled by rememberUpdatedState(onToggleWhenDisabled)
+    val disabledReason: DisableRationale? = if (!enabled) {
+        (
+            uiState.findSelectableStateFor(CaptureMode.VIDEO_ONLY) as?
+                SingleSelectableUiState.Disabled<CaptureMode>
+            )?.disabledReason
+            ?: (
+                uiState.findSelectableStateFor(CaptureMode.IMAGE_ONLY) as?
+                    SingleSelectableUiState.Disabled<CaptureMode>
+                )?.disabledReason
+    } else {
+        null
+    }
+    val hasDisabledRationaleAction =
+        !enabled && disabledReason != null && onToggleWhenDisabled != null
+    val onClickLabel = when {
+        enabled && !toggleState ->
+            stringResource(id = R.string.capture_mode_action_switch_to_video)
+        enabled && toggleState ->
+            stringResource(id = R.string.capture_mode_action_switch_to_photo)
+        hasDisabledRationaleAction ->
+            stringResource(id = R.string.capture_mode_action_explain_unavailable)
+        else -> null
+    }
+
     ToggleSwitch(
         modifier = modifier.testTag(CAPTURE_MODE_TOGGLE_BUTTON),
         // The track keeps its color when disabled; ToggleSwitch dims the thumb and icons instead.
@@ -673,40 +718,37 @@ fun CaptureModeToggleButton(
             val newCaptureMode = if (isChecked) CaptureMode.VIDEO_ONLY else CaptureMode.IMAGE_ONLY
             onChangeCaptureMode(newCaptureMode)
         },
-        onToggleWhenDisabled = {
-            val disabledReason: DisableRationale? =
-                (
-                    uiState.findSelectableStateFor(CaptureMode.VIDEO_ONLY) as?
-                        SingleSelectableUiState.Disabled<CaptureMode>
-                    )?.disabledReason
-                    ?: (
-                        uiState.findSelectableStateFor(CaptureMode.IMAGE_ONLY)
-                            as? SingleSelectableUiState.Disabled<CaptureMode>
-                        )
-                        ?.disabledReason
-            disabledReason?.let(onToggleWhenDisabled)
+        onToggleWhenDisabled = if (hasDisabledRationaleAction) {
+            { currentOnToggleWhenDisabled?.invoke(disabledReason) }
+        } else {
+            null
         },
         enabled = enabled,
-        leftIcon = if (uiState.selectedCaptureMode ==
+        orientation = orientation,
+        controlSize = controlSize,
+        iconRotationDegrees = iconRotationDegrees,
+        startIcon = if (uiState.selectedCaptureMode ==
             CaptureMode.IMAGE_ONLY
         ) {
             R.drawable.ic_camera_alt_filled
         } else {
             R.drawable.ic_camera_alt_outline
         },
-        rightIcon = if (uiState.selectedCaptureMode ==
+        endIcon = if (uiState.selectedCaptureMode ==
             CaptureMode.VIDEO_ONLY
         ) {
             R.drawable.ic_videocam_filled
         } else {
             R.drawable.ic_videocam_outline
         },
-        leftIconDescription = if (enabled) {
+        contentDescription = stringResource(id = R.string.capture_mode_toggle_content_description),
+        onClickLabel = onClickLabel,
+        startIconDescription = if (enabled) {
             stringResource(id = R.string.capture_mode_image_capture_content_description)
         } else {
             stringResource(id = R.string.capture_mode_image_capture_content_description_disabled)
         },
-        rightIconDescription = if (enabled) {
+        endIconDescription = if (enabled) {
             stringResource(id = R.string.capture_mode_video_recording_content_description)
         } else {
             stringResource(id = R.string.capture_mode_video_recording_content_description_disabled)
@@ -869,9 +911,16 @@ fun PreviewDisplay(
         contentAlignment = Alignment.TopCenter
     ) {
         val maxAspectRatio: Float = maxWidth / maxHeight
-        val aspectRatioFloat: Float = aspectRatio.toFloat()
+        // Orient the preview frame to match the camera output (and ViewPort crop). Fall back to
+        // the window shape only when the camera output orientation is not yet known.
+        val isPreviewLandscape = previewDisplayUiState.isPreviewLandscape ?: (maxWidth > maxHeight)
+        val aspectRatioFloat: Float = if (isPreviewLandscape) {
+            aspectRatio.toLandscapeFloat()
+        } else {
+            aspectRatio.toFloat()
+        }
         val layoutSolution = LocalCameraLayoutSolution.current
-        val solvedBand = if (maxHeight > maxWidth) {
+        val solvedBand = if (maxHeight > maxWidth && !isPreviewLandscape) {
             layoutSolution?.viewfinderBandFor(aspectRatioFloat)
         } else {
             null
@@ -1102,6 +1151,8 @@ fun PreviewDisplay(
  * @param onStartVideoRecording callback to start video recording.
  * @param onStopVideoRecording callback to stop video recording.
  * @param onLockVideoRecording callback to lock the video recording for hands-free operation.
+ * @param diameter the diameter of the capture button ring; see [CaptureButtonDefaults] for the
+ *   standard, medium, and mini sizes.
  */
 @Composable
 fun CaptureButton(
@@ -1111,7 +1162,8 @@ fun CaptureButton(
     onCaptureImage: (ContentResolver) -> Unit = {},
     onStartVideoRecording: () -> Unit = {},
     onStopVideoRecording: () -> Unit = {},
-    onLockVideoRecording: (Boolean) -> Unit = {}
+    onLockVideoRecording: (Boolean) -> Unit = {},
+    diameter: Dp = CaptureButtonDefaults.diameterFor(LocalControlSize.current)
 ) {
     val context = LocalContext.current
     // FilmMaster: self-timer, shutter sound and haptics.
@@ -1119,6 +1171,7 @@ fun CaptureButton(
     val burst = LocalBurst.current
     val feedback = rememberShutterFeedback()
     val scope = rememberCoroutineScope()
+    val currentUiState = rememberUpdatedState(captureButtonUiState)
     // FilmMaster: a countdown, and the repeat timer's later photos, stop on a mode change.
     val captureMode = (captureButtonUiState as? CaptureButtonUiState.Enabled.Idle)?.captureMode
     var countdownMode by remember { mutableStateOf(captureMode) }
@@ -1140,7 +1193,12 @@ fun CaptureButton(
                     feedback.photo()
                     onCaptureImage(context.contentResolver)
                 } else {
-                    timer.start(scope, onTick = feedback::tick, repeats = true) {
+                    timer.start(
+                        scope,
+                        onTick = feedback::tick,
+                        repeats = true,
+                        awaitReady = currentUiState::awaitFreePlace
+                    ) {
                         feedback.photo()
                         onCaptureImage(context.contentResolver)
                     }
@@ -1166,8 +1224,39 @@ fun CaptureButton(
             onStopVideoRecording()
         },
         captureButtonUiState = captureButtonUiState,
+        captureButtonSize = diameter.value,
         onLockVideoRecording = onLockVideoRecording
     )
+}
+
+/**
+ * Default dimensions for [CaptureButton].
+ */
+object CaptureButtonDefaults {
+    /** Diameter of the standard capture button ring. */
+    val StandardDiameter: Dp = 86.dp
+
+    /**
+     * Diameter of the medium capture button ring, used for intermediate containers such as
+     * foldable side rails.
+     */
+    val MediumDiameter: Dp = 74.dp
+
+    // Uses the 56dp mini shutter diameter token for tight containers.
+
+    /** Diameter of the mini capture button ring, used for tight containers. */
+    val MiniDiameter: Dp = 56.dp
+
+    /**
+     * Returns the capture button ring diameter for [controlSize]: [MiniDiameter] for
+     * [ControlSize.Mini], [MediumDiameter] for [ControlSize.Medium], and [StandardDiameter]
+     * otherwise.
+     */
+    fun diameterFor(controlSize: ControlSize): Dp = when (controlSize) {
+        ControlSize.Mini -> MiniDiameter
+        ControlSize.Medium -> MediumDiameter
+        else -> StandardDiameter
+    }
 }
 
 /**
@@ -1320,26 +1409,87 @@ private object IndicatorPillTokens {
     val IconVerticalPadding = 8.dp
 }
 
+private object VerticalIndicatorPillTokens {
+    val ContainerWidth = 48.dp
+    val ContainerVerticalPadding = 6.dp
+    val IconHorizontalPadding = 6.dp
+    val IconVerticalPadding = 12.dp
+}
+
 /**
- * A cutout-aware pill container that groups active top-bar status indicators into connected
- * rounded pills, splitting into separate pills on either side of any intersecting display cutout.
+ * CompositionLocal specifying the container layout and animation axis for [IndicatorPillIcon]
+ * ([Orientation.Horizontal] or [Orientation.Vertical]). Governs stack direction and
+ * expand/shrink transitions only, independent of icon glyph rotation.
  */
-@SuppressLint("AvoidNullableCollections", "NullableCollection")
+internal val LocalIndicatorPillOrientation = staticCompositionLocalOf { Orientation.Horizontal }
+
+/**
+ * A cutout-aware pill container that groups active camera status indicators into connected rounded
+ * pills along [orientation] and splits cleanly around any intersecting display cutout.
+ *
+ * Draws no pill segments and collapses when no indicators are active.
+ *
+ * @param modifier the [Modifier] to be applied to this pill container.
+ * @param orientation layout axis along which active indicators stack and animate.
+ * @param content the status indicator children.
+ */
 @Composable
 fun IndicatorPill(
     modifier: Modifier = Modifier,
-    cutoutRectsOverride: List<IntRect>? = null,
-    onPillSegmentsPlaced: ((List<IntRect>) -> Unit)? = null,
-    content: @Composable RowScope.() -> Unit
+    orientation: Orientation = Orientation.Horizontal,
+    content: @Composable () -> Unit
 ) {
-    CompositionLocalProvider(LocalContentColor provides Color.White) {
-        CutoutAwareRow(
-            modifier = modifier,
-            horizontalSpacing = 0.dp,
-            pillHorizontalPadding = IndicatorPillTokens.ContainerHorizontalPadding,
-            pillMinHeight = IndicatorPillTokens.ContainerHeight,
+    IndicatorPill(
+        cutoutRectsOverride = null,
+        modifier = modifier,
+        orientation = orientation,
+        onPillSegmentsPlaced = null,
+        content = content
+    )
+}
+
+/**
+ * Internal overload of [IndicatorPill] exposing [cutoutRectsOverride] and [onPillSegmentsPlaced]
+ * hooks for deterministic cutout testing and previews.
+ */
+@Composable
+internal fun IndicatorPill(
+    cutoutRectsOverride: List<IntRect>?,
+    modifier: Modifier = Modifier,
+    orientation: Orientation = Orientation.Horizontal,
+    onPillSegmentsPlaced: ((List<IntRect>) -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    val isVertical = orientation == Orientation.Vertical
+    val pillPadding = if (isVertical) {
+        VerticalIndicatorPillTokens.ContainerVerticalPadding
+    } else {
+        IndicatorPillTokens.ContainerHorizontalPadding
+    }
+    val pillMinCrossSize = if (isVertical) {
+        VerticalIndicatorPillTokens.ContainerWidth
+    } else {
+        IndicatorPillTokens.ContainerHeight
+    }
+    val resolvedModifier = if (isVertical) {
+        modifier.defaultMinSize(minWidth = VerticalIndicatorPillTokens.ContainerWidth)
+    } else {
+        modifier
+    }
+
+    CompositionLocalProvider(
+        LocalContentColor provides Color.White,
+        LocalIndicatorPillOrientation provides orientation
+    ) {
+        CutoutAwareLinearLayout(
+            orientation = orientation,
+            modifier = resolvedModifier,
+            spacing = 0.dp,
+            pillPadding = pillPadding,
+            pillMinCrossSize = pillMinCrossSize,
             pillBackgroundColor = CameraControlBackgroundStyle.BLACK_60.containerColor,
             verticalAlignment = Alignment.CenterVertically,
+            horizontalAlignment = Alignment.CenterHorizontally,
             cutoutRectsOverride = cutoutRectsOverride,
             onPillSegmentsPlaced = onPillSegmentsPlaced,
             content = content
@@ -1348,8 +1498,13 @@ fun IndicatorPill(
 }
 
 /**
- * Wraps an individual top-bar status indicator icon with horizontal expand/shrink and fade
+ * Wraps an individual status indicator icon with orientation-aware expand/shrink and fade
  * animations and standard indicator pill item padding.
+ *
+ * Reads [LocalIndicatorPillOrientation] to animate and pad along the active pill's layout axis.
+ * Snaps immediately without animation when [LocalDisableAnimations] is enabled, and clears
+ * descendant semantics immediately when [visible] becomes `false` so exiting icons do not expose
+ * stale descriptions or low-opacity contrast frames during shrink/fade-out transitions.
  */
 @Composable
 internal fun IndicatorPillIcon(
@@ -1358,28 +1513,49 @@ internal fun IndicatorPillIcon(
     content: @Composable () -> Unit
 ) {
     val disableAnimations = LocalDisableAnimations.current
+    val isVertical = LocalIndicatorPillOrientation.current == Orientation.Vertical
+    val horizontalPadding = if (isVertical) {
+        VerticalIndicatorPillTokens.IconHorizontalPadding
+    } else {
+        IndicatorPillTokens.IconHorizontalPadding
+    }
+    val verticalPadding = if (isVertical) {
+        VerticalIndicatorPillTokens.IconVerticalPadding
+    } else {
+        IndicatorPillTokens.IconVerticalPadding
+    }
+    val currentVisible by rememberUpdatedState(visible)
     AnimatedVisibility(
         visible = visible,
-        enter = if (disableAnimations) {
-            EnterTransition.None
-        } else {
-            expandHorizontally() + fadeIn()
+        enter = when {
+            disableAnimations -> EnterTransition.None
+            isVertical -> expandVertically() + fadeIn()
+            else -> expandHorizontally() + fadeIn()
         },
-        exit = if (disableAnimations) {
-            ExitTransition.None
-        } else {
-            shrinkHorizontally() + fadeOut()
+        exit = when {
+            disableAnimations -> ExitTransition.None
+            isVertical -> shrinkVertically() + fadeOut()
+            else -> shrinkHorizontally() + fadeOut()
         }
     ) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Box(
                 modifier = modifier.padding(
-                    horizontal = IndicatorPillTokens.IconHorizontalPadding,
-                    vertical = IndicatorPillTokens.IconVerticalPadding
+                    horizontal = horizontalPadding,
+                    vertical = verticalPadding
                 ),
                 contentAlignment = Alignment.Center
             ) {
-                content()
+                Box(
+                    modifier = if (!currentVisible) {
+                        Modifier.clearAndSetSemantics {}
+                    } else {
+                        Modifier
+                    },
+                    contentAlignment = Alignment.Center
+                ) {
+                    content()
+                }
             }
         }
     }
@@ -1596,18 +1772,8 @@ internal fun FocusMeteringIndicator(
         }
     }
 
-    // Map coordinates from surface coordinates back to screen coordinates
-    val tapCoords =
-        remember(
-            coordinateTransformer.transformMatrix,
-            activeState.surfaceCoordinates
-        ) {
-            Matrix().run {
-                setFrom(coordinateTransformer.transformMatrix)
-                invert()
-                map(activeState.surfaceCoordinates)
-            }
-        }
+    // Reused to map the focus point during placement without allocating on every layout pass.
+    val surfaceToScreenMatrix = remember { Matrix() }
 
     AnimatedVisibility(
         visible = isVisible,
@@ -1631,7 +1797,17 @@ internal fun FocusMeteringIndicator(
                 )
         },
         modifier = Modifier
-            .offset { tapCoords.round() }
+            .offset {
+                // The viewfinder updates the transform when it is placed, which happens after
+                // composition in the same frame. Map the surface coordinates back to screen
+                // coordinates during placement, so the indicator uses the transform of the frame
+                // it is placed in, e.g. right after a rotation.
+                surfaceToScreenMatrix.run {
+                    setFrom(coordinateTransformer.transformMatrix)
+                    invert()
+                    map(activeState.surfaceCoordinates)
+                }.round()
+            }
             .offset(-TAP_TO_FOCUS_INDICATOR_SIZE / 2, -TAP_TO_FOCUS_INDICATOR_SIZE / 2)
     ) {
         Box(
@@ -1851,11 +2027,20 @@ private fun FlipCameraButtonPreview() {
  * @param selectedCaptureMode the selected mode; must be [CaptureMode.IMAGE_ONLY] or
  * [CaptureMode.VIDEO_ONLY].
  * @param enabled whether video capture is selectable. When `false`, the toggle is shown disabled.
+ * @param orientation the primary axis of the toggle track and drag gesture.
+ * @param controlSize the track size variant.
+ * @param iconRotationDegrees provider for clockwise rotation in degrees applied around each
+ *   icon's center in the draw phase.
+ * @param darkTheme whether to wrap the preview in a dark Material 3 color scheme.
  */
 @Composable
 internal fun PreviewCaptureModeToggleButton(
     selectedCaptureMode: CaptureMode,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    orientation: Orientation = Orientation.Horizontal,
+    controlSize: ControlSize = ControlSize.Standard,
+    iconRotationDegrees: () -> Float = { 0f },
+    darkTheme: Boolean = true
 ) {
     val disabledRationale = object : DisableRationale {
         override val reasonTextResId: Int =
@@ -1870,16 +2055,20 @@ internal fun PreviewCaptureModeToggleButton(
             SingleSelectableUiState.Disabled(CaptureMode.VIDEO_ONLY, disabledRationale)
         }
     )
-    MaterialTheme(colorScheme = darkColorScheme()) {
+    val colorScheme = if (darkTheme) darkColorScheme() else lightColorScheme()
+    MaterialTheme(colorScheme = colorScheme) {
         Box(
             modifier = Modifier
                 .background(Brush.verticalGradient(colors = listOf(Color.Gray, Color.DarkGray)))
-                .padding(8.dp)
+                .padding(16.dp)
         ) {
             CaptureModeToggleButton(
                 uiState = uiState,
                 onChangeCaptureMode = {},
-                onToggleWhenDisabled = {}
+                onToggleWhenDisabled = {},
+                orientation = orientation,
+                controlSize = controlSize,
+                iconRotationDegrees = iconRotationDegrees
             )
         }
     }
@@ -1888,7 +2077,7 @@ internal fun PreviewCaptureModeToggleButton(
 /**
  * Preview of the [CaptureModeToggleButton] with image capture selected.
  */
-@Preview
+@Preview(name = "Horizontal LTR - Image Selected (Dark)")
 @Composable
 internal fun CaptureModeToggleImageSelectedPreview() {
     PreviewCaptureModeToggleButton(selectedCaptureMode = CaptureMode.IMAGE_ONLY)
@@ -1897,7 +2086,7 @@ internal fun CaptureModeToggleImageSelectedPreview() {
 /**
  * Preview of the [CaptureModeToggleButton] with video capture selected.
  */
-@Preview
+@Preview(name = "Horizontal LTR - Video Selected (Dark)")
 @Composable
 internal fun CaptureModeToggleVideoSelectedPreview() {
     PreviewCaptureModeToggleButton(selectedCaptureMode = CaptureMode.VIDEO_ONLY)
@@ -1907,7 +2096,7 @@ internal fun CaptureModeToggleVideoSelectedPreview() {
  * Preview of the [CaptureModeToggleButton] when video capture is unavailable. The track keeps its
  * container color while the thumb and icons are dimmed.
  */
-@Preview
+@Preview(name = "Horizontal LTR - Disabled")
 @Composable
 internal fun CaptureModeToggleDisabledPreview() {
     PreviewCaptureModeToggleButton(selectedCaptureMode = CaptureMode.IMAGE_ONLY, enabled = false)
@@ -1916,3 +2105,48 @@ internal fun CaptureModeToggleDisabledPreview() {
 /** FilmMaster: undoes Selfie Framing's crop, so focus lands where the finger did. */
 private fun Offset.unframed(): Offset =
     SelfieFraming.toWholePicture(x, y).let { (wholeX, wholeY) -> Offset(wholeX, wholeY) }
+
+@Preview(name = "Horizontal LTR - Image Selected (Light)")
+@Composable
+private fun CaptureModeToggleLightPreview() {
+    PreviewCaptureModeToggleButton(
+        selectedCaptureMode = CaptureMode.IMAGE_ONLY,
+        darkTheme = false
+    )
+}
+
+@Preview(name = "Horizontal RTL - Image Selected", locale = "ar")
+@Composable
+private fun CaptureModeToggleRtlPreview() {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        PreviewCaptureModeToggleButton(selectedCaptureMode = CaptureMode.IMAGE_ONLY)
+    }
+}
+
+@Preview(name = "Vertical Standard (64x116)")
+@Composable
+private fun CaptureModeToggleVerticalStandardPreview() {
+    PreviewCaptureModeToggleButton(
+        selectedCaptureMode = CaptureMode.IMAGE_ONLY,
+        orientation = Orientation.Vertical
+    )
+}
+
+@Preview(name = "Vertical Mini (48x92)")
+@Composable
+private fun CaptureModeToggleVerticalMiniPreview() {
+    PreviewCaptureModeToggleButton(
+        selectedCaptureMode = CaptureMode.VIDEO_ONLY,
+        orientation = Orientation.Vertical,
+        controlSize = ControlSize.Mini
+    )
+}
+
+@Preview(name = "Rotated Icons (90 deg)")
+@Composable
+private fun CaptureModeToggleIconRotation90Preview() {
+    PreviewCaptureModeToggleButton(
+        selectedCaptureMode = CaptureMode.IMAGE_ONLY,
+        iconRotationDegrees = { 90f }
+    )
+}

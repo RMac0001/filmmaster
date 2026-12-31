@@ -62,6 +62,7 @@ import android.util.Rational
 import android.util.Size
 import androidx.annotation.MainThread
 import androidx.annotation.OptIn
+import androidx.annotation.RequiresApi
 import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.Camera2Interop
@@ -105,6 +106,7 @@ import androidx.core.net.toFile
 import androidx.lifecycle.asFlow
 import com.google.jetpackcamera.core.camera.submode.CameraSessionBinding
 import com.google.jetpackcamera.core.common.FilePathGenerator
+import com.google.jetpackcamera.core.common.ignoreResult
 import com.google.jetpackcamera.model.AspectRatio
 import com.google.jetpackcamera.model.CameraError
 import com.google.jetpackcamera.model.CaptureMode
@@ -151,6 +153,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
@@ -176,11 +179,18 @@ private val QUALITY_RANGE_MAP = mapOf(
 internal suspend fun CameraSessionContext.runSingleCameraSession(
     sessionSettings: PerpetualSessionSettings.SingleCamera,
     // TODO(tm): ImageCapture should go through an event channel like VideoCapture
-    onImageCaptureCreated: (ImageCapture, LensFacing) -> Unit = { _, _ -> }
+    // Called before the session unbinds its use cases to restart (for example, when the lens
+    // changes). Suspends until it is safe to stop the session, such as when no still captures are
+    // in flight, and returns the restart to pass to onImageCaptureBound.
+    awaitCapturesBeforeRestart: suspend () -> CaptureSessionGate.Restart,
+    // Called from the session's coroutine once the camera is bound after the given restart, with
+    // the session's ImageCapture. The ImageCapture is null if the session cannot take still
+    // captures, for example in video-only capture mode or because the session failed to start.
+    onImageCaptureBound: suspend (CaptureSessionGate.Restart, ImageCapture?, LensFacing) -> Unit
 ) = coroutineScope {
     Log.d(TAG, "Starting new single camera session")
-    val initialCameraSelector = transientSettings.filterNotNull().first()
-        .primaryLensFacing.toCameraSelector()
+    val initialLensFacing = transientSettings.filterNotNull().first().primaryLensFacing
+    val initialCameraSelector = initialLensFacing.toCameraSelector()
 
     // only create video use case in standard or video_only
     // FilmMaster: and not in a flash photo session (see photoOnlyForFlash).
@@ -190,7 +200,7 @@ internal suspend fun CameraSessionContext.runSingleCameraSession(
             sessionSettings.timeLapseStyle != null -> null
             sessionSettings.captureMode == CaptureMode.STANDARD ||
                 sessionSettings.captureMode == CaptureMode.VIDEO_ONLY ->
-                withContext(backgroundDispatcher) {
+                withContext(backgroundContext) {
                     createVideoUseCase(
                         cameraProvider.getCameraInfo(initialCameraSelector),
                         sessionSettings.aspectRatio,
@@ -199,7 +209,6 @@ internal suspend fun CameraSessionContext.runSingleCameraSession(
                         sessionSettings.dynamicRange,
                         sessionSettings.videoQuality,
                         sessionSettings.mirrorMode,
-                        backgroundDispatcher,
                         highSpeed = sessionSettings.highSpeedFps != null
                     )
                 }
@@ -220,6 +229,8 @@ internal suspend fun CameraSessionContext.runSingleCameraSession(
                 }
             )
         }
+        // The session cannot start. Fail still captures instead of leaving them to wait for it.
+        onImageCaptureBound(awaitCapturesBeforeRestart(), null, initialLensFacing)
         kotlinx.coroutines.awaitCancellation()
     }
 
@@ -288,7 +299,10 @@ internal suspend fun CameraSessionContext.runSingleCameraSession(
                         )
                 )
         }
-        .collectLatest { currentTransientSettings ->
+        // Rebinding below stops the camera, which aborts any still capture in flight, so wait for
+        // in-flight captures to finish before each rebind.
+        .map { it to awaitCapturesBeforeRestart() }
+        .collectLatest { (currentTransientSettings, restart) ->
             coroutineScope sessionScope@{
                 cameraProvider.unbindAll()
                 // FilmMaster: Pro mode's lens lock binds one lens inside the back camera.
@@ -311,10 +325,10 @@ internal suspend fun CameraSessionContext.runSingleCameraSession(
                     // Resolving the selector (e.g. querying extension availability) and its
                     // CameraInfo can issue blocking camera metadata queries, so this is kept off
                     // the calling (typically main) thread.
-                    val (currentCameraSelector, cameraInfo) = withContext(backgroundDispatcher) {
+                    val (currentCameraSelector, cameraInfo) = withContext(backgroundContext) {
                         val activeSubModeKey = sessionSettings.activeCaptureSubMode
-                        val activeBinding = activeSubModeKey
-                            ?.let { captureSubModeProviders[it]?.sessionBinding }
+                        val activeProvider = activeSubModeKey?.let { captureSubModeProviders[it] }
+                        val activeBinding = activeProvider?.sessionBinding
                             as? CameraSessionBinding.SingleCamera
                         if (activeBinding != null) {
                             try {
@@ -324,6 +338,14 @@ internal suspend fun CameraSessionContext.runSingleCameraSession(
                                 )
                                 val resolvedInfo = cameraProvider.getCameraInfo(selector)
                                 boundSubModeId = activeSubModeKey.id
+                                currentCameraState.update { old ->
+                                    old.copy(
+                                        maxInFlightCaptures = minOf(
+                                            maxInFlightCaptures,
+                                            activeProvider.maxInFlightCaptures
+                                        )
+                                    )
+                                }
                                 selector to resolvedInfo
                             } catch (e: CancellationException) {
                                 throw e
@@ -338,6 +360,9 @@ internal suspend fun CameraSessionContext.runSingleCameraSession(
                                 kotlinx.coroutines.awaitCancellation()
                             }
                         } else {
+                            currentCameraState.update { old ->
+                                old.copy(maxInFlightCaptures = maxInFlightCaptures)
+                            }
                             baseSelector to cameraProvider.getCameraInfo(baseSelector)
                         }
                     }
@@ -409,7 +434,7 @@ internal suspend fun CameraSessionContext.runSingleCameraSession(
                         }
                     }
                     val effect = cameraEffect
-                    val useCaseGroup = withContext(backgroundDispatcher) {
+                    val useCaseGroup = withContext(backgroundContext) {
                         createUseCaseGroup(
                             cameraInfo = cameraInfo,
                             videoCaptureUseCase = videoCaptureUseCase,
@@ -435,9 +460,6 @@ internal suspend fun CameraSessionContext.runSingleCameraSession(
                         )
                     }.apply {
                         attachPreviewSurfaceProvider(useCaseGroup = this)
-                        getImageCapture()?.let { imageCapture ->
-                            onImageCaptureCreated(imageCapture, cameraInfo.appLensFacing)
-                        }
                     }
 
                     // FilmMaster: Slow Motion binds preview and video as a high-speed session.
@@ -454,6 +476,15 @@ internal suspend fun CameraSessionContext.runSingleCameraSession(
                         timeLapseRecorder?.attach(camera, captureResults)
                         // FilmMaster: Motion's Astro style sets its long exposure the same way.
                         motionRecorder?.attach(camera, captureResults)
+                        updatePreviewOrientation(camera.cameraInfo, useCaseGroup)
+
+                        // The use cases are bound now, so captures can be sent to this session.
+                        onImageCaptureBound(
+                            restart,
+                            useCaseGroup.getImageCapture(),
+                            cameraInfo.appLensFacing
+                        )
+
                         launch {
                             processFocusMeteringEvents(
                                 camera.cameraInfo,
@@ -636,6 +667,9 @@ internal suspend fun CameraSessionContext.runSingleCameraSession(
                             }
                         )
                     }
+                    // The session cannot start. Fail still captures instead of leaving them to
+                    // wait for it.
+                    onImageCaptureBound(restart, null, currentTransientSettings.primaryLensFacing)
                     kotlinx.coroutines.awaitCancellation()
                 }
             }
@@ -653,6 +687,7 @@ private fun CameraSessionContext.reportCaptureSubModeBindFailure(
     currentCameraState.update { old ->
         old.copy(
             isCameraRunning = false,
+            maxInFlightCaptures = maxInFlightCaptures,
             captureSubModeState = CaptureSubModeState.Error(subModeId = subModeId, error = error)
         )
     }
@@ -671,7 +706,7 @@ suspend fun CameraSessionContext.processTransientSettingEvents(
     // Immediately Apply camera zoom from current settings when opening a new camera
     camera.cameraControl.setZoomRatio(
         initialTransientSettings.zoomRatios[camera.cameraInfo.appLensFacing] ?: 1f
-    )
+    ).ignoreResult()
 
     val camera2OptionsBuilder = CaptureRequestOptions.Builder()
     updateCamera2RequestOptions(
@@ -688,7 +723,7 @@ suspend fun CameraSessionContext.processTransientSettingEvents(
     var torchOn = false
     fun setTorch(newTorchOn: Boolean) {
         if (newTorchOn != torchOn) {
-            camera.cameraControl.enableTorch(newTorchOn)
+            camera.cameraControl.enableTorch(newTorchOn).ignoreResult()
             torchOn = newTorchOn
         }
     }
@@ -757,6 +792,7 @@ suspend fun CameraSessionContext.processTransientSettingEvents(
         ) {
             newTransientSettings.primaryLensFacing.let {
                 camera.cameraControl.setZoomRatio(newTransientSettings.zoomRatios[it] ?: 1f)
+                    .ignoreResult()
             }
         }
 
@@ -787,33 +823,13 @@ private suspend fun updateCamera2RequestOptions(
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
         prevTransientSettings?.flashMode != newTransientSettings.flashMode
     ) {
-        when (newTransientSettings.flashMode) {
-            FlashMode.LOW_LIGHT_BOOST -> {
-                if (cameraConstraints?.supportedIlluminants?.contains(
-                        Illuminant.LOW_LIGHT_BOOST_AE_MODE
-                    ) == true
-                ) {
-                    Log.d(
-                        TAG,
-                        "Setting LLB with " +
-                            "CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY"
-                    )
-                    val captureRequestOptions = CaptureRequestOptions.Builder()
-                        .setCaptureRequestOption(
-                            CaptureRequest.CONTROL_AE_MODE,
-                            CameraMetadata.CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY
-                        )
-                        .build()
-
-                    Camera2CameraControl.from(camera.cameraControl)
-                        .addCaptureRequestOptions(captureRequestOptions)
-                }
-            }
-
-            else -> {
-                optionsBuilder.clearCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE)
-            }
-        }
+        // The AE mode is set on the shared builder rather than through a separate
+        // addCaptureRequestOptions() call, since setCaptureRequestOptions() below replaces all
+        // options previously applied through Camera2CameraControl.
+        optionsBuilder.updateLowLightBoostAeMode(
+            flashMode = newTransientSettings.flashMode,
+            supportedIlluminants = cameraConstraints?.supportedIlluminants.orEmpty()
+        )
         needsUpdate = true
     }
 
@@ -874,6 +890,34 @@ private suspend fun updateCamera2RequestOptions(
     if (needsUpdate) {
         Camera2CameraControl.from(camera.cameraControl)
             .setCaptureRequestOptions(optionsBuilder.build())
+            .ignoreResult()
+    }
+}
+
+/**
+ * Updates the low light boost AE mode in this builder for [flashMode].
+ *
+ * For [FlashMode.LOW_LIGHT_BOOST], when [supportedIlluminants] contains
+ * [Illuminant.LOW_LIGHT_BOOST_AE_MODE], this sets [CaptureRequest.CONTROL_AE_MODE] to
+ * [CameraMetadata.CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY]. Otherwise, this clears
+ * [CaptureRequest.CONTROL_AE_MODE] so that CameraX controls the AE mode.
+ */
+@RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+@ExperimentalCamera2Interop
+internal fun CaptureRequestOptions.Builder.updateLowLightBoostAeMode(
+    flashMode: FlashMode,
+    supportedIlluminants: Set<Illuminant>
+) {
+    if (flashMode == FlashMode.LOW_LIGHT_BOOST &&
+        Illuminant.LOW_LIGHT_BOOST_AE_MODE in supportedIlluminants
+    ) {
+        Log.d(TAG, "Setting LLB with CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY")
+        setCaptureRequestOption(
+            CaptureRequest.CONTROL_AE_MODE,
+            CameraMetadata.CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY
+        )
+    } else {
+        clearCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE)
     }
 }
 
@@ -961,9 +1005,15 @@ fun CameraSessionContext.createUseCaseGroup(
             TAG,
             "Setting initial device rotation to ${initialTransientSettings.deviceRotation}"
         )
+        val viewPortAspectRatio = getViewPortAspectRatio(
+            sensorRotationDegrees =
+            cameraInfo.getSensorRotationDegrees(previewUseCase.targetRotation),
+            sensorRect = cameraInfo.sensorRect,
+            aspectRatio = aspectRatio
+        )
         setViewPort(
             ViewPort.Builder(
-                Rational(aspectRatio.numerator, aspectRatio.denominator),
+                viewPortAspectRatio,
                 // Initialize rotation to Preview's rotation, which comes from Display rotation
                 previewUseCase.targetRotation
             ).build()
@@ -1004,6 +1054,53 @@ fun CameraSessionContext.createUseCaseGroup(
             addEffect(LiveLookEffect.create(CameraEffect.VIDEO_CAPTURE, filtered = false))
         }
     }.build()
+}
+
+/**
+ * Updates [CameraState.isPreviewLandscape] to match the [Preview] output orientation of
+ * [cameraInfo] in [useCaseGroup].
+ */
+@InternalCameraApi
+fun CameraSessionContext.updatePreviewOrientation(
+    cameraInfo: CameraInfo,
+    useCaseGroup: UseCaseGroup
+) {
+    val isPreviewLandscape = useCaseGroup.getPreview()?.let { preview ->
+        isSensorOutputLandscape(
+            sensorRotationDegrees = cameraInfo.getSensorRotationDegrees(preview.targetRotation),
+            sensorRect = cameraInfo.sensorRect
+        )
+    }
+    currentCameraState.update { old ->
+        old.copy(isPreviewLandscape = isPreviewLandscape)
+    }
+}
+
+/**
+ * Returns whether the camera sensor output is landscape after applying the target rotation
+ * ([sensorRotationDegrees]).
+ */
+internal fun isSensorOutputLandscape(sensorRotationDegrees: Int, sensorRect: Rect): Boolean {
+    // If the relative rotation is 0 or 180, the orientation matches the sensor's natural
+    // orientation. If the relative rotation is 90 or 270, the orientation is rotated
+    // (landscape becomes portrait, and vice versa).
+    return (sensorRotationDegrees % 180 == 0) == (sensorRect.width() >= sensorRect.height())
+}
+
+/**
+ * Computes the [ViewPort] aspect ratio oriented to match the camera sensor output after applying
+ * the target rotation ([sensorRotationDegrees]).
+ */
+internal fun getViewPortAspectRatio(
+    sensorRotationDegrees: Int,
+    sensorRect: Rect,
+    aspectRatio: AspectRatio
+): Rational {
+    return if (isSensorOutputLandscape(sensorRotationDegrees, sensorRect)) {
+        Rational(aspectRatio.denominator, aspectRatio.numerator)
+    } else {
+        Rational(aspectRatio.numerator, aspectRatio.denominator)
+    }
 }
 
 /**
@@ -1082,7 +1179,6 @@ fun CameraSessionContext.createVideoUseCase(
     dynamicRange: DynamicRange,
     videoQuality: VideoQuality,
     mirrorMode: MirrorMode,
-    backgroundDispatcher: CoroutineDispatcher,
     // FilmMaster: Slow Motion's high-speed session sets its own size, rate and stabilization.
     highSpeed: Boolean = false
 ): VideoCapture<Recorder> {
@@ -1096,10 +1192,11 @@ fun CameraSessionContext.createVideoUseCase(
                 setAspectRatio(getAspectRatioForUseCase(sensorLandscapeRatio, aspectRatio))
             }
         }
-        .setExecutor(backgroundDispatcher.asExecutor())
         // FilmMaster: codec and bitrate from Camera Extras.
         .let { FilmMasterVideo.applyTo(it, dynamicRange, videoQuality) }
         .apply {
+            (backgroundContext[ContinuationInterceptor] as? CoroutineDispatcher)
+                ?.let { setExecutor(it.asExecutor()).ignoreResult() }
             videoQuality.toQuality()?.let { quality ->
                 // Allow falling back to a lower or higher supported quality rather than crashing
                 // if the requested quality cannot be satisfied by the active stream combination.
@@ -1185,7 +1282,13 @@ private fun CameraSessionContext.createPreviewUseCase(
     }
     when (effectiveStabilizationMode) {
         StabilizationMode.ON -> setPreviewStabilizationEnabled(true)
-        StabilizationMode.OPTICAL -> setOpticalStabilizationModeEnabled(true)
+        StabilizationMode.OPTICAL -> {
+            setOpticalStabilizationModeEnabled(true).ignoreResult()
+            // Explicitly disable preview and video stabilization. If left unset, the camera's
+            //  default applies, which can turn on video stabilization when there isn't a video
+            //  capture use case attached, such as in IMAGE_ONLY mode
+            setPreviewStabilizationEnabled(false)
+        }
         StabilizationMode.OFF -> {
             setOpticalStabilizationModeEnabled(false)
             // Setting this to false in Preview use case will disable video stabilization, even in
@@ -1738,7 +1841,7 @@ suspend fun CameraSessionContext.processVideoControlEvents(
                         { recordEvent: OnVideoRecordEvent ->
                             if (recordEvent is OnVideoRecordEvent.OnVideoRecorded) {
                                 // FilmMaster: Cinematic Pan reports the slowed copy instead.
-                                launch(backgroundDispatcher + NonCancellable) {
+                                launch(backgroundContext + NonCancellable) {
                                     val slowed = slowToHalfSpeed(
                                         context,
                                         filePathGenerator,
@@ -1756,7 +1859,7 @@ suspend fun CameraSessionContext.processVideoControlEvents(
                             // FilmMaster: Single Take shows the video at once and adds stills.
                             event.onVideoRecord(recordEvent)
                             if (recordEvent is OnVideoRecordEvent.OnVideoRecorded) {
-                                launch(backgroundDispatcher + NonCancellable) {
+                                launch(backgroundContext + NonCancellable) {
                                     SingleTake.makeStills(context, recordEvent.savedUri)
                                 }
                             }
@@ -1768,7 +1871,7 @@ suspend fun CameraSessionContext.processVideoControlEvents(
                             event.onVideoRecord(recordEvent)
                             if (recordEvent is OnVideoRecordEvent.OnVideoRecorded) {
                                 val settings = Portrait.settings.value
-                                launch(backgroundDispatcher + NonCancellable) {
+                                launch(backgroundContext + NonCancellable) {
                                     CinematicBlur.finish(context, recordEvent.savedUri, settings)
                                 }
                             }
@@ -1780,7 +1883,7 @@ suspend fun CameraSessionContext.processVideoControlEvents(
                             event.onVideoRecord(recordEvent)
                             val tilts = HorizonLock.finish()
                             if (recordEvent is OnVideoRecordEvent.OnVideoRecorded && tilts != null) {
-                                launch(backgroundDispatcher + NonCancellable) {
+                                launch(backgroundContext + NonCancellable) {
                                     HorizonLock.setWorking(true)
                                     try {
                                         makeLeveled(
@@ -1802,7 +1905,7 @@ suspend fun CameraSessionContext.processVideoControlEvents(
                             event.onVideoRecord(recordEvent)
                             val path = FanCam.finish()
                             if (recordEvent is OnVideoRecordEvent.OnVideoRecorded && path != null) {
-                                launch(backgroundDispatcher + NonCancellable) {
+                                launch(backgroundContext + NonCancellable) {
                                     FanCam.setWorking(true)
                                     try {
                                         makeFanCam(

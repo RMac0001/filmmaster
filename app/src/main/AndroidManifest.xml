@@ -72,6 +72,9 @@
         android:requestLegacyExternalStorage="true"
         android:enableOnBackInvokedCallback="true"
         tools:targetApi="33">
+        <property
+            android:name="android.camera.PROPERTY_COMPAT_OVERRIDE_LANDSCAPE_TO_PORTRAIT"
+            android:value="false" />
         <profileable android:shell="true"/>
         <!-- FilmMaster: Play services fetches Action Pan's subject model at install. -->
         <meta-data
