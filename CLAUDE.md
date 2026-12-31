@@ -130,6 +130,13 @@ Phase 0's capability check decides what later phases can use. If the phone doesn
 
 ## Roadmap doc upkeep
 
+**Status (Dec 31, 2026):** Kotlin 2.3.21 and LiteRT 2.5.0 (Roger asked; before Phase 9). This replaces the older notes that say LiteRT stays at 2.1.4.
+- LiteRT 2.5.0 is built with Kotlin 2.4, which a Kotlin 2.3 compiler can read. Don't go to Kotlin 2.4 or later until a Hilt release can read it: Hilt 2.59.2 to 2.61 stop at 2.3.
+- LiteRT now comes in three parts, `litert`, `litert-api` and `litert-gpu`, each with `isTransitive = false`. Without `litert-gpu` the models quietly run on the CPU, about 9 to 15 times slower.
+- The Eraser needs `GpuOptions(constantTensorSharing = true)`, or 2.5.0 takes 23 s to load big-LaMa instead of 2 s.
+- After changing LiteRT, run `AiModelsTest` and `EditModelsTest` (`core/camera/src/androidTest`) on the phone: they check that AI Zoom uses the GPU and how long the Eraser takes to load.
+- The Android plugin brings its own older Kotlin, so the root `build.gradle.kts` names ours. Context receivers are gone (JCA's `c84db108`, taken early).
+
 When a phase (or a big piece of one) is done, update the roadmap doc (https://claude.ai/artifact/1finNT3Kb6L9gDpxCdzTPW, doc id `05680331-d4b2-4c0b-8b42-0175da878109`) with the Claude Docs tools, all four places:
 1. The Pixel and Samsung feature tables: change finished rows to "Have", partly done rows to "Partial: ...", and dropped rows to "Dropped (Roger's decision, <date>)".
 2. The build plan table: mark the phase "(done <date>)" and list what shipped.
