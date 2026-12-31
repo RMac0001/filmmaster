@@ -35,8 +35,7 @@ import androidx.camera.core.Camera
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
-import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.core.resolutionselector.ResolutionStrategy
+import com.google.jetpackcamera.core.camera.frameStream
 import com.google.jetpackcamera.core.common.FilePathGenerator
 import com.google.jetpackcamera.core.common.saveNewFile
 import java.util.concurrent.Executors
@@ -207,21 +206,8 @@ internal class LongExposureResult(val bitmap: Bitmap, val rotationDegrees: Int, 
  * one thread, which also owns the GPU context the stacking runs in.
  */
 internal class MotionRecorder {
-    val analysis: ImageAnalysis = ImageAnalysis.Builder()
-        .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
-        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-        .setResolutionSelector(
-            ResolutionSelector.Builder()
-                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-                .setResolutionStrategy(
-                    ResolutionStrategy(
-                        FRAME_SIZE,
-                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
-                    )
-                )
-                .build()
-        )
-        .build()
+    val analysis: ImageAnalysis =
+        frameStream(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY, FRAME_SIZE)
 
     private val executor = Executors.newSingleThreadExecutor()
 
