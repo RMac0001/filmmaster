@@ -15,27 +15,17 @@
  */
 package com.google.jetpackcamera.core.camera.looks
 
-import android.graphics.SurfaceTexture
-import android.opengl.EGLSurface
 import android.opengl.GLES11Ext
 import android.opengl.GLES30
-import android.os.Handler
-import android.os.HandlerThread
 import android.util.Log
-import android.util.Size
-import android.view.Surface
 import androidx.camera.core.CameraEffect
-import androidx.camera.core.SurfaceOutput
-import androidx.camera.core.SurfaceProcessor
-import androidx.camera.core.SurfaceRequest
+import com.google.jetpackcamera.core.camera.LiveProcessor
 import com.google.jetpackcamera.core.camera.portrait.EglCore
 import com.google.jetpackcamera.core.camera.portrait.bindSampler
-import com.google.jetpackcamera.core.camera.portrait.textureParameters
-import java.util.concurrent.Executor
 import kotlin.math.abs
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 private const val TAG = "LiveLook"
 
@@ -102,90 +92,23 @@ internal class LiveLookEffect private constructor(
 private class LiveLookProcessor(
     private val filtered: Boolean,
     private val framing: Boolean
-) : SurfaceProcessor {
-    private val thread = HandlerThread("FilmMasterLook").apply { start() }
-    private val handler = Handler(thread.looper)
-    val executor = Executor { handler.post(it) }
-
-    private var egl: EglCore? = null
-    private var released = false
+) : LiveProcessor("FilmMasterLook") {
     private var program = 0
     private var lut = 0
     private var lutParams: FilterParams? = null
-    private var cameraTexture = 0
-    private var surfaceTexture: SurfaceTexture? = null
-    private val stMatrix = FloatArray(16)
     private val outputMatrix = FloatArray(16)
     private val wholeMatrix = FloatArray(16)
     private val mover = FramingMover()
     private val stamp = StampLayer()
     private val stickers = if (filtered) StickerLayer(executor) else null
-    private var inputSize = Size(1, 1)
     private var frames = 0
-    private val outputs = mutableMapOf<SurfaceOutput, Target>()
 
-    private class Target(val surface: EGLSurface, val size: Size, val video: Boolean)
-
-    private fun gl(): EglCore = egl ?: EglCore().also { core ->
-        egl = core
+    override fun setUp(core: EglCore) {
         program = core.program(LookShaders.LIVE)
         lut = lutTexture()
     }
 
-    override fun onInputSurface(request: SurfaceRequest) {
-        if (released) {
-            request.willNotProvideSurface()
-            return
-        }
-        gl().makeCurrentOffscreen()
-        releaseInput()
-        val ids = IntArray(1)
-        GLES30.glGenTextures(1, ids, 0)
-        cameraTexture = ids[0]
-        GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraTexture)
-        textureParameters(GLES11Ext.GL_TEXTURE_EXTERNAL_OES)
-        val st = SurfaceTexture(cameraTexture).apply {
-            setDefaultBufferSize(request.resolution.width, request.resolution.height)
-            setOnFrameAvailableListener({ drawFrame() }, handler)
-        }
-        val surface = Surface(st)
-        surfaceTexture = st
-        inputSize = request.resolution
-        request.provideSurface(surface, executor) {
-            st.release()
-            surface.release()
-            if (surfaceTexture === st) surfaceTexture = null
-        }
-    }
-
-    override fun onOutputSurface(output: SurfaceOutput) {
-        if (released) {
-            output.close()
-            return
-        }
-        val core = gl()
-        val surface = output.getSurface(executor) {
-            outputs.remove(output)?.let { core.destroy(it.surface) }
-            output.close()
-        }
-        outputs[output] = Target(
-            core.windowSurface(surface),
-            output.size,
-            video = output.targets and CameraEffect.VIDEO_CAPTURE != 0
-        )
-    }
-
-    private fun drawFrame() {
-        val core = egl ?: return
-        val st = surfaceTexture ?: return
-        if (released) return
-        core.makeCurrentOffscreen()
-        try {
-            st.updateTexImage()
-        } catch (e: RuntimeException) {
-            return
-        }
-        st.getTransformMatrix(stMatrix)
+    override fun draw(core: EglCore, nanos: Long) {
         stickers?.track(core, cameraTexture, inputSize, framing)
         val filter = if (filtered) Filters.selected.value else null
         if (filter != null && filter.params != lutParams || lutParams == null) {
@@ -195,7 +118,7 @@ private class LiveLookProcessor(
         val strength = if (filter == null) 0f else Filters.strength.value
         val grain = if (filter == null) 0f else Filters.grain.value
         frames = (frames + 1) % GRAIN_FRAMES
-        if (framing) moveFraming(st.timestamp)
+        if (framing) moveFraming(nanos)
         for ((output, target) in outputs) {
             output.updateTransformMatrix(wholeMatrix, stMatrix)
             wholeMatrix.copyInto(outputMatrix)
@@ -213,9 +136,8 @@ private class LiveLookProcessor(
             core.draw(program)
             stickers?.draw(core, target.size, outputMatrix, inputSize, wholeMatrix)
             if (target.video) stamp.draw(core, target.size, wholeMatrix)
-            core.swap(target.surface, st.timestamp)
+            core.swap(target.surface, nanos)
         }
-        core.makeCurrentOffscreen()
     }
 
     /** The part of the sensor's picture an output shows: its middle and its size, as fractions. */
@@ -277,41 +199,11 @@ private class LiveLookProcessor(
         m[13] = shown.y + dy - (m[1] + m[5]) / 2
     }
 
-    private fun releaseInput() {
-        surfaceTexture?.setOnFrameAvailableListener(null)
-        if (cameraTexture != 0) {
-            GLES30.glDeleteTextures(1, intArrayOf(cameraTexture), 0)
-            cameraTexture = 0
-        }
-    }
-
-    /** Releases everything a little later, once CameraX has moved to the next effect. */
-    fun releaseLater() {
-        handler.postDelayed({ release() }, RELEASE_DELAY_MS)
-    }
-
-    private fun release() {
-        if (released) return
-        released = true
+    override fun onRelease() {
         stickers?.close()
-        egl?.let { core ->
-            core.makeCurrentOffscreen()
-            outputs.forEach { (output, target) ->
-                core.destroy(target.surface)
-                output.close()
-            }
-            outputs.clear()
-            releaseInput()
-            // Deleting the context frees the textures and programs made in it.
-            core.release()
-        }
-        egl = null
-        thread.quitSafely()
     }
 
     private companion object {
-        const val RELEASE_DELAY_MS = 3_000L
-
         /** Frames until the dancing grain repeats. */
         const val GRAIN_FRAMES = 61
 

@@ -15,30 +15,24 @@
  */
 package com.google.jetpackcamera.core.camera.portrait
 
-import com.google.jetpackcamera.core.camera.looks.StampLayer
-import com.google.jetpackcamera.core.camera.looks.Upright
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
-import android.opengl.EGLSurface
 import android.opengl.GLES11Ext
 import android.opengl.GLES30
 import android.opengl.Matrix
-import android.os.Handler
-import android.os.HandlerThread
 import android.util.Log
 import android.util.Size
-import android.view.Surface
 import androidx.camera.core.CameraEffect
-import androidx.camera.core.SurfaceOutput
-import androidx.camera.core.SurfaceProcessor
 import androidx.camera.core.SurfaceRequest
+import com.google.jetpackcamera.core.camera.LiveProcessor
+import com.google.jetpackcamera.core.camera.looks.StampLayer
+import com.google.jetpackcamera.core.camera.looks.Upright
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.Segmenter
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.concurrent.Executor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -75,27 +69,15 @@ internal class PortraitEffect private constructor(
     }
 }
 
-private class PortraitProcessor(private val looks: Boolean) : SurfaceProcessor {
-    private val thread = HandlerThread("FilmMasterPortrait").apply { start() }
-    private val handler = Handler(thread.looper)
-    val executor = Executor { handler.post(it) }
-
-    private var egl: EglCore? = null
-    private var released = false
-
+private class PortraitProcessor(private val looks: Boolean) : LiveProcessor("FilmMasterPortrait") {
     // Programs.
     private var copyProgram = 0
     private var uprightProgram = 0
     private var bokehProgram = 0
     private var compositeProgram = 0
 
-    // The camera's input.
-    private var cameraTexture = 0
-    private var surfaceTexture: SurfaceTexture? = null
-    private var inputSurface: Surface? = null
-    private var inputSize = Size(0, 0)
+    /** How far the camera's picture is turned from upright. */
     private var rotation = 0
-    private val stMatrix = FloatArray(16)
 
     // b (texture coordinate before the SurfaceTexture matrix) to the upright mask, and back.
     private val bToQ = FloatArray(16)
@@ -118,7 +100,6 @@ private class PortraitProcessor(private val looks: Boolean) : SurfaceProcessor {
     private var maskSize = Size(1, 1)
     private var smoothedMask: ByteArray? = null
 
-    private val outputs = mutableMapOf<SurfaceOutput, Target>()
     private val outputMatrix = FloatArray(16)
     private val inverseSt = FloatArray(16)
     private val toB = FloatArray(16)
@@ -131,13 +112,10 @@ private class PortraitProcessor(private val looks: Boolean) : SurfaceProcessor {
     private var segmenting = false
     private var frameCount = 0L
 
-    private class Target(val surface: EGLSurface, val size: Size, val video: Boolean)
-
     /** The date/time stamp, on Cinematic Blur's video. */
     private val stamp = StampLayer()
 
-    private fun gl(): EglCore = egl ?: EglCore().also { core ->
-        egl = core
+    override fun setUp(core: EglCore) {
         copyProgram = core.program(PortraitShaders.OES_COPY)
         uprightProgram = core.program(PortraitShaders.OES_UPRIGHT)
         bokehProgram = core.program(PortraitShaders.BOKEH)
@@ -147,67 +125,10 @@ private class PortraitProcessor(private val looks: Boolean) : SurfaceProcessor {
         uploadMask(byteArrayOf(-1), Size(1, 1))
     }
 
-    override fun onInputSurface(request: SurfaceRequest) {
-        if (released) {
-            request.willNotProvideSurface()
-            return
-        }
-        val core = gl()
-        core.makeCurrentOffscreen()
-        releaseInput()
-        val size = request.resolution
-        val ids = IntArray(1)
-        GLES30.glGenTextures(1, ids, 0)
-        cameraTexture = ids[0]
-        GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraTexture)
-        textureParameters(GLES11Ext.GL_TEXTURE_EXTERNAL_OES)
-        val st = SurfaceTexture(cameraTexture).apply {
-            setDefaultBufferSize(size.width, size.height)
-            setOnFrameAvailableListener({ drawFrame() }, handler)
-        }
-        val surface = Surface(st)
-        surfaceTexture = st
-        inputSurface = surface
-        inputSize = size
+    override fun onNewInput(request: SurfaceRequest) =
         request.setTransformationInfoListener(executor) { info -> rotation = info.rotationDegrees }
-        request.provideSurface(surface, executor) {
-            st.release()
-            surface.release()
-            if (surfaceTexture === st) {
-                surfaceTexture = null
-                inputSurface = null
-            }
-        }
-    }
 
-    override fun onOutputSurface(output: SurfaceOutput) {
-        if (released) {
-            output.close()
-            return
-        }
-        val core = gl()
-        val surface = output.getSurface(executor) {
-            outputs.remove(output)?.let { core.destroy(it.surface) }
-            output.close()
-        }
-        outputs[output] = Target(
-            core.windowSurface(surface),
-            output.size,
-            video = output.targets and CameraEffect.VIDEO_CAPTURE != 0
-        )
-    }
-
-    private fun drawFrame() {
-        val core = egl ?: return
-        val st = surfaceTexture ?: return
-        if (released) return
-        core.makeCurrentOffscreen()
-        try {
-            st.updateTexImage()
-        } catch (e: RuntimeException) {
-            return
-        }
-        st.getTransformMatrix(stMatrix)
+    override fun draw(core: EglCore, nanos: Long) {
         frameCount++
         updateMapping()
 
@@ -283,9 +204,8 @@ private class PortraitProcessor(private val looks: Boolean) : SurfaceProcessor {
             )
             core.draw(compositeProgram)
             if (target.video) stamp.draw(core, target.size, outputMatrix)
-            core.swap(target.surface, st.timestamp)
+            core.swap(target.surface, nanos)
         }
-        core.makeCurrentOffscreen()
     }
 
     /** Draws a small upright copy, reads it back and hands it to the segmenter. */
@@ -354,7 +274,7 @@ private class PortraitProcessor(private val looks: Boolean) : SurfaceProcessor {
                     bytes[i] = eased.roundToInt().coerceIn(0, 255).toByte()
                 }
                 smoothedMask = bytes
-                egl?.makeCurrentOffscreen()
+                makeCurrentOffscreen()
                 uploadMask(bytes, size2)
             }
             .addOnCompleteListener(executor) {
@@ -434,44 +354,7 @@ private class PortraitProcessor(private val looks: Boolean) : SurfaceProcessor {
         smallSize = Size(0, 0)
     }
 
-    private fun releaseInput() {
-        surfaceTexture?.setOnFrameAvailableListener(null)
-        if (cameraTexture != 0) {
-            GLES30.glDeleteTextures(1, intArrayOf(cameraTexture), 0)
-            cameraTexture = 0
-        }
-    }
-
-    /** Releases everything a little later, once CameraX has moved to the next effect. */
-    fun releaseLater() {
-        handler.postDelayed({ release() }, RELEASE_DELAY_MS)
-    }
-
-    private fun release() {
-        if (released) return
-        released = true
-        segmenter.close()
-        egl?.let { core ->
-            core.makeCurrentOffscreen()
-            outputs.forEach { (output, target) ->
-                core.destroy(target.surface)
-                output.close()
-            }
-            outputs.clear()
-            releaseInput()
-            releaseSmall()
-            if (analysisTexture != 0) {
-                GLES30.glDeleteFramebuffers(1, intArrayOf(analysisFramebuffer), 0)
-                GLES30.glDeleteTextures(1, intArrayOf(analysisTexture), 0)
-            }
-            GLES30.glDeleteTextures(1, intArrayOf(maskTexture), 0)
-            listOf(copyProgram, uprightProgram, bokehProgram, compositeProgram)
-                .forEach { GLES30.glDeleteProgram(it) }
-            core.release()
-        }
-        egl = null
-        thread.quitSafely()
-    }
+    override fun onRelease() = segmenter.close()
 
     private companion object {
         const val SMALL_DIVISOR = 4
@@ -480,7 +363,6 @@ private class PortraitProcessor(private val looks: Boolean) : SurfaceProcessor {
 
         /** How much of each new mask goes into the shown one. */
         const val EASE = 0.6f
-        const val RELEASE_DELAY_MS = 3_000L
         const val HALF = 0.5f
 
         /** Less of the picture than this counts as nobody there. */
