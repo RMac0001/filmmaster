@@ -7,6 +7,7 @@ Roger's personal Android camera app for his Pixel 10 Pro XL. It is built on Goog
 - **Nothing may cost money.** No paid APIs, subscriptions or cloud services. Use free, on-device tools only: CameraX/Camera2, ML Kit (bundled models), MediaPipe. Gemini API features (Camera Coach, Photo Assist) are out of scope.
 - Personal use only, on one phone. No Play Store concerns.
 - American English spelling in UI text, comments and docs.
+- No repeated code (Roger's rule, Dec 31, 2026). Before writing something, look for a shared function that already does it; when a second place needs the same code, move it into one shared function and use it in both. Code that comes from upstream JCA stays as it is, so merges don't conflict. Shared pieces to use: `mediaFilename` and `saveNewFile` (`core/common`), `exportVideo`, `RecordingSamples`, `LiveProcessor`, `EglCore` and `frameStream` (`core/camera`), `SingleCameraSubMode` for modes, `PanelChip` and `findViewfinder`/`copyFrame` (`ui/components/capture`), `NameField` (`feature/preview`), `EditorViewModel` (`feature/postcapture`).
 - At the start of each phase, show Roger the plan and get his OK before editing files.
 - Commit each working feature with a clear message, so any step can be rolled back.
 
