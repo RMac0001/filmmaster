@@ -51,6 +51,8 @@ Full feature lists and plan: https://claude.ai/artifact/1finNT3Kb6L9gDpxCdzTPW
 | 30 Collage | G10 collage; G11 blending inside a cell. Built with: Its own screen, fed by the gallery's multi-select. Size: Medium |
 | JCA merge, part 2 | The remaining 25 JCA changes, plus newer ones. When: Between two phases, once CameraX 1.8 is stable. Size: Large |
 
+The plan for Phases 9 to 30, with the rules for every phase, Roger's decisions and the details of each phase, is `docs/filmmaster/filmmaster-phase-plan.md`. Read it before planning a phase.
+
 Codes such as A1 in Phases 9 to 30 point to the features writeup, `docs/filmmaster/next-features-writeup.md`.
 
 Phase 0's capability check decides what later phases can use. If the phone doesn't expose something, that feature becomes a FilmMaster-made version or is dropped.
@@ -95,7 +97,7 @@ Phase 0's capability check decides what later phases can use. If the phone doesn
 - Next: Phase 6, AI and polish, starting with the Jetpack update check.
 
 **Status (Dec 24, 2026):** Phase 6 is done (PRs #57–#62). Decision (Dec 24, 2026, Roger): no Content Credentials (self-signed files show as unverified, for a 37 MB library). Don't add it back unless Roger asks.
-- Deps: ARCore 1.58.0; LiteRT 2.1.4 with `isTransitive = false` (2.2.0 and 2.5.0 don't fit: Kotlin version and a namespace clash). Models in `core/camera/src/main/assets/models/`: Real-ESRGAN general x4v3 and DPDFNet 48 kHz. CameraX stays at 1.7.0 (newest stable); the upstream JCA merge needs CameraX 1.8, so it waits for 1.8 stable.
+- Deps: ARCore 1.58.0; LiteRT 2.1.4 with `isTransitive = false` (2.2.0 and 2.5.0 don't fit: Kotlin version and a namespace clash). Models in `core/camera/src/main/assets/models/`: Real-ESRGAN general x4v3 and DPDFNet 48 kHz. CameraX stays at 1.7.0 (newest stable); the upstream JCA merge waits for 1.8 stable only for the last 25 changes. The first 20, up to `ce0494b4`, came before JCA moved to CameraX 1.8, so Phase 9 merges those and stays on 1.7.0 (corrected Dec 31, 2026).
 - Filters, My Filters, Stickers and Doodle (`core/camera/.../looks/`, `tools/FilterSection.kt`, `tools/DoodlePad.kt`): live GL effect, also applied to photos and videos.
 - AR Doodle (`core/camera/.../ardoodle/`, `feature/preview/.../ardoodle/`): its own ARCore screen, opened from the Doodle row in Camera Tools.
 - Teleprompter (`tools/Teleprompter.kt`), a Video row in Camera Tools. Instant View (`smart/InstantView.kt`) and AI Zoom (`core/camera/.../ai/`) are Camera Extras switches, off by default. AI Zoom makes a second photo from about 12x; 3–12 s on the GPU, and the gain is modest.
@@ -128,8 +130,6 @@ Phase 0's capability check decides what later phases can use. If the phone doesn
 - Not yet tried by hand: a real 3D scan, Object with real photos, Measure, the laser against a tape measure, a printed flyer, Selfie Framing with a group, Widescreen sideways, real earbuds, water. Test steps: `docs/filmmaster/phase8-test-steps.md`.
 - Next: Phase 9, JCA merge and groundwork, starting with the Jetpack update check. Keep fixing what Roger's tests turn up. The CameraX 1.8 upgrade and JCA merge part 2 wait for 1.8 stable.
 
-## Roadmap doc upkeep
-
 **Status (Dec 31, 2026):** Kotlin 2.3.21 and LiteRT 2.5.0 (Roger asked; before Phase 9). This replaces the older notes that say LiteRT stays at 2.1.4.
 - LiteRT 2.5.0 is built with Kotlin 2.4, which a Kotlin 2.3 compiler can read. Don't go to Kotlin 2.4 or later until a Hilt release can read it: Hilt 2.59.2 to 2.61 stop at 2.3.
 - LiteRT now comes in three parts, `litert`, `litert-api` and `litert-gpu`, each with `isTransitive = false`. Without `litert-gpu` the models quietly run on the CPU, about 9 to 15 times slower.
@@ -137,6 +137,8 @@ Phase 0's capability check decides what later phases can use. If the phone doesn
 - Eye Contact's models take about 0.2 s a frame on a 4K video, so the editor's preview runs them on their own thread (`EyeFollower`) and moves the newest answer along with the head. Before that the preview played about 4 frames a second and looked stuck. A paused frame waits for its own answer, and saving still works out every frame.
 - After changing LiteRT, run `AiModelsTest` and `EditModelsTest` (`core/camera/src/androidTest`) on the phone: they check that AI Zoom uses the GPU and how long the Eraser takes to load.
 - The Android plugin brings its own older Kotlin, so the root `build.gradle.kts` names ours. Context receivers are gone (JCA's `c84db108`, taken early).
+
+## Roadmap doc upkeep
 
 When a phase (or a big piece of one) is done, update the roadmap doc (https://claude.ai/artifact/1finNT3Kb6L9gDpxCdzTPW, doc id `05680331-d4b2-4c0b-8b42-0175da878109`) with the Claude Docs tools, all four places:
 1. The Pixel and Samsung feature tables: change finished rows to "Have", partly done rows to "Partial: ...", and dropped rows to "Dropped (Roger's decision, <date>)".
