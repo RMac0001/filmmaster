@@ -25,9 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
-import com.google.jetpackcamera.feature.preview.pro.copyFrame
-import com.google.jetpackcamera.feature.preview.pro.findViewfinder
 import com.google.jetpackcamera.feature.preview.pro.luminance
+import com.google.jetpackcamera.ui.components.capture.copyFrame
+import com.google.jetpackcamera.ui.components.capture.findViewfinder
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

@@ -43,10 +43,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import com.google.jetpackcamera.feature.preview.pro.copyFrame
-import com.google.jetpackcamera.feature.preview.pro.findViewfinder
 import com.google.jetpackcamera.model.CaptureReadout
 import com.google.jetpackcamera.model.ManualWhiteBalance
+import com.google.jetpackcamera.ui.components.capture.copyFrame
+import com.google.jetpackcamera.ui.components.capture.findViewfinder
 import kotlin.math.pow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

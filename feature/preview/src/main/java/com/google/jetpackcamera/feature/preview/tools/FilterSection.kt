@@ -15,9 +15,6 @@
  */
 package com.google.jetpackcamera.feature.preview.tools
 
-import com.google.jetpackcamera.core.camera.looks.Stickers
-import com.google.jetpackcamera.core.camera.looks.FaceSticker
-import com.google.jetpackcamera.core.camera.looks.MyStickers
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -27,13 +24,7 @@ import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -42,17 +33,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.google.jetpackcamera.core.camera.looks.FaceSticker
 import com.google.jetpackcamera.core.camera.looks.FilterParams
 import com.google.jetpackcamera.core.camera.looks.Filters
+import com.google.jetpackcamera.core.camera.looks.MyStickers
 import com.google.jetpackcamera.core.camera.looks.PhotoFilter
+import com.google.jetpackcamera.core.camera.looks.Stickers
 import com.google.jetpackcamera.feature.preview.pro.LabeledChips
-import com.google.jetpackcamera.feature.preview.pro.PanelChip
+import com.google.jetpackcamera.feature.preview.pro.NameField
+import com.google.jetpackcamera.ui.components.capture.PanelChip
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -61,7 +52,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val TAG = "FilterRow"
-private const val MAX_NAME_LENGTH = 24
 private const val PICKED_PHOTO_SIDE = 512
 
 /**
@@ -149,25 +139,7 @@ internal fun FilterSection(
             Filters.select(filter)
             made = null
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it.take(MAX_NAME_LENGTH) },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                placeholder = { Text("Filter name") },
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Words,
-                    imeAction = ImeAction.Done
-                ),
-                keyboardActions = KeyboardActions(onDone = { save() }),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
-                )
-            )
-            TextButton(onClick = { save() }) { Text("Save", color = Color.White) }
-        }
+        NameField(name, "Filter name", onChange = { name = it }, onSave = { save() })
     }
     if (selected != null) {
         LabeledChips("Strength") {

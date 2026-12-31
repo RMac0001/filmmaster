@@ -15,12 +15,6 @@
  */
 package com.google.jetpackcamera.feature.preview.pro
 
-import com.google.jetpackcamera.core.camera.RawStack
-import androidx.compose.runtime.collectAsState
-import com.google.jetpackcamera.model.ProPreset
-import androidx.compose.foundation.layout.width
-import com.google.jetpackcamera.model.ProCaptureOptions
-import com.google.jetpackcamera.model.PhysicalLens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -31,13 +25,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.jetpackcamera.core.camera.RawStack
 import com.google.jetpackcamera.model.CaptureReadout
 import com.google.jetpackcamera.model.KELVIN_RANGE
 import com.google.jetpackcamera.model.ManualControlRanges
@@ -58,7 +53,11 @@ import com.google.jetpackcamera.model.ManualControls
 import com.google.jetpackcamera.model.ManualExposure
 import com.google.jetpackcamera.model.ManualFocus
 import com.google.jetpackcamera.model.ManualWhiteBalance
+import com.google.jetpackcamera.model.PhysicalLens
+import com.google.jetpackcamera.model.ProCaptureOptions
+import com.google.jetpackcamera.model.ProPreset
 import com.google.jetpackcamera.model.WhiteBalancePreset
+import com.google.jetpackcamera.ui.components.capture.PanelChip
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -338,20 +337,6 @@ private fun AutoManualChips(isAuto: Boolean, onAuto: () -> Unit, onManual: () ->
         PanelChip("Auto", isAuto, onAuto)
         PanelChip("Manual", !isAuto, onManual)
     }
-}
-
-@Composable
-internal fun PanelChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-        colors = FilterChipDefaults.filterChipColors(
-            labelColor = Color.White,
-            selectedLabelColor = Color.Black,
-            selectedContainerColor = Color.White
-        )
-    )
 }
 
 @Composable

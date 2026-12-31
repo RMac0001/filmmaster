@@ -15,12 +15,6 @@
  */
 package com.google.jetpackcamera.ui.components.capture
 
-import kotlinx.coroutines.withTimeoutOrNull
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitEachGesture
-import kotlinx.coroutines.flow.MutableSharedFlow
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -36,8 +30,11 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -60,6 +57,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -75,7 +73,9 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 // FilmMaster: Phase 1 camera-screen extras: self-timer, level, shutter sound and haptics.
 
@@ -236,12 +236,17 @@ internal fun rememberShutterFeedback(): ShutterFeedback {
     return feedback
 }
 
-/** Top-bar button that cycles the timer Off, 3 s, 10 s. */
+/** A round top-bar button, filled in while [on]. */
 @Composable
-fun CaptureTimerButton(state: CaptureTimerState, modifier: Modifier = Modifier) {
-    val on = state.seconds > 0
+private fun ToggleIcon(
+    on: Boolean,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    icon: @Composable () -> Unit
+) {
     IconButton(
-        onClick = state::cycle,
+        onClick = onClick,
         modifier = modifier
             .size(CaptureExtrasTokens.ButtonSize)
             .clip(CircleShape)
@@ -252,9 +257,20 @@ fun CaptureTimerButton(state: CaptureTimerState, modifier: Modifier = Modifier) 
                     Modifier
                 }
             )
-            .semantics {
-                contentDescription = if (on) "Timer ${state.seconds} seconds" else "Timer off"
-            }
+            .semantics { contentDescription = description },
+        content = icon
+    )
+}
+
+/** Top-bar button that cycles the timer Off, 3 s, 10 s. */
+@Composable
+fun CaptureTimerButton(state: CaptureTimerState, modifier: Modifier = Modifier) {
+    val on = state.seconds > 0
+    ToggleIcon(
+        on = on,
+        description = if (on) "Timer ${state.seconds} seconds" else "Timer off",
+        onClick = state::cycle,
+        modifier = modifier
     ) {
         Box(contentAlignment = Alignment.Center) {
             val color = if (on) Color.White else CaptureExtrasTokens.IconOff
@@ -441,19 +457,11 @@ val LocalRemoteShutter = staticCompositionLocalOf<MutableSharedFlow<Boolean>?> {
 @Composable
 fun BurstButton(state: BurstState, modifier: Modifier = Modifier) {
     val on = state.enabled
-    IconButton(
+    ToggleIcon(
+        on = on,
+        description = if (on) "Burst on" else "Burst off",
         onClick = state::toggle,
         modifier = modifier
-            .size(CaptureExtrasTokens.ButtonSize)
-            .clip(CircleShape)
-            .then(
-                if (on) {
-                    Modifier.background(CaptureExtrasTokens.OnBackground, CircleShape)
-                } else {
-                    Modifier
-                }
-            )
-            .semantics { contentDescription = if (on) "Burst on" else "Burst off" }
     ) {
         val color = if (on) Color.White else CaptureExtrasTokens.IconOff
         Canvas(Modifier.size(CaptureExtrasTokens.IconSize)) {

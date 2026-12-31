@@ -21,12 +21,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,10 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.google.jetpackcamera.model.ProPreset
+import com.google.jetpackcamera.ui.components.capture.PanelChip
 
 // FilmMaster: Pro presets and the dial editor (Phase 2 group 4).
 
@@ -82,25 +77,7 @@ internal fun PresetsRow(
                 naming = false
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it.take(MAX_NAME_LENGTH) },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                placeholder = { Text("Preset name") },
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Words,
-                    imeAction = ImeAction.Done
-                ),
-                keyboardActions = KeyboardActions(onDone = { save() }),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
-                )
-            )
-            TextButton(onClick = { save() }) { Text("Save", color = Color.White) }
-        }
+        NameField(name, "Preset name", onChange = { name = it }, onSave = { save() })
     }
 }
 
@@ -162,4 +139,3 @@ private fun <T> List<T>.swap(i: Int, j: Int): List<T> = toMutableList().apply {
 }
 
 private val Dim = Color.White.copy(alpha = 0.3f)
-private const val MAX_NAME_LENGTH = 24

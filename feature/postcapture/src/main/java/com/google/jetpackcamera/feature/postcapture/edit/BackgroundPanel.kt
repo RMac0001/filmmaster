@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.dp
 import com.google.jetpackcamera.core.camera.edit.Backdrop
+import com.google.jetpackcamera.ui.components.capture.PanelChip
 import kotlin.math.roundToInt
 
 /** FilmMaster: the plain backgrounds offered. */
@@ -65,13 +66,13 @@ internal fun BackgroundPanel(
 ) {
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { it?.let(onPhoto) }
     ChipRow {
-        EditorChip("Original", backdrop == Backdrop.Original) { onChange(true, Backdrop.Original) }
-        EditorChip("Transparent", backdrop == Backdrop.Clear) { onChange(true, Backdrop.Clear) }
-        EditorChip("Blur", backdrop is Backdrop.Blur) { onChange(true, Backdrop.Blur(FIRST_BLUR)) }
-        EditorChip("Color", backdrop is Backdrop.Solid) {
+        PanelChip("Original", backdrop == Backdrop.Original) { onChange(true, Backdrop.Original) }
+        PanelChip("Transparent", backdrop == Backdrop.Clear) { onChange(true, Backdrop.Clear) }
+        PanelChip("Blur", backdrop is Backdrop.Blur) { onChange(true, Backdrop.Blur(FIRST_BLUR)) }
+        PanelChip("Color", backdrop is Backdrop.Solid) {
             onChange(true, Backdrop.Solid(BackdropColor.WHITE.color))
         }
-        EditorChip("Photo", backdrop is Backdrop.Photo) {
+        PanelChip("Photo", backdrop is Backdrop.Photo) {
             picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
         }
     }
@@ -86,7 +87,7 @@ internal fun BackgroundPanel(
         )
         is Backdrop.Solid -> ChipRow {
             BackdropColor.entries.forEach {
-                EditorChip(it.label, backdrop.color == it.color) {
+                PanelChip(it.label, backdrop.color == it.color) {
                     onChange(true, Backdrop.Solid(it.color))
                 }
             }
@@ -97,7 +98,7 @@ internal fun BackgroundPanel(
         )
         else -> Text("Tap a subject to leave it out or put it back", color = EditorTokens.Hint)
     }
-    ChipRow { CutoutUse.entries.forEach { EditorChip(it.label, false) { onCutout(it) } } }
+    ChipRow { CutoutUse.entries.forEach { PanelChip(it.label, false) { onCutout(it) } } }
 }
 
 /** Gray squares where a see-through [picture] is on the screen. */

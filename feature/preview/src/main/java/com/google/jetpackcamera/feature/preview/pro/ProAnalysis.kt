@@ -15,13 +15,11 @@
  */
 package com.google.jetpackcamera.feature.preview.pro
 
-import android.graphics.ColorMatrixColorFilter
-import android.graphics.ColorMatrix
-import android.graphics.Paint
 import android.graphics.Bitmap
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.view.TextureView
-import android.view.View
-import android.view.ViewGroup
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
@@ -45,6 +43,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.google.jetpackcamera.ui.components.capture.copyFrame
+import com.google.jetpackcamera.ui.components.capture.findViewfinder
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -235,33 +235,3 @@ private fun peakingMask(frame: Bitmap): Bitmap {
 }
 
 private const val MAX_STRENGTH = 1020
-
-/** The camera viewfinder's TextureView: the largest ready one in this window. */
-internal fun findViewfinder(root: View): TextureView? {
-    var best: TextureView? = null
-    fun visit(v: View) {
-        if (v is TextureView) {
-            if (v.isShown && v.isAvailable && v.width > 0 && v.height > 0 &&
-                v.width * v.height > (best?.let { it.width * it.height } ?: 0)
-            ) {
-                best = v
-            }
-        } else if (v is ViewGroup) {
-            for (i in 0 until v.childCount) visit(v.getChildAt(i))
-        }
-    }
-    visit(root.rootView)
-    return best
-}
-
-internal fun copyFrame(textureView: TextureView, maxSide: Int): Bitmap? {
-    val scale = minOf(1f, maxSide.toFloat() / maxOf(textureView.width, textureView.height))
-    return try {
-        textureView.getBitmap(
-            (textureView.width * scale).toInt().coerceAtLeast(1),
-            (textureView.height * scale).toInt().coerceAtLeast(1)
-        )
-    } catch (e: RuntimeException) {
-        null
-    }
-}

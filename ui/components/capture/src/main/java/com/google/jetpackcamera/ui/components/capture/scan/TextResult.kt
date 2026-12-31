@@ -161,10 +161,8 @@ internal fun TextResult(picture: Bitmap, onClose: () -> Unit, status: ScanStatus
             val fit = with(density) {
                 fitTransform(picture.width, picture.height, maxWidth.toPx(), maxHeight.toPx())
             }
-            Image(
-                bitmap = remember(picture) { picture.asImageBitmap() },
-                contentDescription = "Frozen picture",
-                contentScale = ContentScale.Fit,
+            FrozenPicture(
+                picture = picture,
                 modifier = Modifier.fillMaxSize()
             )
             val found = lines
@@ -380,6 +378,17 @@ internal fun shareText(context: Context, text: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     context.startActivity(
         Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+}
+
+/** The viewfinder picture the results are about, all of it. */
+@Composable
+internal fun FrozenPicture(picture: Bitmap, modifier: Modifier) {
+    Image(
+        bitmap = remember(picture) { picture.asImageBitmap() },
+        contentDescription = "Frozen picture",
+        contentScale = ContentScale.Fit,
+        modifier = modifier
     )
 }
 

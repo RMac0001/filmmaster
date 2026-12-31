@@ -21,6 +21,7 @@ import com.google.jetpackcamera.core.camera.portrait.BlurStyle
 import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_F_NUMBERS
 import com.google.jetpackcamera.core.camera.portrait.PortraitLight
 import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
+import com.google.jetpackcamera.ui.components.capture.PanelChip
 
 /** FilmMaster: Phase 8, the lens blur, for photos and videos. [hint] says how to move the focus. */
 @Composable
@@ -31,10 +32,10 @@ internal fun BlurPanel(
 ) {
     val now = blur ?: PortraitSettings(light = PortraitLight.NATURAL, retouch = false)
     ChipRow {
-        EditorChip("Off", blur == null) { onChange(null) }
+        PanelChip("Off", blur == null) { onChange(null) }
         PORTRAIT_F_NUMBERS.forEach { f ->
             val label = if (f % 1f == 0f) "f/${f.toInt()}" else "f/$f"
-            EditorChip(label, blur?.fNumber == f) { onChange(now.copy(fNumber = f)) }
+            PanelChip(label, blur?.fNumber == f) { onChange(now.copy(fNumber = f)) }
         }
     }
     if (blur == null) {
@@ -43,14 +44,14 @@ internal fun BlurPanel(
     }
     ChipRow {
         BlurStyle.entries.forEach { style ->
-            EditorChip(style.label, blur.style == style) { onChange(blur.copy(style = style)) }
+            PanelChip(style.label, blur.style == style) { onChange(blur.copy(style = style)) }
         }
     }
     ChipRow {
-        EditorChip("Focus on Subject", !blur.onBackground) {
+        PanelChip("Focus on Subject", !blur.onBackground) {
             onChange(blur.copy(onBackground = false))
         }
-        EditorChip("Focus on Background", blur.onBackground) {
+        PanelChip("Focus on Background", blur.onBackground) {
             // The light looks are made for the subject.
             onChange(blur.copy(onBackground = true, light = PortraitLight.NATURAL))
         }

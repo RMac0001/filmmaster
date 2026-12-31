@@ -18,6 +18,7 @@ package com.google.jetpackcamera.feature.postcapture.edit
 import androidx.compose.runtime.Composable
 import com.google.jetpackcamera.core.camera.edit.EditLook
 import com.google.jetpackcamera.core.camera.looks.Texture
+import com.google.jetpackcamera.ui.components.capture.PanelChip
 import kotlin.math.roundToInt
 
 /** FilmMaster: Phase 8, film grain and textures, for photos and videos. */
@@ -37,7 +38,7 @@ internal fun TexturePanel(
     )
     ChipRow {
         Texture.entries.forEach { texture ->
-            EditorChip(texture.label, look.texture == texture) {
+            PanelChip(texture.label, look.texture == texture) {
                 onChange(true, look.copy(texture = texture))
             }
         }
