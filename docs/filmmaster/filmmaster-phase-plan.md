@@ -85,7 +85,7 @@ Code notes:
 - JCA's top bar gains `topBarLeadingContent`, which suits the status icons.
 - Match Pixel's colors and motion as closely as possible (decision 2).
 
-**Screenshots needed first:** recording and paused; the front camera; the phone held sideways. Files: `recording.png`, `recording-paused.png`, `front-camera.png`, `sideways.png`.
+**Screenshots (taken December 31, 2026):** recording and paused; the phone held sideways. Files: `recording.png`, `recording-paused.png`, `sideways.png`. The front camera wasn't captured; it is optional.
 
 ### Phase 11: Modes and Sheets
 
@@ -100,7 +100,7 @@ Details:
 - Keep 1:1 beside Pixel's two ratios. Leave room for a More button, since Phase 20 adds shapes.
 - Motion Photo stays Off by default (Roger, December 24), though Pixel uses Auto. Give Top Shot its own switch.
 
-**Screenshots needed first:** Night Sight, Portrait and Time Lapse, each with its settings sheet. Files: `night-sight.png`, `portrait.png`, `time-lapse.png`, and the same names ending in `-settings.png`.
+**Screenshots (taken December 31, 2026):** Night Sight, Portrait and Time Lapse, each with its settings sheet. Files: `night-sight.png`, `portrait.png`, `time-lapse.png`, and the same names ending in `-settings.png`. `sideways-settings.png` shows a sheet with the phone held sideways.
 
 ### Phase 12: Controls Panel
 
@@ -118,7 +118,7 @@ Details:
 - Each dial has its own end icons.
 
 **Test first:** Shadows must change the saved photo, not only the viewfinder. If it can't, move it to Phase 18.
-**Screenshot needed first:** the quick access sliders. File: `quick-access-sliders.png`.
+**Screenshots (taken December 31, 2026):** the quick access sliders and the settings page that chooses them. Files: `quick-access-sliders.png`, `quick-access-controls.png`.
 
 ### Phase 13: Settings Page
 
@@ -131,7 +131,7 @@ Details:
 - **I1** choose and reorder tools
 - Turn the grid off by default, like Pixel
 
-**Screenshot needed first:** the Video group on the full settings page. File: `camera-settings-video.png`.
+**Screenshot (taken December 31, 2026):** the Video group on the full settings page. File: `camera-settings-video.png`.
 
 ### Phase 14: Quick Opening and Buttons
 
@@ -319,14 +319,14 @@ Photo, Video, Night, Portrait, Dual, Panorama, Slow Motion, Time Lapse, RAW, Pro
 They are in `C:\Users\roger\AndroidStudioProjects\FilmMaster-reference`, a folder beside the project, on Roger's computer:
 
 - `pixel-camera-layout-reference.png`: 18 labeled screens in one picture.
-- `pixel-camera\`: Pixel Camera's screens at full size, some with an `.xml` file giving the position of each item. The screenshots that Phases 10 to 13 need go here too, under the file names given in each phase.
+- `pixel-camera\`: Pixel Camera's screens at full size, some with an `.xml` file giving the position of each item. The screenshots for Phases 10 to 13 are here too, under the file names given in each phase.
 - `filmmaster-dec-31\`: FilmMaster's own screens before the new layout.
-- `README.md`: what each picture shows and which are still to be taken.
+- `README.md`: what each picture shows.
 
 The pictures show the inside of a home and a person's face, and the repo is public. Never commit them or copy them into the project folder.
 
-At the start of Phases 10 to 13, check that folder for the phase's screenshots. If one is missing, ask Roger before planning around it.
+At the start of Phases 10 to 13, look at the phase's screenshots there. If the folder is missing, ask Roger.
 
 ## Open items for Roger
 
-1. The screenshots listed in Phases 10 to 13, saved in the `pixel-camera` part of the reference folder.
+None. The screenshots for Phases 10 to 13 were taken on December 31, 2026.
