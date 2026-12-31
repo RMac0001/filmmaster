@@ -109,6 +109,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.tracing.Trace
 import com.google.jetpackcamera.model.CaptureEvent
@@ -123,6 +124,7 @@ import com.google.jetpackcamera.ui.components.capture.CaptureScaffoldDefaults
 import com.google.jetpackcamera.ui.components.capture.CaptureScaffoldLayout
 import com.google.jetpackcamera.ui.components.capture.LOADING_CAPTURE_UI_STATE_SKELETON
 import com.google.jetpackcamera.ui.components.capture.PauseResumeToggleButton
+import com.google.jetpackcamera.ui.components.capture.isPhoneLocked
 import com.google.jetpackcamera.ui.components.capture.rememberCaptureScaffoldState
 import com.google.jetpackcamera.ui.debug.DebugOverlay
 import com.google.jetpackcamera.ui.debug.DebugUiState
@@ -626,7 +628,8 @@ fun PreviewScreen(
                                 onSave = viewModel::saveFilter,
                                 onDelete = viewModel::deleteFilter
                             )
-                            if (proVideoMode) {
+                            // The script may be private, so a locked phone doesn't offer it.
+                            if (proVideoMode && !LocalContext.current.isPhoneLocked) {
                                 TeleprompterSection(
                                     on = prompterOn,
                                     onChange = { prompterOn = it },

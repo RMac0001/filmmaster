@@ -127,6 +127,39 @@ class LocalMediaRepositoryTest {
         assertThat((result as MediaDescriptor.Content.Video).uri).isEqualTo(videoUrl)
     }
 
+    // FilmMaster: the camera over the lock screen (A2).
+    @Test
+    fun hideUpTo_showsOnlyTheSessionsShots_untilUnlocked() = runTest {
+        val images = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val videos = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        // The older photo has the newest date, so only the counter can tell them apart.
+        val older = fakeContentProvider.insert(images, createContentValues(dateAdded = 9000L))!!
+        val session = LocalMediaRepository(
+            context,
+            testDispatcher,
+            filePathGenerator,
+            hideUpTo = older.lastPathSegment!!.toLong()
+        ).apply { setThumbnailLoader(fakeThumbnailLoader) }
+
+        assertThat(session.olderMediaHidden.value).isTrue()
+        assertThat(session.lastCapturedMedia.value).isEqualTo(MediaDescriptor.None)
+        assertThat(session.currentMedia.value).isEqualTo(MediaDescriptor.None)
+        assertThat(session.getCapturedMediaList()).isEmpty()
+
+        val photo = fakeContentProvider.insert(images, createContentValues(dateAdded = 1L))!!
+        val video = fakeContentProvider.insert(videos, createContentValues(dateAdded = 2L))!!
+        session.refreshLastCapturedMedia()
+        assertThat((session.lastCapturedMedia.value as MediaDescriptor.Content).uri)
+            .isEqualTo(video)
+        assertThat(session.getCapturedMediaList().map { it.uri })
+            .containsExactly(video, photo).inOrder()
+
+        session.showOlderMedia()
+        assertThat(session.olderMediaHidden.value).isFalse()
+        assertThat(session.getCapturedMediaList().map { it.uri }).contains(older)
+        session.close()
+    }
+
     @Test
     fun ioCoroutineContext_propagatesElementsAndIgnoresJob() = runTest {
         // Given a repository whose context has a custom element and an already-cancelled Job

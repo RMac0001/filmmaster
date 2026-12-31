@@ -186,6 +186,15 @@ class PostCaptureViewModel @Inject constructor(
         }
     }
 
+    /** FilmMaster: true over the lock screen, until [showOlder]. */
+    val olderHidden: StateFlow<Boolean> = mediaRepository.olderMediaHidden
+
+    /** FilmMaster: lists the shots from before the lock screen camera opened too. */
+    fun showOlder() {
+        mediaRepository.showOlderMedia()
+        viewModelScope.launch { capturedMediaList.value = mediaRepository.getCapturedMediaList() }
+    }
+
     /** FilmMaster: stops the video, so Clean Up's own sound can be heard. */
     fun pauseVideo() {
         player?.pause()

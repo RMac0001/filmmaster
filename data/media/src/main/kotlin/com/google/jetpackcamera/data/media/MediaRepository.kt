@@ -18,6 +18,7 @@ package com.google.jetpackcamera.data.media
 import android.net.Uri
 import com.google.jetpackcamera.model.Media
 import com.google.jetpackcamera.model.MediaDescriptor
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -68,4 +69,10 @@ interface MediaRepository {
      * loaded.
      */
     suspend fun getCapturedMediaList(): List<MediaDescriptor.Content> = emptyList()
+
+    /** FilmMaster: true while shots from before the lock screen camera opened are left out. */
+    val olderMediaHidden: StateFlow<Boolean> get() = MutableStateFlow(false)
+
+    /** FilmMaster: brings the older shots back, once the phone is unlocked. */
+    fun showOlderMedia() {}
 }

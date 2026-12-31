@@ -55,6 +55,7 @@ import com.google.jetpackcamera.model.MediaDescriptor
 import com.google.jetpackcamera.ui.components.capture.PillSnackbarHost
 import com.google.jetpackcamera.ui.components.capture.TestableSnackbar
 import com.google.jetpackcamera.ui.components.capture.turnUpright
+import com.google.jetpackcamera.ui.components.capture.whenUnlocked
 import com.google.jetpackcamera.ui.controller.SnackBarController
 import com.google.jetpackcamera.ui.uistate.SnackBarUiState
 
@@ -84,6 +85,8 @@ fun PostCaptureScreen(
     val items by viewModel.mediaList.collectAsState()
     val current by viewModel.currentMedia.collectAsState()
     val shown by viewModel.shownMedia.collectAsState()
+    val olderHidden by viewModel.olderHidden.collectAsState()
+    val activity = LocalActivity.current
     val cleanUpViewModel: CleanUpViewModel = hiltViewModel()
     val cleanUp by cleanUpViewModel.state.collectAsState()
     val photoEditor: PhotoEditorViewModel = hiltViewModel()
@@ -101,7 +104,6 @@ fun PostCaptureScreen(
     BackHandler(enabled = sideways && !closing, onBack = close)
     if (closing) {
         val leave by rememberUpdatedState(onNavigateBack)
-        val activity = LocalActivity.current
         LaunchedEffect(Unit) {
             activity?.turnUpright()
             leave()
@@ -133,7 +135,12 @@ fun PostCaptureScreen(
                     }
                 },
                 onSave = viewModel::saveCurrentMedia,
-                onDelete = { viewModel.deleteCurrentMedia(close) }
+                onDelete = { viewModel.deleteCurrentMedia(close) },
+                onUnlockOlder = if (olderHidden) {
+                    { activity?.whenUnlocked { viewModel.showOlder() } }
+                } else {
+                    null
+                }
             )
         )
         ViewerSnackbar(snackBarUiState, viewModel.snackBarController)

@@ -44,6 +44,7 @@ import com.google.jetpackcamera.core.camera.looks.Stickers
 import com.google.jetpackcamera.feature.preview.pro.LabeledChips
 import com.google.jetpackcamera.feature.preview.pro.NameField
 import com.google.jetpackcamera.ui.components.capture.PanelChip
+import com.google.jetpackcamera.ui.components.capture.isPhoneLocked
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -161,8 +162,10 @@ internal fun StickerSection(onDraw: (() -> Unit)?, onOpenAr: () -> Unit) {
     val sticker by Stickers.sticker.collectAsState()
     val strokes by Stickers.strokes.collectAsState()
     // FilmMaster: the ones cut out in the photo editor (Phase 7).
-    val mine by MyStickers.all.collectAsState()
     val context = LocalContext.current
+    val all by MyStickers.all.collectAsState()
+    // They are cut out of older photos, so they stay hidden while the phone is locked.
+    val mine = if (context.isPhoneLocked) emptyList() else all
     LaunchedEffect(Unit) { MyStickers.load(context) }
     if (onDraw != null) {
         LabeledChips("Stickers") {

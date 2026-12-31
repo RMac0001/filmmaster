@@ -158,6 +158,15 @@ class FakeContentProvider : ContentProvider() {
                 }
             }
 
+            // FilmMaster: "GENERATION_ADDED > n"; an item's place in line stands in for its counter.
+            Regex("${MediaStore.MediaColumns.GENERATION_ADDED} > (\\d+)")
+                .find(selection.orEmpty())?.let { found ->
+                    val limit = found.groupValues[1].toLong()
+                    filteredMedia = filteredMedia.filter {
+                        Uri.parse(it.key).lastPathSegment!!.toLong() > limit
+                    }
+                }
+
             val sortedMedia = filteredMedia
                 .sortedByDescending {
                     it.value.getAsLong(MediaStore.MediaColumns.DATE_ADDED) ?: 0L

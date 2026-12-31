@@ -49,6 +49,7 @@ import com.google.jetpackcamera.core.camera.looks.LiveSticker
 import com.google.jetpackcamera.core.camera.looks.MySticker
 import com.google.jetpackcamera.core.camera.looks.MyStickers
 import com.google.jetpackcamera.ui.components.capture.PanelChip
+import com.google.jetpackcamera.ui.components.capture.isPhoneLocked
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlinx.coroutines.launch
@@ -165,8 +166,10 @@ internal fun StickerPanel(
     onAdd: (LiveSticker) -> Unit,
     onRemove: () -> Unit
 ) {
-    val mine by MyStickers.all.collectAsState()
     val context = LocalContext.current
+    val all by MyStickers.all.collectAsState()
+    // They are cut out of older photos, so they stay hidden while the phone is locked.
+    val mine = if (context.isPhoneLocked) emptyList() else all
     LaunchedEffect(Unit) { MyStickers.load(context) }
     ChipRow {
         mine.forEach { PanelChip(it.label, false) { onAdd(it) } }

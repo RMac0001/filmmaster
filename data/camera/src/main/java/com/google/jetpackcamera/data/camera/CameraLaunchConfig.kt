@@ -43,7 +43,9 @@ data class CameraLaunchConfig(
     val externalCaptureMode: ExternalCaptureMode = ExternalCaptureMode.Standard,
     val debugSettings: DebugSettings = DebugSettings(),
     // FilmMaster: the mode a camera shortcut asks for, or null to open as usual.
-    val openMode: CaptureMode? = null
+    val openMode: CaptureMode? = null,
+    // FilmMaster: opened over the lock screen, so older shots stay hidden.
+    val overLockScreen: Boolean = false
 )
 
 /**
@@ -59,6 +61,7 @@ internal fun Intent.toExternalCaptureMode(): ExternalCaptureMode = when (action)
         } else {
             ExternalCaptureMode.Standard
         }
+    MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE,
     MediaStore.INTENT_ACTION_VIDEO_CAMERA -> ExternalCaptureMode.Standard
     else -> {
         if (action != null) {
@@ -75,7 +78,8 @@ internal fun Intent.toExternalCaptureMode(): ExternalCaptureMode = when (action)
 internal fun Intent.toOpenMode(): CaptureMode? = when {
     flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> null
     toExternalCaptureMode() != ExternalCaptureMode.Standard -> null
-    action == MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA -> CaptureMode.STANDARD
+    action == MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA ||
+        action == MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE -> CaptureMode.STANDARD
     action == MediaStore.INTENT_ACTION_VIDEO_CAMERA -> CaptureMode.VIDEO_ONLY
     else -> null
 }
@@ -138,12 +142,16 @@ class CameraLaunchConfigProvider @Inject constructor() {
     /**
      * Updates the configuration by parsing the provided [intent].
      */
-    fun setIntent(intent: Intent?) {
-        if (intent == null) return
+    fun setIntent(intent: Intent?, overLockScreen: Boolean = false) {
+        if (intent == null) {
+            _config.update { it.copy(overLockScreen = overLockScreen) }
+            return
+        }
         _config.value = CameraLaunchConfig(
             externalCaptureMode = intent.toExternalCaptureMode(),
             debugSettings = intent.toDebugSettings(),
-            openMode = intent.toOpenMode()
+            openMode = intent.toOpenMode(),
+            overLockScreen = overLockScreen
         )
     }
 
