@@ -15,19 +15,20 @@
  */
 package com.google.jetpackcamera.core.camera.group
 
-import com.google.jetpackcamera.core.camera.writeNew
 import android.content.ContentResolver
-import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
-import android.provider.MediaStore
+import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import com.google.jetpackcamera.core.common.mediaFilename
+import com.google.jetpackcamera.core.common.saveNewFile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+private const val TAG = "GroupShot"
 
 /** FilmMaster: Photo mode's group photo helpers (Camera Tools > Group). */
 enum class GroupShot(val label: String) {
@@ -78,14 +79,12 @@ internal fun exifDegrees(jpeg: ByteArray): Int = try {
 internal fun readPhoto(resolver: ContentResolver, uri: Uri): ByteArray? =
     resolver.openInputStream(uri)?.use { it.readBytes() }
 
-/** Saves [bitmap] as a new JPEG photo in the camera folder, labeled [prefix]. */
-internal fun saveGroupPhoto(resolver: ContentResolver, bitmap: Bitmap, prefix: String): Uri? {
-    val values = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, mediaFilename(prefix, ".jpg"))
-        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-        put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/Camera")
+/** Saves [bitmap] as a new JPEG photo in the camera folder, labeled [prefix]; null when that fails. */
+internal fun saveGroupPhoto(resolver: ContentResolver, bitmap: Bitmap, prefix: String): Uri? = try {
+    resolver.saveNewFile(mediaFilename(prefix, ".jpg"), "image/jpeg") {
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it)
     }
-    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-    resolver.writeNew(uri) { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-    return uri
+} catch (e: Exception) {
+    Log.e(TAG, "Couldn't save the $prefix photo", e)
+    null
 }

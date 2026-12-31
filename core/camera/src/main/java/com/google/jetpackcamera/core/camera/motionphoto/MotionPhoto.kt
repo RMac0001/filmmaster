@@ -15,23 +15,21 @@
  */
 package com.google.jetpackcamera.core.camera.motionphoto
 
-import androidx.media3.common.util.UnstableApi
-import androidx.annotation.OptIn
-import com.google.jetpackcamera.core.camera.rewrite
-import com.google.jetpackcamera.core.camera.writeNew
 import android.content.ContentResolver
-import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.Image
 import android.net.Uri
 import android.os.SystemClock
-import android.provider.MediaStore
 import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.muxer.MuxerUtil
 import com.google.jetpackcamera.core.camera.looks.Upright
+import com.google.jetpackcamera.core.camera.rewrite
 import com.google.jetpackcamera.core.camera.timelapse.TimeLapseEncoder
 import com.google.jetpackcamera.core.common.mediaFilename
+import com.google.jetpackcamera.core.common.saveNewFile
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -42,11 +40,11 @@ import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * FilmMaster: Motion Photos and Top Shot (Phase 5).
@@ -261,19 +259,10 @@ object MotionPhoto {
     }
 
     /** Saves [photo] as a new photo in the camera folder, for Top Shot. */
-    internal fun saveExtraPhoto(resolver: ContentResolver, photo: Bitmap): Uri? {
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, mediaFilename("topshot", ".jpg"))
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/Camera")
-        }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: return null
-        resolver.writeNew(uri) {
+    internal fun saveExtraPhoto(resolver: ContentResolver, photo: Bitmap): Uri =
+        resolver.saveNewFile(mediaFilename("topshot", ".jpg"), "image/jpeg") {
             photo.compress(Bitmap.CompressFormat.JPEG, EXTRA_QUALITY, it)
         }
-        return uri
-    }
 }
 
 /** Writes an ARGB bitmap into an encoder's YUV 4:2:0 input image (BT.601, limited range). */

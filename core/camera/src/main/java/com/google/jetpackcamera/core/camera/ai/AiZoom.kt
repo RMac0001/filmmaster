@@ -15,20 +15,18 @@
  */
 package com.google.jetpackcamera.core.camera.ai
 
-import com.google.jetpackcamera.core.camera.writeNew
 import android.content.ContentResolver
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
-import android.provider.MediaStore
 import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import com.google.jetpackcamera.core.camera.FilmMasterPhoto
 import com.google.jetpackcamera.core.camera.group.decodeUpright
 import com.google.jetpackcamera.core.camera.group.exifDegrees
 import com.google.jetpackcamera.core.common.mediaFilename
+import com.google.jetpackcamera.core.common.saveNewFile
 import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -118,17 +116,9 @@ object AiZoom {
             width,
             height
         )
-        val values = ContentValues().apply {
-            put(
-                MediaStore.Images.Media.DISPLAY_NAME,
-                mediaFilename("aizoom", ".jpg")
-            )
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/Camera")
+        val uri = resolver.saveNewFile(mediaFilename("aizoom", ".jpg"), "image/jpeg") {
+            it.write(withExif)
         }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: return null
-        resolver.writeNew(uri) { it.write(withExif) }
         Log.i(TAG, "Stretch $stretch: done in ${SystemClock.elapsedRealtime() - start} ms")
         return uri
     }

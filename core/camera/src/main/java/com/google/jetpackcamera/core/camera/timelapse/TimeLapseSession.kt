@@ -15,7 +15,6 @@
  */
 package com.google.jetpackcamera.core.camera.timelapse
 
-import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -25,12 +24,15 @@ import android.util.Log
 import com.google.jetpackcamera.core.camera.AudioStreamState
 import com.google.jetpackcamera.core.camera.CameraSessionContext
 import com.google.jetpackcamera.core.camera.FilmMasterVideo
-import com.google.jetpackcamera.core.camera.InternalCameraApi
 import com.google.jetpackcamera.core.camera.InitialRecordingSettings
+import com.google.jetpackcamera.core.camera.InternalCameraApi
 import com.google.jetpackcamera.core.camera.OnVideoRecordEvent
 import com.google.jetpackcamera.core.camera.VideoCaptureControlEvent
 import com.google.jetpackcamera.core.camera.VideoRecordingState
 import com.google.jetpackcamera.core.common.FilePathGenerator
+import com.google.jetpackcamera.core.common.addPendingFile
+import com.google.jetpackcamera.core.common.finishPendingFile
+import com.google.jetpackcamera.core.common.saveNewFile
 import com.google.jetpackcamera.model.SaveLocation
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
@@ -218,32 +220,12 @@ private fun saveStarTrailsStill(
     filePathGenerator: FilePathGenerator,
     trails: StarTrails
 ) {
-    val resolver = context.contentResolver
-    val values = ContentValues().apply {
-        put(
-            MediaStore.Images.Media.DISPLAY_NAME,
-            filePathGenerator.generateImageFilename(suffixText = "StarTrails")
-        )
-        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-        put(MediaStore.Images.Media.RELATIVE_PATH, filePathGenerator.relativeImageOutputPath)
-        put(MediaStore.Images.Media.IS_PENDING, 1)
-    }
-    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-        ?: error("MediaStore refused the star trails still")
-    try {
-        resolver.openOutputStream(uri)?.use { trails.writeJpeg(it) }
-            ?: error("Could not open $uri")
-        resolver.update(
-            uri,
-            ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
-            null,
-            null
-        )
-        Log.d(TAG, "Star trails still saved from ${trails.frames} frames")
-    } catch (e: Exception) {
-        resolver.delete(uri, null, null)
-        throw e
-    }
+    context.contentResolver.saveNewFile(
+        filePathGenerator.generateImageFilename(suffixText = "StarTrails"),
+        "image/jpeg",
+        filePathGenerator.relativeImageOutputPath
+    ) { trails.writeJpeg(it) }
+    Log.d(TAG, "Star trails still saved from ${trails.frames} frames")
 }
 
 /** Where a time lapse is written: a pending MediaStore video, an app-given URI or a cache file. */
@@ -264,12 +246,7 @@ private class TimeLapseOutput(
         }
         when (kind) {
             Kind.MEDIA_STORE -> if (ok) {
-                context.contentResolver.update(
-                    uri,
-                    ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) },
-                    null,
-                    null
-                )
+                context.contentResolver.finishPendingFile(uri)
             } else {
                 context.contentResolver.delete(uri, null, null)
             }
@@ -286,21 +263,12 @@ private class TimeLapseOutput(
             saveLocation: SaveLocation
         ): TimeLapseOutput = when (saveLocation) {
             is SaveLocation.Default -> {
-                val values = ContentValues().apply {
-                    put(
-                        MediaStore.Video.Media.DISPLAY_NAME,
-                        filePathGenerator.generateVideoFilename(suffixText = "TimeLapse")
-                    )
-                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                    put(
-                        MediaStore.Video.Media.RELATIVE_PATH,
-                        filePathGenerator.relativeVideoOutputPath
-                    )
-                    put(MediaStore.Video.Media.IS_PENDING, 1)
-                }
                 val resolver = context.contentResolver
-                val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: error("MediaStore refused the time lapse file")
+                val uri = resolver.addPendingFile(
+                    filePathGenerator.generateVideoFilename(suffixText = "TimeLapse"),
+                    "video/mp4",
+                    filePathGenerator.relativeVideoOutputPath
+                )
                 val pfd = resolver.openFileDescriptor(uri, "rw")
                     ?: error("Could not open $uri")
                 TimeLapseOutput(uri, pfd, Kind.MEDIA_STORE)

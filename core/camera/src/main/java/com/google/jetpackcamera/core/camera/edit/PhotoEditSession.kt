@@ -15,7 +15,6 @@
  */
 package com.google.jetpackcamera.core.camera.edit
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -23,7 +22,6 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.opengl.GLES30
 import android.opengl.GLUtils
-import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import com.google.jetpackcamera.core.camera.FilmMasterPhoto
 import com.google.jetpackcamera.core.camera.looks.FilterParams
@@ -37,6 +35,7 @@ import com.google.jetpackcamera.core.camera.portrait.framebuffer
 import com.google.jetpackcamera.core.camera.portrait.texture2d
 import com.google.jetpackcamera.core.camera.portrait.textureParameters
 import com.google.jetpackcamera.core.common.mediaFilename
+import com.google.jetpackcamera.core.common.saveNewFile
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -338,7 +337,9 @@ class PhotoEditSession private constructor(
                 keepXmp = false
             )
             finished.recycle()
-            publish(context, mediaFilename("edit", ".jpg"), "image/jpeg", withExif)
+            context.contentResolver.saveNewFile(mediaFilename("edit", ".jpg"), "image/jpeg") {
+                it.write(withExif)
+            }
         }
     }
 
@@ -470,34 +471,7 @@ private fun sharpPart(subjects: Bitmap, turned: Boolean): ByteArray {
 /** Saves [picture] as a new see-through PNG in the camera folder. */
 suspend fun savePng(context: Context, picture: Bitmap, kind: String): Uri =
     withContext(Dispatchers.IO) {
-        val png = ByteArrayOutputStream()
-            .also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            .toByteArray()
-        publish(context, mediaFilename(kind, ".png"), "image/png", png)
+        context.contentResolver.saveNewFile(mediaFilename(kind, ".png"), "image/png") {
+            picture.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
     }
-
-/** Saves [bytes] as a new picture in the camera folder. */
-internal fun publish(context: Context, name: String, mimeType: String, bytes: ByteArray): Uri {
-    val resolver = context.contentResolver
-    val values = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, name)
-        put(MediaStore.Images.Media.MIME_TYPE, mimeType)
-        put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/Camera")
-        put(MediaStore.Images.Media.IS_PENDING, 1)
-    }
-    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-        ?: error("MediaStore refused the picture")
-    try {
-        resolver.openOutputStream(uri)!!.use { it.write(bytes) }
-        resolver.update(
-            uri,
-            ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
-            null,
-            null
-        )
-        return uri
-    } catch (e: Exception) {
-        resolver.delete(uri, null, null)
-        throw e
-    }
-}

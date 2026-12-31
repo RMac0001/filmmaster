@@ -16,18 +16,16 @@
 package com.google.jetpackcamera.core.camera.motion
 
 import android.content.ContentResolver
-import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Matrix
-import android.net.Uri
-import android.provider.MediaStore
-import android.util.Log
-import android.util.Size
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
+import android.net.Uri
+import android.util.Log
+import android.util.Size
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.Camera2CameraInfo
@@ -40,6 +38,7 @@ import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import com.google.jetpackcamera.core.common.FilePathGenerator
+import com.google.jetpackcamera.core.common.saveNewFile
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -183,32 +182,12 @@ object Motion {
         filePathGenerator: FilePathGenerator,
         suffix: String,
         write: (java.io.OutputStream) -> Unit
-    ): Uri {
-        val values = ContentValues().apply {
-            put(
-                MediaStore.Images.Media.DISPLAY_NAME,
-                filePathGenerator.generateImageFilename(suffixText = suffix)
-            )
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, filePathGenerator.relativeImageOutputPath)
-            put(MediaStore.Images.Media.IS_PENDING, 1)
-        }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("MediaStore refused the Motion photo")
-        try {
-            resolver.openOutputStream(uri)?.use(write) ?: error("Could not open $uri")
-            resolver.update(
-                uri,
-                ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
-                null,
-                null
-            )
-            return uri
-        } catch (e: Exception) {
-            resolver.delete(uri, null, null)
-            throw e
-        }
-    }
+    ): Uri = resolver.saveNewFile(
+        filePathGenerator.generateImageFilename(suffixText = suffix),
+        "image/jpeg",
+        filePathGenerator.relativeImageOutputPath,
+        write
+    )
 
     private object Tokens {
         const val SLACK_MILLIS = 5_000L

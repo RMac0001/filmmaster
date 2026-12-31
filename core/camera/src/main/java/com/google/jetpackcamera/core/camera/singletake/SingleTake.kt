@@ -15,16 +15,14 @@
  */
 package com.google.jetpackcamera.core.camera.singletake
 
-import com.google.jetpackcamera.core.camera.writeNew
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.provider.MediaStore
 import android.util.Log
 import com.google.jetpackcamera.core.common.mediaFilename
+import com.google.jetpackcamera.core.common.saveNewFile
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceDetection
@@ -171,17 +169,7 @@ internal object SingleTake {
     }
 
     private fun save(context: Context, bitmap: Bitmap) {
-        val values = ContentValues().apply {
-            put(
-                MediaStore.Images.Media.DISPLAY_NAME,
-                mediaFilename("singletake", ".jpg")
-            )
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/Camera")
-        }
-        val resolver = context.contentResolver
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return
-        resolver.writeNew(uri) {
+        context.contentResolver.saveNewFile(mediaFilename("singletake", ".jpg"), "image/jpeg") {
             bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it)
         }
     }

@@ -15,12 +15,10 @@
  */
 package com.google.jetpackcamera.core.camera.scan3d
 
-import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
-import android.provider.MediaStore
 import android.util.Log
 import android.util.Size
 import com.google.ar.core.Anchor
@@ -34,10 +32,9 @@ import com.google.ar.core.Session
 import com.google.ar.core.exceptions.NotYetAvailableException
 import com.google.jetpackcamera.core.camera.ardoodle.ArStage
 import com.google.jetpackcamera.core.camera.portrait.EglCore
+import com.google.jetpackcamera.core.common.saveNewFile
+import com.google.jetpackcamera.core.common.scanStamp
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.asin
@@ -163,22 +160,14 @@ class ObjectEngine(context: Context) : ArStage(context) {
     fun savePhotos(): Uri? {
         val all = photos
         if (all.isEmpty()) return null
-        val resolver = context.contentResolver
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        val uri = resolver.insert(
-            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-            ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, "Scan3D-photos-$stamp.zip")
-                put(MediaStore.MediaColumns.MIME_TYPE, "application/zip")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "Documents/FilmMaster")
-            }
-        ) ?: return null
         return try {
-            resolver.openOutputStream(uri)!!.buffered().use { writePhotoZip(all, it) }
-            uri
+            context.contentResolver.saveNewFile(
+                "Scan3D-photos-${scanStamp()}.zip",
+                "application/zip",
+                SCAN_FOLDER
+            ) { out -> out.buffered().use { writePhotoZip(all, it) } }
         } catch (e: Exception) {
             Log.e(TAG, "Couldn't save the photos", e)
-            runCatching { resolver.delete(uri, null, null) }
             null
         }
     }

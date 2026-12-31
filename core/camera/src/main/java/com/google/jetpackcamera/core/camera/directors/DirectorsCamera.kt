@@ -16,7 +16,6 @@
 package com.google.jetpackcamera.core.camera.directors
 
 import android.annotation.SuppressLint
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageFormat
@@ -36,10 +35,11 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
-import android.provider.MediaStore
 import android.util.Log
 import android.util.Range
 import android.view.Surface
+import com.google.jetpackcamera.core.common.addPendingFile
+import com.google.jetpackcamera.core.common.finishPendingFile
 import com.google.jetpackcamera.core.common.mediaFilename
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -147,17 +147,8 @@ class DirectorsCamera(private val context: Context) {
             if (recorder != null || session == null) return@post
             try {
                 orientationHint = (SENSOR_ORIENTATION + deviceDegrees) % 360
-                val values = ContentValues().apply {
-                    put(
-                        MediaStore.Video.Media.DISPLAY_NAME,
-                        mediaFilename("DirectorsView", ".mp4")
-                    )
-                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                    put(MediaStore.Video.Media.RELATIVE_PATH, "DCIM/Camera")
-                    put(MediaStore.Video.Media.IS_PENDING, 1)
-                }
-                val uri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: error("MediaStore refused the video")
+                val uri = context.contentResolver
+                    .addPendingFile(mediaFilename("DirectorsView", ".mp4"), "video/mp4")
                 outputUri = uri
                 val fd = context.contentResolver.openFileDescriptor(uri, "w") ?: error("No file for $uri")
                 output = fd
@@ -180,14 +171,7 @@ class DirectorsCamera(private val context: Context) {
             try {
                 active.stop()
                 output?.close()
-                uri?.let {
-                    context.contentResolver.update(
-                        it,
-                        ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) },
-                        null,
-                        null
-                    )
-                }
+                uri?.let { context.contentResolver.finishPendingFile(it) }
                 _state.value = _state.value.copy(recordingSinceMillis = null, lastSaved = uri)
             } catch (e: Exception) {
                 // Stopping right after starting has no frames; nothing worth keeping.
@@ -223,14 +207,7 @@ class DirectorsCamera(private val context: Context) {
         runCatching { active.stop() }
         active.release()
         output?.close()
-        outputUri?.let {
-            context.contentResolver.update(
-                it,
-                ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) },
-                null,
-                null
-            )
-        }
+        outputUri?.let { context.contentResolver.finishPendingFile(it) }
     }
 
     private fun discardRecording() {

@@ -46,3 +46,6 @@ fun mediaFilename(
         extension?.let { append(it) }
     }
 }
+
+/** The local date and time in the names of document and 3D scans. */
+fun scanStamp(): String = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())

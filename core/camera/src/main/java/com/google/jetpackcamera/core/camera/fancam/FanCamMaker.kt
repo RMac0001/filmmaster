@@ -15,12 +15,10 @@
  */
 package com.google.jetpackcamera.core.camera.fancam
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Matrix
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.provider.MediaStore
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
@@ -35,6 +33,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import com.google.jetpackcamera.core.common.FilePathGenerator
+import com.google.jetpackcamera.core.common.saveNewFile
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -74,7 +73,6 @@ internal suspend fun makeFanCam(
     path: FanCamPath
 ): Uri? {
     val scratch = File(context.cacheDir, "fancam.mp4")
-    var target: Uri? = null
     val resolver = context.contentResolver
     return try {
         val durationUs = MediaMetadataRetriever().run {
@@ -121,31 +119,14 @@ internal suspend fun makeFanCam(
         scratch.delete()
         export(context, item, scratch)
 
-        val values = ContentValues().apply {
-            put(
-                MediaStore.Video.Media.DISPLAY_NAME,
-                filePathGenerator.generateVideoFilename(suffixText = "FanCam")
-            )
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, filePathGenerator.relativeVideoOutputPath)
-            put(MediaStore.Video.Media.IS_PENDING, 1)
-        }
-        val newUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("MediaStore refused the FanCam video")
-        target = newUri
-        resolver.openOutputStream(newUri)?.use { out ->
-            scratch.inputStream().use { it.copyTo(out) }
-        } ?: error("Could not open $newUri")
-        resolver.update(
-            newUri,
-            ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) },
-            null,
-            null
+        resolver.saveNewFile(
+            filePathGenerator.generateVideoFilename(suffixText = "FanCam"),
+            "video/mp4",
+            scratch,
+            filePathGenerator.relativeVideoOutputPath
         )
-        newUri
     } catch (e: Exception) {
         Log.e(TAG, "Failed to make the FanCam video; the original is kept", e)
-        target?.let { runCatching { resolver.delete(it, null, null) } }
         null
     } finally {
         scratch.delete()

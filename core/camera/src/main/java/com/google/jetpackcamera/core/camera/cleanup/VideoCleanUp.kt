@@ -15,20 +15,17 @@
  */
 package com.google.jetpackcamera.core.camera.cleanup
 
-import android.util.Log
-import androidx.media3.transformer.VideoEncoderSettings
-import androidx.media3.transformer.DefaultEncoderFactory
-import android.media.MediaMetadataRetriever
-import android.content.ContentValues
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.provider.MediaStore
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
@@ -36,7 +33,9 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.VideoEncoderSettings
 import com.google.jetpackcamera.core.common.mediaFilename
+import com.google.jetpackcamera.core.common.saveNewFile
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -189,35 +188,8 @@ object VideoCleanUp {
     }
 
     /** Moves [file] to the camera folder; [kind] goes in its name. */
-    internal fun publish(context: Context, file: File, kind: String): Uri {
-        val resolver = context.contentResolver
-        val values = ContentValues().apply {
-            put(
-                MediaStore.Video.Media.DISPLAY_NAME,
-                mediaFilename(kind, ".mp4")
-            )
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, "DCIM/Camera")
-            put(MediaStore.Video.Media.IS_PENDING, 1)
-        }
-        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("MediaStore refused the video")
-        try {
-            resolver.openOutputStream(uri)!!.use { out ->
-                file.inputStream().use { it.copyTo(out) }
-            }
-            resolver.update(
-                uri,
-                ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) },
-                null,
-                null
-            )
-            return uri
-        } catch (e: Exception) {
-            resolver.delete(uri, null, null)
-            throw e
-        }
-    }
+    internal fun publish(context: Context, file: File, kind: String): Uri =
+        context.contentResolver.saveNewFile(mediaFilename(kind, ".mp4"), "video/mp4", file)
 
     private const val PROGRESS_EVERY_MILLIS = 200L
     private const val MAX_BITRATE = 100_000_000L

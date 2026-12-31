@@ -15,7 +15,6 @@
  */
 package com.google.jetpackcamera.core.camera.cinematic
 
-import android.content.ContentValues
 import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -25,6 +24,8 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.util.Log
 import com.google.jetpackcamera.core.common.FilePathGenerator
+import com.google.jetpackcamera.core.common.addPendingFile
+import com.google.jetpackcamera.core.common.finishPendingFile
 import java.nio.ByteBuffer
 
 private const val TAG = "CinematicPan"
@@ -66,17 +67,11 @@ internal fun slowToHalfSpeed(
             format.setInteger(MediaFormat.KEY_FRAME_RATE, CINEMATIC_PAN_FPS / 2)
         }
 
-        val values = ContentValues().apply {
-            put(
-                MediaStore.Video.Media.DISPLAY_NAME,
-                filePathGenerator.generateVideoFilename(suffixText = "CinematicPan")
-            )
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, filePathGenerator.relativeVideoOutputPath)
-            put(MediaStore.Video.Media.IS_PENDING, 1)
-        }
-        val newUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("MediaStore refused the Cinematic Pan video")
+        val newUri = resolver.addPendingFile(
+            filePathGenerator.generateVideoFilename(suffixText = "CinematicPan"),
+            "video/mp4",
+            filePathGenerator.relativeVideoOutputPath
+        )
         target = newUri
         resolver.openFileDescriptor(newUri, "rw")?.use { pfd ->
             val m = MediaMuxer(pfd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
@@ -115,12 +110,7 @@ internal fun slowToHalfSpeed(
             Log.d(TAG, "Slowed $samples frames to half speed")
         } ?: error("Could not open $newUri")
 
-        resolver.update(
-            newUri,
-            ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) },
-            null,
-            null
-        )
+        resolver.finishPendingFile(newUri)
         resolver.delete(source, null, null)
         return newUri
     } catch (e: Exception) {

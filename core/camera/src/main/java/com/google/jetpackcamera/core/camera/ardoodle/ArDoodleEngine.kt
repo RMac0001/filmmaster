@@ -15,7 +15,6 @@
  */
 package com.google.jetpackcamera.core.camera.ardoodle
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix as BitmapMatrix
@@ -26,7 +25,6 @@ import android.opengl.GLES30
 import android.opengl.Matrix
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
-import android.provider.MediaStore
 import android.util.Log
 import android.util.Size
 import android.view.Surface
@@ -43,6 +41,8 @@ import com.google.jetpackcamera.core.camera.group.saveGroupPhoto
 import com.google.jetpackcamera.core.camera.portrait.EglCore
 import com.google.jetpackcamera.core.camera.portrait.bindSampler
 import com.google.jetpackcamera.core.camera.portrait.textureParameters
+import com.google.jetpackcamera.core.common.addPendingFile
+import com.google.jetpackcamera.core.common.finishPendingFile
 import com.google.jetpackcamera.core.common.mediaFilename
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -391,16 +391,8 @@ class ArDoodleEngine(context: Context) : ArStage(context) {
         val c = core ?: return
         if (recorder != null || !resumed) return
         try {
-            val name = mediaFilename("ArDoodle", ".mp4")
-            val uri = context.contentResolver.insert(
-                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                ContentValues().apply {
-                    put(MediaStore.Video.Media.DISPLAY_NAME, name)
-                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                    put(MediaStore.Video.Media.RELATIVE_PATH, "DCIM/Camera")
-                    put(MediaStore.Video.Media.IS_PENDING, 1)
-                }
-            ) ?: error("MediaStore refused the video")
+            val uri = context.contentResolver
+                .addPendingFile(mediaFilename("ArDoodle", ".mp4"), "video/mp4")
             outputUri = uri
             val fd = context.contentResolver.openFileDescriptor(uri, "rw") ?: error("No file for $uri")
             output = fd
@@ -454,9 +446,7 @@ class ArDoodleEngine(context: Context) : ArStage(context) {
         output = null
         outputUri?.let { uri ->
             if (keep) {
-                context.contentResolver.update(
-                    uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null
-                )
+                context.contentResolver.finishPendingFile(uri)
             } else {
                 runCatching { context.contentResolver.delete(uri, null, null) }
             }

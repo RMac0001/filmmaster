@@ -16,14 +16,12 @@
 package com.google.jetpackcamera.core.camera.panorama
 
 import android.content.ContentResolver
-import android.content.ContentValues
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.net.Uri
-import android.provider.MediaStore
 import android.util.Log
 import android.util.Size
 import androidx.camera.core.ImageAnalysis
@@ -32,6 +30,7 @@ import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import com.google.jetpackcamera.core.common.FilePathGenerator
+import com.google.jetpackcamera.core.common.saveNewFile
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
@@ -123,32 +122,12 @@ object Panorama {
         resolver: ContentResolver,
         filePathGenerator: FilePathGenerator,
         write: (java.io.OutputStream) -> Unit
-    ): Uri {
-        val values = ContentValues().apply {
-            put(
-                MediaStore.Images.Media.DISPLAY_NAME,
-                filePathGenerator.generateImageFilename(suffixText = "Panorama")
-            )
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, filePathGenerator.relativeImageOutputPath)
-            put(MediaStore.Images.Media.IS_PENDING, 1)
-        }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("MediaStore refused the panorama")
-        try {
-            resolver.openOutputStream(uri)?.use(write) ?: error("Could not open $uri")
-            resolver.update(
-                uri,
-                ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
-                null,
-                null
-            )
-            return uri
-        } catch (e: Exception) {
-            resolver.delete(uri, null, null)
-            throw e
-        }
-    }
+    ): Uri = resolver.saveNewFile(
+        filePathGenerator.generateImageFilename(suffixText = "Panorama"),
+        "image/jpeg",
+        filePathGenerator.relativeImageOutputPath,
+        write
+    )
 }
 
 internal object PanoramaTokens {

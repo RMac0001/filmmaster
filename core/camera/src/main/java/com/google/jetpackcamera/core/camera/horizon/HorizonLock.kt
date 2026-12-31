@@ -15,7 +15,6 @@
  */
 package com.google.jetpackcamera.core.camera.horizon
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Matrix
 import android.hardware.Sensor
@@ -24,7 +23,6 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.net.Uri
 import android.os.SystemClock
-import android.provider.MediaStore
 import android.util.Log
 import android.view.Surface
 import androidx.annotation.OptIn
@@ -40,6 +38,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import com.google.jetpackcamera.core.common.FilePathGenerator
+import com.google.jetpackcamera.core.common.saveNewFile
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -210,7 +209,6 @@ internal suspend fun makeLeveled(
 ): Uri? {
     val scratch = File(context.cacheDir, "horizonlock.mp4")
     val resolver = context.contentResolver
-    var target: Uri? = null
     return try {
         val durationUs = android.media.MediaMetadataRetriever().run {
             try {
@@ -253,31 +251,14 @@ internal suspend fun makeLeveled(
             .build()
         scratch.delete()
         export(context, item, scratch)
-        val values = ContentValues().apply {
-            put(
-                MediaStore.Video.Media.DISPLAY_NAME,
-                filePathGenerator.generateVideoFilename(suffixText = "HorizonLock")
-            )
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, filePathGenerator.relativeVideoOutputPath)
-            put(MediaStore.Video.Media.IS_PENDING, 1)
-        }
-        val newUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("MediaStore refused the leveled video")
-        target = newUri
-        resolver.openOutputStream(newUri)?.use { out ->
-            scratch.inputStream().use { it.copyTo(out) }
-        } ?: error("Could not open $newUri")
-        resolver.update(
-            newUri,
-            ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) },
-            null,
-            null
+        resolver.saveNewFile(
+            filePathGenerator.generateVideoFilename(suffixText = "HorizonLock"),
+            "video/mp4",
+            scratch,
+            filePathGenerator.relativeVideoOutputPath
         )
-        newUri
     } catch (e: Exception) {
         Log.e(TAG, "Failed to level the video; the original is kept", e)
-        target?.let { runCatching { resolver.delete(it, null, null) } }
         null
     } finally {
         scratch.delete()

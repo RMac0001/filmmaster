@@ -15,40 +15,26 @@
  */
 package com.google.jetpackcamera.core.camera.scan3d
 
-import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
-import android.provider.MediaStore
 import android.util.Log
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.google.jetpackcamera.core.common.saveNewFile
+import com.google.jetpackcamera.core.common.scanStamp
 
 private const val TAG = "Scan3d"
 
+/** Where scans are saved. */
+internal const val SCAN_FOLDER = "Documents/FilmMaster"
+
 /** Saves [mesh] in Documents/FilmMaster; null when that fails. Not for the main thread. */
-fun saveMesh(context: Context, mesh: ScanMesh, format: MeshFormat): Uri? {
-    val resolver = context.contentResolver
-    val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-    val uri = resolver.insert(
-        MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-        ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "Scan3D-$stamp.${format.extension}")
-            // A type Android doesn't tie to other endings, so it leaves the name alone.
-            put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Documents/FilmMaster")
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-    ) ?: return null
-    return try {
-        resolver.openOutputStream(uri)!!.buffered().use { format.write(mesh, it) }
-        resolver.update(
-            uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null
-        )
-        uri
-    } catch (e: Exception) {
-        Log.e(TAG, "Couldn't save the model", e)
-        runCatching { resolver.delete(uri, null, null) }
-        null
-    }
+fun saveMesh(context: Context, mesh: ScanMesh, format: MeshFormat): Uri? = try {
+    context.contentResolver.saveNewFile(
+        "Scan3D-${scanStamp()}.${format.extension}",
+        // A type Android doesn't tie to other endings, so it leaves the name alone.
+        "application/octet-stream",
+        SCAN_FOLDER
+    ) { out -> out.buffered().use { format.write(mesh, it) } }
+} catch (e: Exception) {
+    Log.e(TAG, "Couldn't save the model", e)
+    null
 }
