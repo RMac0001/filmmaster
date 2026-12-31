@@ -50,9 +50,10 @@ import kotlinx.coroutines.withContext
 private const val TAG = "TimeLapse"
 
 /** Runs Time Lapse recordings for the session's video events, in place of CameraX's Recorder. */
-context(CameraSessionContext)
 @InternalCameraApi
-internal suspend fun processTimeLapseControlEvents(recorder: TimeLapseRecorder): Unit =
+internal suspend fun CameraSessionContext.processTimeLapseControlEvents(
+    recorder: TimeLapseRecorder
+): Unit =
     coroutineScope {
         TimeLapse.setStatus(TimeLapse.idleStatus(recorder.style))
         try {
@@ -67,9 +68,8 @@ internal suspend fun processTimeLapseControlEvents(recorder: TimeLapseRecorder):
         }
     }
 
-context(CameraSessionContext)
 @InternalCameraApi
-private suspend fun runTimeLapseRecording(
+private suspend fun CameraSessionContext.runTimeLapseRecording(
     recorder: TimeLapseRecorder,
     event: VideoCaptureControlEvent.StartRecordingEvent
 ): Unit = coroutineScope {

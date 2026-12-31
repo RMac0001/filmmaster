@@ -96,9 +96,6 @@ android {
     }
     kotlin {
         jvmToolchain(17)
-        compilerOptions {
-            freeCompilerArgs.add("-Xcontext-receivers")
-        }
     }
 }
 
@@ -144,9 +141,11 @@ dependencies {
     implementation(libs.mlkit.face.detection)
     // FilmMaster: AR Doodle (Google's free ARCore) and the on-device AI Zoom and Clean Up models.
     implementation(libs.arcore)
-    // LiteRT 2.1.4 is the newest that Kotlin 2.2 can read in one piece. Its own dependencies only
-    // serve model downloads from the Play Store, which FilmMaster doesn't use.
+    // LiteRT comes in three parts; without litert-gpu the models quietly run on the slow CPU. They
+    // are named one by one so that LiteRT doesn't also raise AndroidX Lifecycle and Guava.
     implementation(libs.litert) { isTransitive = false }
+    implementation(libs.litert.api) { isTransitive = false }
+    implementation(libs.litert.gpu) { isTransitive = false }
     // FilmMaster: date/time stamp on photos and HEIF photos.
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.heifwriter)

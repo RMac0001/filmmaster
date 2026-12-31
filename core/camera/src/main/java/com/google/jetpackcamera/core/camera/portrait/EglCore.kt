@@ -31,8 +31,9 @@ import java.nio.ByteOrder
 /**
  * FilmMaster: an OpenGL ES 3 context, current on the thread that made it, that can draw into
  * window surfaces (viewfinder, video encoder) or offscreen. Everything must stay on that thread.
+ * It sees the textures of [share], a context on another thread.
  */
-internal class EglCore {
+internal class EglCore(share: EGLContext = EGL14.EGL_NO_CONTEXT) {
     private val display: EGLDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
     private val config: EGLConfig
     private val context: EGLContext
@@ -61,7 +62,7 @@ internal class EglCore {
         context = EGL14.eglCreateContext(
             display,
             config,
-            EGL14.EGL_NO_CONTEXT,
+            share,
             intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, GLES_VERSION, EGL14.EGL_NONE),
             0
         )

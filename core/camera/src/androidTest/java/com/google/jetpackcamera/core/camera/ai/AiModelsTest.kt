@@ -43,6 +43,7 @@ class AiModelsTest {
             val big = upscaler.upscale(source)
             val t2 = SystemClock.elapsedRealtime()
             Log.i("AiModels", "Upscaler gpu=${upscaler.onGpu}: load ${t1 - t0} ms, 9 tiles ${t2 - t1} ms")
+            assertThat(upscaler.onGpu).isTrue()
             assertThat(big.width).isEqualTo(1200)
             for ((x, y) in listOf(50 to 50, 110 to 110, 250 to 190)) {
                 val a = source.getPixel(x, y)

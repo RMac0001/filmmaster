@@ -45,7 +45,14 @@ internal class Patch(val left: Int, val top: Int, val pixels: Bitmap)
  */
 internal class Eraser(private val context: Context) : AutoCloseable {
     private val model: CompiledModel = runCatching {
-        CompiledModel.create(context.assets, MODEL, CompiledModel.Options(Accelerator.GPU))
+        CompiledModel.create(
+            context.assets,
+            MODEL,
+            CompiledModel.Options(Accelerator.GPU).apply {
+                // Without this, LiteRT 2.5.0 takes over 20 s to load the model instead of 2 to 3.
+                gpuOptions = CompiledModel.GpuOptions(constantTensorSharing = true)
+            }
+        )
     }.getOrElse {
         Log.w(TAG, "No GPU; using the CPU", it)
         CompiledModel.create(context.assets, MODEL, CompiledModel.Options(Accelerator.CPU))
