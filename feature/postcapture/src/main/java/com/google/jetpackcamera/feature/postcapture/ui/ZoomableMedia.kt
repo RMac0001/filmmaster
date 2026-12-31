@@ -20,10 +20,12 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -31,6 +33,7 @@ import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.IntSize
 
 private const val MAX_ZOOM = 5f
@@ -84,6 +87,13 @@ class MediaZoomState {
         val maxY = (s - 1f) * size.height / 2f
         return Offset(value.x.coerceIn(-maxX, maxX), value.y.coerceIn(-maxY, maxY))
     }
+}
+
+/** The zoom for [media]. Starts over when the phone turns, since the old position no longer fits. */
+@Composable
+internal fun rememberMediaZoom(media: Any?): MediaZoomState {
+    val orientation = LocalConfiguration.current.orientation
+    return remember(media, orientation) { MediaZoomState() }
 }
 
 /**

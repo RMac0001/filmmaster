@@ -81,7 +81,7 @@ fun VideoPlayerWithControls(
 ) {
     val presentationState = rememberPresentationState(player)
     val currentOnTap by rememberUpdatedState(onTap)
-    val zoomState = remember(player) { MediaZoomState() }
+    val zoomState = rememberMediaZoom(player)
     ReportZoom(zoomState, onZoomed)
 
     Box(

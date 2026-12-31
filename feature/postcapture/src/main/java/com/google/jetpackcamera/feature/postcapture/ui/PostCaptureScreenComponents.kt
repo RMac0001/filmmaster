@@ -110,7 +110,7 @@ fun ImageFromBitmap(
     onZoomed: (Boolean) -> Unit = {}
 ) {
     val motion = rememberMotionPhotoState(photoUri)
-    val zoomState = remember(bitmap) { MediaZoomState() }
+    val zoomState = rememberMediaZoom(bitmap)
     val currentOnTap by rememberUpdatedState(onTap)
     ReportZoom(zoomState, onZoomed)
     Box(
