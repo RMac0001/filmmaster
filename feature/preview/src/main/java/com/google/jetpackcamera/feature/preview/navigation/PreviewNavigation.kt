@@ -115,6 +115,8 @@ fun NavGraphBuilder.previewScreen(
     onNavigateToArDoodle: () -> Unit = {},
     // FilmMaster: opens 3D Scan and Measure.
     onNavigateToScan3d: () -> Unit = {},
+    // FilmMaster: how many times a camera shortcut has come back to this screen.
+    shortcutCount: () -> Int = { 0 },
     onNavigateToPostCapture: () -> Unit,
     onCaptureEvent: (CaptureEvent) -> Unit,
     onCloseCamera: () -> Unit = {},
@@ -147,6 +149,7 @@ fun NavGraphBuilder.previewScreen(
             onNavigateToDirectorsView = onNavigateToDirectorsView,
             onNavigateToArDoodle = onNavigateToArDoodle,
             onNavigateToScan3d = onNavigateToScan3d,
+            shortcutCount = shortcutCount(),
             onNavigateToPostCapture = onNavigateToPostCapture,
             onRequestWindowColorMode = onRequestWindowColorMode,
             onFirstFrameCaptureCompleted = onFirstFrameCaptureCompleted,

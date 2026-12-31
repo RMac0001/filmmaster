@@ -54,6 +54,7 @@ import com.google.jetpackcamera.core.camera.motion.Motion
 import com.google.jetpackcamera.ui.components.capture.LocalModeNote
 import com.google.jetpackcamera.feature.preview.pro.FlatProfileViewfinder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.google.jetpackcamera.feature.preview.pro.ProDialsSection
@@ -122,6 +123,7 @@ import com.google.jetpackcamera.ui.components.capture.CaptureScaffoldDefaults
 import com.google.jetpackcamera.ui.components.capture.CaptureScaffoldLayout
 import com.google.jetpackcamera.ui.components.capture.LOADING_CAPTURE_UI_STATE_SKELETON
 import com.google.jetpackcamera.ui.components.capture.PauseResumeToggleButton
+import com.google.jetpackcamera.ui.components.capture.rememberCaptureScaffoldState
 import com.google.jetpackcamera.ui.debug.DebugOverlay
 import com.google.jetpackcamera.ui.debug.DebugUiState
 import com.google.jetpackcamera.ui.uistate.SnackBarUiState
@@ -149,6 +151,8 @@ fun PreviewScreen(
     onNavigateToArDoodle: () -> Unit = {},
     // FilmMaster: opens 3D Scan and Measure (Photo and Scan > Camera Tools).
     onNavigateToScan3d: () -> Unit = {},
+    // FilmMaster: goes up each time a camera shortcut comes back to this screen.
+    shortcutCount: Int = 0,
     onNavigateToPostCapture: () -> Unit,
     onCaptureEvent: (CaptureEvent) -> Unit,
     modifier: Modifier = Modifier,
@@ -278,6 +282,18 @@ fun PreviewScreen(
     val teleprompter by viewModel.teleprompter.collectAsState()
     var prompterOn by rememberSaveable { mutableStateOf(false) }
     var scriptOpen by rememberSaveable { mutableStateOf(false) }
+    // FilmMaster: a camera shortcut closes whatever covers the viewfinder. The count is saved, so it
+    // also works when the shortcut came while another screen, such as Settings, was open.
+    val scaffoldState = rememberCaptureScaffoldState()
+    var shortcutsSeen by rememberSaveable { mutableIntStateOf(shortcutCount) }
+    LaunchedEffect(shortcutCount) {
+        if (shortcutCount != shortcutsSeen) {
+            shortcutsSeen = shortcutCount
+            scaffoldState.dismissQuickSettings()
+            toolsOpen = false
+            Stickers.setDrawing(false)
+        }
+    }
     LaunchedEffect(proMode) { if (!proMode) Stickers.setDrawing(false) }
     val underwater by viewModel.underwater.collectAsState()
     val nightSuggested by viewModel.nightSuggested.collectAsState()
@@ -344,6 +360,7 @@ fun PreviewScreen(
         LocalShutterFeedbackPrefs provides ShutterFeedbackPrefs(extras.shutterSound, extras.haptics)
     ) {
     CaptureScaffold(
+        state = scaffoldState,
         captureUiState = readyStateProvider,
         surfaceRequest = surfaceRequest,
         modifier = modifier,
