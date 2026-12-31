@@ -74,12 +74,14 @@ internal enum class ScanTool(val label: String, val hint: String) {
  */
 @Composable
 fun ScanMode(active: Boolean, modifier: Modifier = Modifier) {
-    if (!active) return
-    val view = LocalView.current
+    // These stay while inactive: the document scanner takes the camera, and that error hides this
+    // screen until the scan comes back. Without them there is nothing left to save the scan.
     var tool by rememberSaveable { mutableStateOf(ScanTool.TEXT) }
-    var frozen by remember { mutableStateOf<Bitmap?>(null) }
     val status = rememberScanStatus()
     val scanDocument = rememberDocumentScanner(status)
+    if (!active) return
+    val view = LocalView.current
+    var frozen by remember { mutableStateOf<Bitmap?>(null) }
 
     val onShutter by rememberUpdatedState {
         when {
