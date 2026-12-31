@@ -1186,8 +1186,8 @@ fun CaptureButton(
         modifier = modifier.testTag(CAPTURE_BUTTON),
         onIncrementZoom = onIncrementZoom,
         onImageCapture = {
-            if (captureButtonUiState is CaptureButtonUiState.Enabled &&
-                captureButtonUiState.isEnabled
+            if (currentUiState.value is CaptureButtonUiState.Enabled &&
+                currentUiState.value.isEnabled
             ) {
                 if (burst.running) {
                     feedback.photo()
@@ -1206,11 +1206,11 @@ fun CaptureButton(
             }
         },
         onStartRecording = {
-            if (captureButtonUiState is CaptureButtonUiState.Enabled &&
-                captureButtonUiState.isEnabled
+            if (currentUiState.value is CaptureButtonUiState.Enabled &&
+                currentUiState.value.isEnabled
             ) {
                 // The timer applies to Video mode's tap; Photo mode's hold records at once.
-                val videoMode = (captureButtonUiState as? CaptureButtonUiState.Enabled.Idle)
+                val videoMode = (currentUiState.value as? CaptureButtonUiState.Enabled.Idle)
                     ?.captureMode == CaptureMode.VIDEO_ONLY
                 val begin = {
                     feedback.videoStart()

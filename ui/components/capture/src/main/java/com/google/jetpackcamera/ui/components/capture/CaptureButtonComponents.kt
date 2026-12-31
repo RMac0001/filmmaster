@@ -242,31 +242,52 @@ internal fun CaptureButton(
     val firstKeyPressed = remember { mutableStateOf<CaptureSource?>(null) }
     val isLongPressing = remember { mutableStateOf(false) }
     var longPressJob by remember { mutableStateOf<Job?>(null) }
+    // FilmMaster: this press's hold asked for a video. Letting go stops the video based on this,
+    // not on the button state, which may still be Idle until the camera answers (JCA #679).
+    var startRequestedByLongPress by remember { mutableStateOf(false) }
+    var wasRecording by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val longPressTimeout = LocalViewConfiguration.current.longPressTimeoutMillis
     val disableAnimations = LocalDisableAnimations.current
     // FilmMaster: burst on hold, and the floating shutter.
     val burst = LocalBurst.current
     val currentOnImageCapture by rememberUpdatedState(onImageCapture)
+    val currentOnStartRecording by rememberUpdatedState(onStartRecording)
+    val currentOnStopRecording by rememberUpdatedState(onStopRecording)
+    val timer = LocalCaptureTimer.current
     val floatingShutter = LocalFloatingShutter.current
     val remoteShutter = LocalRemoteShutter.current
 
     // To handle press interactions from key events
     var currentPressInteraction by remember { mutableStateOf<PressInteraction.Press?>(null) }
 
+    // FilmMaster: every way a press can end comes through here, so its hold timer never outlives it.
+    fun endPress() {
+        ShutterTouch.held = false
+        currentPressInteraction?.let { interactionSource.tryEmit(PressInteraction.Cancel(it)) }
+        currentPressInteraction = null
+        longPressJob?.cancel()
+        longPressJob = null
+        isLongPressing.value = false
+        startRequestedByLongPress = false
+        firstKeyPressed.value = null
+    }
+
     LaunchedEffect(captureButtonUiState) {
+        if (captureButtonUiState is CaptureButtonUiState.Enabled.Recording) wasRecording = true
         // FilmMaster: a camera restart mid-recording (such as a camera swap) briefly reports a
         // disabled Idle; keep the tap-to-record lock through it, or a tap can't stop the video.
         if (captureButtonUiState is CaptureButtonUiState.Enabled.Idle &&
             captureButtonUiState.isEnabled
         ) {
             onLockVideoRecording(false)
+            // The video ended by itself, so a press still held has nothing left to stop.
+            if (wasRecording) startRequestedByLongPress = false
+            wasRecording = false
         } else if (captureButtonUiState
                 is CaptureButtonUiState.Enabled.Recording.LockedRecording
         ) {
-            longPressJob = null
-            isLongPressing.value = false
-            firstKeyPressed.value = null
+            endPress()
         }
     }
     fun onLongPress() {
@@ -286,7 +307,8 @@ internal fun CaptureButton(
                     CaptureMode.STANDARD,
                     CaptureMode.VIDEO_ONLY -> {
                         isLongPressing.value = true
-                        onStartRecording()
+                        startRequestedByLongPress = true
+                        currentOnStartRecording()
                     }
 
                     CaptureMode.IMAGE_ONLY -> {
@@ -300,7 +322,7 @@ internal fun CaptureButton(
     }
 
     fun onPress(captureSource: CaptureSource) {
-        if (!captureButtonUiState.isEnabled) return
+        if (!currentUiState.value.isEnabled) return
         if (firstKeyPressed.value == null) {
             firstKeyPressed.value = captureSource
             ShutterTouch.held = true
@@ -324,7 +346,6 @@ internal fun CaptureButton(
     fun onKeyUp(captureSource: CaptureSource, isLocked: Boolean = false) {
         // releasing while pressed recording
         if (firstKeyPressed.value == captureSource) {
-            ShutterTouch.held = false
             // Emit release interaction for key events
             if (captureSource != CaptureSource.CAPTURE_BUTTON) {
                 val interactionToRelease = currentPressInteraction
@@ -342,15 +363,14 @@ internal fun CaptureButton(
 
             if (isLongPressing.value) {
                 burst.stop()
-                if (!isLocked &&
-                    (
-                        currentUiState.value is
-                            CaptureButtonUiState.Enabled.Recording.PressedRecording ||
-                            currentUiState.value is
-                                CaptureButtonUiState.Enabled.Recording.Starting
-                        )
-                ) {
-                    onStopRecording()
+                if (!isLocked && startRequestedByLongPress) {
+                    if (timer.remaining > 0) {
+                        // FilmMaster: the self-timer is still counting down to this video, so it
+                        // will record hands-free, as after a tap.
+                        onLockVideoRecording(true)
+                    } else {
+                        currentOnStopRecording()
+                    }
                 }
             }
             // on click
@@ -358,26 +378,44 @@ internal fun CaptureButton(
                 when (val current = currentUiState.value) {
                     is CaptureButtonUiState.Enabled.Idle -> when (current.captureMode) {
                         CaptureMode.STANDARD,
-                        CaptureMode.IMAGE_ONLY -> onImageCapture()
+                        CaptureMode.IMAGE_ONLY -> currentOnImageCapture()
 
                         CaptureMode.VIDEO_ONLY -> {
                             onLockVideoRecording(true)
-                            onStartRecording()
+                            currentOnStartRecording()
                         }
                     }
 
-                    CaptureButtonUiState.Enabled.Recording.LockedRecording -> onStopRecording()
+                    CaptureButtonUiState.Enabled.Recording.LockedRecording,
+                    // FilmMaster: no press is holding this video, so a tap must stop it (JCA #679).
+                    CaptureButtonUiState.Enabled.Recording.PressedRecording ->
+                        currentOnStopRecording()
+
                     CaptureButtonUiState.Enabled.Recording.Starting,
-                    CaptureButtonUiState.Enabled.Recording.PressedRecording,
                     CaptureButtonUiState.Unavailable -> {
                     }
                 }
             }
-            longPressJob?.cancel()
-            longPressJob = null
-            isLongPressing.value = false
-            firstKeyPressed.value = null
+            endPress()
         }
+    }
+
+    // FilmMaster: the touch was interrupted (a quick swipe off the shutter) or the shutter went
+    // away. Stops only what this press started, and never counts as a tap (JCA #679).
+    fun onCancel(captureSource: CaptureSource) {
+        if (firstKeyPressed.value == captureSource) {
+            if (isLongPressing.value) {
+                burst.stop()
+                if (startRequestedByLongPress) {
+                    if (timer.remaining > 0) timer.cancel() else currentOnStopRecording()
+                }
+            }
+            endPress()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { firstKeyPressed.value?.let { onCancel(it) } }
     }
 
     CaptureKeyHandler(
@@ -410,6 +448,7 @@ internal fun CaptureButton(
         modifier = modifier,
         onPress = { onPress(CaptureSource.CAPTURE_BUTTON) },
         onRelease = { onKeyUp(CaptureSource.CAPTURE_BUTTON, it) },
+        onCancel = { onCancel(CaptureSource.CAPTURE_BUTTON) },
         onStartRecording = onStartRecording,
         onLockVideoRecording = onLockVideoRecording,
         onDragZoom = onIncrementZoom,
@@ -461,6 +500,7 @@ private fun CaptureButton(
     modifier: Modifier = Modifier,
     onPress: () -> Unit,
     onRelease: (isLocked: Boolean) -> Unit,
+    onCancel: () -> Unit,
     onDragZoom: (Float) -> Unit,
     onLockVideoRecording: (Boolean) -> Unit,
     captureButtonUiState: CaptureButtonUiState,
@@ -561,27 +601,38 @@ private fun CaptureButton(
                     onPress = {
                         isTapping = true
                         val press = PressInteraction.Press(it)
-                        interactionSource.emit(press)
+                        var released = false
                         isCaptureButtonPressed = true // Manually set pressed state
                         try {
+                            interactionSource.emit(press)
                             onPress()
-                            awaitRelease()
+                            // FilmMaster: false when the finger slides off before the hold counts;
+                            // throws when the touch is taken away. Neither is a release.
+                            released = tryAwaitRelease()
                         } finally {
                             isTapping = false
                             isCaptureButtonPressed = false // Manually unset pressed state
-                            scope.launch {
-                                if (!disableAnimations) {
-                                    // Ensure visible press state for fast taps
-                                    delay(PRESS_RELEASE_DELAY_MS)
+                            if (released) {
+                                scope.launch {
+                                    if (!disableAnimations) {
+                                        // Ensure visible press state for fast taps
+                                        delay(PRESS_RELEASE_DELAY_MS)
+                                    }
+                                    interactionSource.emit(PressInteraction.Release(press))
                                 }
-                                interactionSource.emit(PressInteraction.Release(press))
+                            } else {
+                                switchPosition = LOCK_SWITCH_POSITION_OFF
+                                interactionSource.tryEmit(PressInteraction.Cancel(press))
+                                onCancel()
                             }
                         }
-                        if (shouldBeLocked()) {
-                            onLockVideoRecording(true)
-                            onRelease(true)
-                        } else {
-                            onRelease(false)
+                        if (released) {
+                            if (shouldBeLocked()) {
+                                onLockVideoRecording(true)
+                                onRelease(true)
+                            } else {
+                                onRelease(false)
+                            }
                         }
 
                         switchPosition = LOCK_SWITCH_POSITION_OFF
@@ -595,7 +646,8 @@ private fun CaptureButton(
                         onRelease(shouldBeLocked())
                     },
                     onDragCancel = {
-                        onRelease(false)
+                        switchPosition = LOCK_SWITCH_POSITION_OFF
+                        onCancel()
                     },
                     onDrag = { change, deltaOffset ->
                         if (currentUiState.value ==
