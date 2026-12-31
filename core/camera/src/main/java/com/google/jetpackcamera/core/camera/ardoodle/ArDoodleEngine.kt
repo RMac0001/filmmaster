@@ -43,6 +43,7 @@ import com.google.jetpackcamera.core.camera.group.saveGroupPhoto
 import com.google.jetpackcamera.core.camera.portrait.EglCore
 import com.google.jetpackcamera.core.camera.portrait.bindSampler
 import com.google.jetpackcamera.core.camera.portrait.textureParameters
+import com.google.jetpackcamera.core.common.mediaFilename
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -390,7 +391,7 @@ class ArDoodleEngine(context: Context) : ArStage(context) {
         val c = core ?: return
         if (recorder != null || !resumed) return
         try {
-            val name = "JCA-recording-ArDoodle-${System.currentTimeMillis()}.mp4"
+            val name = mediaFilename("ArDoodle", ".mp4")
             val uri = context.contentResolver.insert(
                 MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
                 ContentValues().apply {

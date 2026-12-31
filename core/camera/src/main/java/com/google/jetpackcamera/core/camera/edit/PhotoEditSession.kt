@@ -36,6 +36,7 @@ import com.google.jetpackcamera.core.camera.portrait.bindSampler
 import com.google.jetpackcamera.core.camera.portrait.framebuffer
 import com.google.jetpackcamera.core.camera.portrait.texture2d
 import com.google.jetpackcamera.core.camera.portrait.textureParameters
+import com.google.jetpackcamera.core.common.mediaFilename
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -337,7 +338,7 @@ class PhotoEditSession private constructor(
                 keepXmp = false
             )
             finished.recycle()
-            publish(context, "JCA-edit-${System.currentTimeMillis()}.jpg", "image/jpeg", withExif)
+            publish(context, mediaFilename("edit", ".jpg"), "image/jpeg", withExif)
         }
     }
 
@@ -472,7 +473,7 @@ suspend fun savePng(context: Context, picture: Bitmap, kind: String): Uri =
         val png = ByteArrayOutputStream()
             .also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
             .toByteArray()
-        publish(context, "JCA-$kind-${System.currentTimeMillis()}.png", "image/png", png)
+        publish(context, mediaFilename(kind, ".png"), "image/png", png)
     }
 
 /** Saves [bytes] as a new picture in the camera folder. */

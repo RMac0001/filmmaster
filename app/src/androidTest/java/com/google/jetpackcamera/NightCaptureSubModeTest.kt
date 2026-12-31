@@ -57,7 +57,7 @@ class NightCaptureSubModeTest {
     fun nightMode_turnsSingleStreamEffectOff_andRestoresItAfterLeavingNight() =
         runMainActivityMediaStoreAutoDeleteScenarioTest(
             mediaUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            filePrefix = "JCA"
+            filePrefix = "PXL"
         ) {
             with(composeTestRule) {
                 waitForCaptureButton()

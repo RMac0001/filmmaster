@@ -40,6 +40,7 @@ import android.provider.MediaStore
 import android.util.Log
 import android.util.Range
 import android.view.Surface
+import com.google.jetpackcamera.core.common.mediaFilename
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -149,7 +150,7 @@ class DirectorsCamera(private val context: Context) {
                 val values = ContentValues().apply {
                     put(
                         MediaStore.Video.Media.DISPLAY_NAME,
-                        "JCA-recording-DirectorsView-${System.currentTimeMillis()}.mp4"
+                        mediaFilename("DirectorsView", ".mp4")
                     )
                     put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
                     put(MediaStore.Video.Media.RELATIVE_PATH, "DCIM/Camera")

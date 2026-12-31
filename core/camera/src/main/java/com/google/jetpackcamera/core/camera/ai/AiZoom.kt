@@ -28,6 +28,7 @@ import androidx.exifinterface.media.ExifInterface
 import com.google.jetpackcamera.core.camera.FilmMasterPhoto
 import com.google.jetpackcamera.core.camera.group.decodeUpright
 import com.google.jetpackcamera.core.camera.group.exifDegrees
+import com.google.jetpackcamera.core.common.mediaFilename
 import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -120,7 +121,7 @@ object AiZoom {
         val values = ContentValues().apply {
             put(
                 MediaStore.Images.Media.DISPLAY_NAME,
-                "JCA-aizoom-${System.currentTimeMillis()}.jpg"
+                mediaFilename("aizoom", ".jpg")
             )
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
             put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/Camera")

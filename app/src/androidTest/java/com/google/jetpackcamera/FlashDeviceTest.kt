@@ -108,7 +108,7 @@ internal class FlashDeviceTest {
     @Test
     fun set_flash_and_capture_successfully() = runMainActivityMediaStoreAutoDeleteScenarioTest(
         mediaUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-        filePrefix = "JCA"
+        filePrefix = "PXL"
     ) {
         // Skip test on unstable devices
         assumeHalStableOnImageCapture()
@@ -141,7 +141,7 @@ internal class FlashDeviceTest {
     fun set_screen_flash_and_capture_with_screen_change_overlay_shown() =
         runMainActivityMediaStoreAutoDeleteScenarioTest(
             mediaUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            filePrefix = "JCA"
+            filePrefix = "PXL"
         ) {
             // Wait for the capture button to be displayed
             composeTestRule.waitForCaptureButton()

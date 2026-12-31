@@ -29,7 +29,7 @@ import java.io.File
  * to the system's public [Environment.DIRECTORY_MOVIES] directory.
  *
  * @property prefix prefix prepended to generated image and video filenames. When empty, no leading
- * prefix or separator is added before `photo` or `recording`.
+ * prefix or separator is added before the date.
  * @param relativeOutputPath relative directory path used for [baseRelativePath],
  * [relativeImageOutputPath], and [relativeVideoOutputPath].
  */
@@ -38,7 +38,7 @@ class DefaultFilePathGenerator(
     private val relativeOutputPath: String = DEFAULT_RELATIVE_OUTPUT_PATH
 ) : FilePathGenerator {
     companion object {
-        const val DEFAULT_PREFIX: String = "JCA"
+        const val DEFAULT_PREFIX: String = "PXL"
         val DEFAULT_RELATIVE_OUTPUT_PATH: String =
             "${Environment.DIRECTORY_DCIM}${File.separator}Camera"
     }
@@ -58,45 +58,10 @@ class DefaultFilePathGenerator(
             Environment.DIRECTORY_MOVIES
         )?.path ?: ""
 
-    private fun createTimestamp() = System.currentTimeMillis()
+    // FilmMaster: date-based names, the same for photos and videos; see [mediaFilename].
+    override fun generateImageFilename(suffixText: String?, fileExtension: String?): String =
+        mediaFilename(label = suffixText, extension = fileExtension, prefix = prefix)
 
-    /**
-     * Constructs a filename string in the pattern:
-     * `[<prefix>-]<baseName>[-<suffixText>]-<timestamp>[<fileExtension>]`
-     */
-    private fun constructFilename(
-        baseName: String,
-        timestamp: String,
-        suffixText: String?,
-        fileExtension: String?
-    ): String {
-        return buildString {
-            if (prefix.isNotEmpty()) {
-                append(prefix)
-                append('-')
-            }
-            append(baseName)
-            suffixText?.let { append("-$it") }
-            append("-$timestamp")
-            fileExtension?.let { append(it) }
-        }
-    }
-
-    override fun generateImageFilename(suffixText: String?, fileExtension: String?): String {
-        return constructFilename(
-            baseName = "photo",
-            timestamp = createTimestamp().toString(),
-            suffixText = suffixText,
-            fileExtension = fileExtension
-        )
-    }
-
-    override fun generateVideoFilename(suffixText: String?, fileExtension: String?): String {
-        return constructFilename(
-            baseName = "recording",
-            timestamp = createTimestamp().toString(),
-            suffixText = suffixText,
-            fileExtension = fileExtension
-        )
-    }
+    override fun generateVideoFilename(suffixText: String?, fileExtension: String?): String =
+        mediaFilename(label = suffixText, extension = fileExtension, prefix = prefix)
 }

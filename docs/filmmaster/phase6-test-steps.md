@@ -57,7 +57,7 @@ After a test, tell Claude which ones you tried and what you saw.
 1. Camera Extras, turn on AI Zoom.
 2. Photo mode, zoom to 15x or more on something with texture (bricks, a sign, leaves). Take a photo.
 3. Wait about 15 seconds, then open the viewer.
-4. Expected: two photos. The one named `JCA-aizoom-…` has less noise and crisper edges; the
+4. Expected: two photos. The one named `PXL_….aizoom.jpg` has less noise and crisper edges; the
    difference is modest. Small text and far faces can come out wrong.
 
 ## Clean Up
