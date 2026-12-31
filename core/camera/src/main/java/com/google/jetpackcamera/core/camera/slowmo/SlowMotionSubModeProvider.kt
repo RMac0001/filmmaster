@@ -26,25 +26,20 @@ import androidx.camera.video.HighSpeedVideoSessionConfig
 import androidx.camera.video.Recorder
 import androidx.camera.video.VideoCapture
 import com.google.jetpackcamera.core.camera.R
-import com.google.jetpackcamera.core.camera.submode.CameraSessionBinding
 import com.google.jetpackcamera.core.camera.submode.CaptureSubModeFeatureKey
-import com.google.jetpackcamera.core.camera.submode.CaptureSubModeProvider
+import com.google.jetpackcamera.core.camera.submode.SingleCameraSubMode
+import com.google.jetpackcamera.core.camera.submode.hidden
 import com.google.jetpackcamera.model.AspectRatio
 import com.google.jetpackcamera.model.CaptureMode
 import com.google.jetpackcamera.model.CaptureSubModeDescriptor
 import com.google.jetpackcamera.model.CaptureSubModeId
 import com.google.jetpackcamera.model.DynamicRange
-import com.google.jetpackcamera.model.ExternalCaptureMode
 import com.google.jetpackcamera.model.FlashMode
 import com.google.jetpackcamera.model.NONE_EFFECT_ID
 import com.google.jetpackcamera.model.StabilizationMode
 import com.google.jetpackcamera.model.TARGET_FPS_AUTO
 import com.google.jetpackcamera.model.VideoQuality
-import com.google.jetpackcamera.settings.model.CameraAppSettings
 import com.google.jetpackcamera.settings.model.CameraFeaturePolicy
-import com.google.jetpackcamera.settings.model.CameraSystemConstraints
-import com.google.jetpackcamera.settings.model.OptionVisibility
-import com.google.jetpackcamera.settings.model.SettingConfig
 
 private const val TAG = "SlowMotion"
 
@@ -65,7 +60,7 @@ object SlowMotionSubModeKey : CaptureSubModeFeatureKey {
  * written to play back at 30 fps, so it plays 4x or 8x slower. No sound, as on the Pixel. Shown
  * only for cameras with high-speed video (the back camera on the Pixel 10 Pro XL).
  */
-class SlowMotionSubModeProvider : CaptureSubModeProvider {
+class SlowMotionSubModeProvider : SingleCameraSubMode() {
     override val descriptor = CaptureSubModeDescriptor(
         id = SLOW_MOTION_SUB_MODE_ID,
         parentCaptureMode = CaptureMode.VIDEO_ONLY,
@@ -97,23 +92,7 @@ class SlowMotionSubModeProvider : CaptureSubModeProvider {
         Log.w(TAG, "Failed to query high-speed video support", e)
         false
     }
-
-    override fun isCompatibleWith(
-        settings: CameraAppSettings,
-        systemConstraints: CameraSystemConstraints,
-        externalCaptureMode: ExternalCaptureMode
-    ): Boolean = super.isCompatibleWith(settings, systemConstraints, externalCaptureMode) &&
-        externalCaptureMode == ExternalCaptureMode.Standard
-
-    // The normal single-camera session; [highSpeedSessionConfig] changes how it is bound.
-    override val sessionBinding =
-        CameraSessionBinding.SingleCamera { _, baseSelector -> baseSelector }
 }
-
-private fun <T : Any> hidden(value: T): SettingConfig<T> = SettingConfig(
-    defaultValue = value,
-    visibility = OptionVisibility.Hidden
-)
 
 /**
  * The high-speed session for the preview and video in [useCaseGroup], at [fps] if the camera

@@ -15,29 +15,21 @@
  */
 package com.google.jetpackcamera.core.camera.timelapse
 
-import android.content.Context
-import androidx.camera.core.CameraInfo
-import androidx.camera.lifecycle.ProcessCameraProvider
 import com.google.jetpackcamera.core.camera.R
-import com.google.jetpackcamera.core.camera.submode.CameraSessionBinding
 import com.google.jetpackcamera.core.camera.submode.CaptureSubModeFeatureKey
-import com.google.jetpackcamera.core.camera.submode.CaptureSubModeProvider
+import com.google.jetpackcamera.core.camera.submode.SingleCameraSubMode
+import com.google.jetpackcamera.core.camera.submode.hidden
 import com.google.jetpackcamera.model.AspectRatio
 import com.google.jetpackcamera.model.CaptureMode
 import com.google.jetpackcamera.model.CaptureSubModeDescriptor
 import com.google.jetpackcamera.model.CaptureSubModeId
 import com.google.jetpackcamera.model.DynamicRange
-import com.google.jetpackcamera.model.ExternalCaptureMode
 import com.google.jetpackcamera.model.FlashMode
 import com.google.jetpackcamera.model.NONE_EFFECT_ID
 import com.google.jetpackcamera.model.StabilizationMode
 import com.google.jetpackcamera.model.TARGET_FPS_AUTO
 import com.google.jetpackcamera.model.VideoQuality
-import com.google.jetpackcamera.settings.model.CameraAppSettings
 import com.google.jetpackcamera.settings.model.CameraFeaturePolicy
-import com.google.jetpackcamera.settings.model.CameraSystemConstraints
-import com.google.jetpackcamera.settings.model.OptionVisibility
-import com.google.jetpackcamera.settings.model.SettingConfig
 
 /** Identifier for FilmMaster's Time Lapse mode. */
 val TIME_LAPSE_SUB_MODE_ID: CaptureSubModeId = CaptureSubModeId("time_lapse")
@@ -52,7 +44,7 @@ object TimeLapseSubModeKey : CaptureSubModeFeatureKey {
  * runs 5x to 120x faster. No sound. Frames come from an ImageAnalysis stream and go through
  * FilmMaster's own encoder ([TimeLapseEncoder]) rather than CameraX's Recorder.
  */
-class TimeLapseSubModeProvider : CaptureSubModeProvider {
+class TimeLapseSubModeProvider : SingleCameraSubMode() {
     override val descriptor = CaptureSubModeDescriptor(
         id = TIME_LAPSE_SUB_MODE_ID,
         parentCaptureMode = CaptureMode.VIDEO_ONLY,
@@ -71,26 +63,4 @@ class TimeLapseSubModeProvider : CaptureSubModeProvider {
         cameraEffect = hidden(NONE_EFFECT_ID),
         videoQuality = hidden(VideoQuality.FHD)
     )
-
-    override suspend fun isSupported(
-        context: Context,
-        cameraProvider: ProcessCameraProvider,
-        cameraInfo: CameraInfo
-    ): Boolean = true
-
-    override fun isCompatibleWith(
-        settings: CameraAppSettings,
-        systemConstraints: CameraSystemConstraints,
-        externalCaptureMode: ExternalCaptureMode
-    ): Boolean = super.isCompatibleWith(settings, systemConstraints, externalCaptureMode) &&
-        externalCaptureMode == ExternalCaptureMode.Standard
-
-    // The normal single-camera session; the session swaps its video stream for frame analysis.
-    override val sessionBinding =
-        CameraSessionBinding.SingleCamera { _, baseSelector -> baseSelector }
 }
-
-private fun <T : Any> hidden(value: T): SettingConfig<T> = SettingConfig(
-    defaultValue = value,
-    visibility = OptionVisibility.Hidden
-)
