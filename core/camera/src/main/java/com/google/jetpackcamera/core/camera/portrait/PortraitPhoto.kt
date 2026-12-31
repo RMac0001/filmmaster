@@ -18,7 +18,6 @@ package com.google.jetpackcamera.core.camera.portrait
 import android.graphics.Bitmap
 import android.graphics.RectF
 import android.opengl.GLES30
-import android.opengl.GLUtils
 import android.util.Log
 import androidx.core.graphics.scale
 import com.google.android.gms.tasks.Tasks
@@ -30,7 +29,6 @@ import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -164,8 +162,8 @@ object PortraitPhoto {
         try {
             val w = upright.width
             val h = upright.height
-            val sharp = uploadBitmap(upright)
-            val smallTexture = uploadBitmap(small)
+            val sharp = uploadPicture(upright)
+            val smallTexture = uploadPicture(small)
             val maskTexture = texture2d(
                 GLES30.GL_R8, small.width, small.height, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE
             )
@@ -260,25 +258,11 @@ object PortraitPhoto {
             }
 
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, outFramebuffer)
-            val pixels = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-            GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
-            pixels.rewind()
-            val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            result.copyPixelsFromBuffer(pixels)
-            return result
+            return readPicture(w, h)
         } finally {
             // Deleting the context frees every texture, framebuffer and program made in it.
             egl.release()
         }
-    }
-
-    private fun uploadBitmap(bitmap: Bitmap): Int {
-        val ids = IntArray(1)
-        GLES30.glGenTextures(1, ids, 0)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, ids[0])
-        textureParameters(GLES30.GL_TEXTURE_2D)
-        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
-        return ids[0]
     }
 
     /** Draws [program] into [texture]; returns the framebuffer when [keep], else 0. */

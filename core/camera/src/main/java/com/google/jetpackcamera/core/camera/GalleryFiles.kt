@@ -23,16 +23,6 @@ import java.io.OutputStream
 
 private const val TAG = "GalleryFiles"
 
-/** FilmMaster: fills the new gallery entry at [uri]; if that fails the entry is removed again. */
-internal fun ContentResolver.writeNew(uri: Uri, write: (OutputStream) -> Unit) {
-    try {
-        (openOutputStream(uri) ?: error("Could not open $uri")).use(write)
-    } catch (e: Exception) {
-        runCatching { delete(uri, null, null) }
-        throw e
-    }
-}
-
 /**
  * FilmMaster: writes over the gallery file at [uri]. If that fails partway, such as when the phone
  * is full, what [original] reads is put back, so a photo or video is never left cut short.

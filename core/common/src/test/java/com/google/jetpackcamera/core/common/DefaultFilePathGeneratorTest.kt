@@ -30,7 +30,7 @@ class DefaultFilePathGeneratorTest {
         val generator = DefaultFilePathGenerator()
         val expectedRelativePath = "${Environment.DIRECTORY_DCIM}${File.separator}Camera"
 
-        assertThat(generator.prefix).isEqualTo("JCA")
+        assertThat(generator.prefix).isEqualTo("PXL")
         assertThat(generator.baseRelativePath).isEqualTo(expectedRelativePath)
         assertThat(generator.relativeImageOutputPath).isEqualTo(expectedRelativePath)
         assertThat(generator.relativeVideoOutputPath).isEqualTo(expectedRelativePath)
@@ -57,12 +57,12 @@ class DefaultFilePathGeneratorTest {
     }
 
     @Test
-    fun generateImageFilename_withDefaults_formatsWithJcaPrefixAndJpgExtension() {
+    fun generateImageFilename_withDefaults_formatsWithPxlPrefixAndJpgExtension() {
         val generator = DefaultFilePathGenerator()
 
         val filename = generator.generateImageFilename()
 
-        assertThat(filename).matches("JCA-photo-\\d+\\.jpg")
+        assertThat(filename).matches("PXL_\\d{8}_\\d{9}\\.jpg")
     }
 
     @Test
@@ -74,7 +74,7 @@ class DefaultFilePathGeneratorTest {
             fileExtension = ".dng"
         )
 
-        assertThat(filename).matches("CustomApp-photo-burst1-\\d+\\.dng")
+        assertThat(filename).matches("CustomApp_\\d{8}_\\d{9}\\.burst1\\.dng")
     }
 
     @Test
@@ -86,17 +86,17 @@ class DefaultFilePathGeneratorTest {
             fileExtension = null
         )
 
-        assertThat(filename).matches("CustomApp-photo-\\d+")
+        assertThat(filename).matches("CustomApp_\\d{8}_\\d{9}")
         assertThat(filename).doesNotContain("null")
     }
 
     @Test
-    fun generateVideoFilename_withDefaults_formatsWithJcaPrefixAndMp4Extension() {
+    fun generateVideoFilename_withDefaults_formatsWithPxlPrefixAndMp4Extension() {
         val generator = DefaultFilePathGenerator()
 
         val filename = generator.generateVideoFilename()
 
-        assertThat(filename).matches("JCA-recording-\\d+\\.mp4")
+        assertThat(filename).matches("PXL_\\d{8}_\\d{9}\\.mp4")
     }
 
     @Test
@@ -108,17 +108,17 @@ class DefaultFilePathGeneratorTest {
             fileExtension = ".3gp"
         )
 
-        assertThat(filename).matches("CustomApp-recording-clip2-\\d+\\.3gp")
+        assertThat(filename).matches("CustomApp_\\d{8}_\\d{9}\\.clip2\\.3gp")
     }
 
     @Test
-    fun generateFilenames_withEmptyPrefix_omitsLeadingHyphen() {
+    fun generateFilenames_withEmptyPrefix_omitsLeadingUnderscore() {
         val generator = DefaultFilePathGenerator(prefix = "")
 
         val imageFilename = generator.generateImageFilename()
         val videoFilename = generator.generateVideoFilename()
 
-        assertThat(imageFilename).matches("photo-\\d+\\.jpg")
-        assertThat(videoFilename).matches("recording-\\d+\\.mp4")
+        assertThat(imageFilename).matches("\\d{8}_\\d{9}\\.jpg")
+        assertThat(videoFilename).matches("\\d{8}_\\d{9}\\.mp4")
     }
 }

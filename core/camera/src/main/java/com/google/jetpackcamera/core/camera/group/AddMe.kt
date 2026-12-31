@@ -23,6 +23,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.net.Uri
 import android.util.Log
+import com.google.jetpackcamera.core.camera.edit.boxBlur
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
@@ -91,7 +92,7 @@ object AddMe {
         small1.recycle()
         small2.recycle()
         // New people: in the second (shifted onto the first) but not in the first.
-        val fresh = FloatArray(w * h)
+        var fresh = FloatArray(w * h)
         var count = 0
         for (y in 0 until h) {
             for (x in 0 until w) {
@@ -110,7 +111,7 @@ object AddMe {
             Log.d(TAG, "No new person found in the second photo")
             return
         }
-        repeat(3) { boxBlur(fresh, w, h, FEATHER) }
+        repeat(3) { fresh = boxBlur(fresh, w, h, FEATHER) }
 
         val base = decodeUpright(one.jpeg, one.degrees) ?: return
         val add = decodeUpright(two.jpeg, two.degrees) ?: return
@@ -212,25 +213,5 @@ object AddMe {
             y += step
         }
         return if (n == 0L) Long.MAX_VALUE else sum * 1024 / n
-    }
-
-    private fun boxBlur(v: FloatArray, w: Int, h: Int, r: Int) {
-        val tmp = FloatArray(v.size)
-        for (y in 0 until h) {
-            var acc = 0f
-            for (x in -r..r) acc += v[y * w + x.coerceIn(0, w - 1)]
-            for (x in 0 until w) {
-                tmp[y * w + x] = acc / (2 * r + 1)
-                acc += v[y * w + (x + r + 1).coerceIn(0, w - 1)] - v[y * w + (x - r).coerceIn(0, w - 1)]
-            }
-        }
-        for (x in 0 until w) {
-            var acc = 0f
-            for (y in -r..r) acc += tmp[y.coerceIn(0, h - 1) * w + x]
-            for (y in 0 until h) {
-                v[y * w + x] = acc / (2 * r + 1)
-                acc += tmp[(y + r + 1).coerceIn(0, h - 1) * w + x] - tmp[(y - r).coerceIn(0, h - 1) * w + x]
-            }
-        }
     }
 }

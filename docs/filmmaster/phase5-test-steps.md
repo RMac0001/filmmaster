@@ -54,21 +54,21 @@ the phone's log, so test while it's plugged in when you can.
 3. Open it in Google Photos. Expected: a "Motion" (or play) button; pressing it plays about 3
    seconds around the moment you pressed the shutter.
 4. Top Shot: take a photo of a person while they blink. Expected: a few seconds later a second
-   photo named `JCA-topshot-…` appears with their eyes open.
+   photo named `PXL_….topshot.jpg` appears with their eyes open.
 
 ## Single Take
 
 1. Video mode, Camera Tools, Style: Single Take.
 2. Press record and film something lively. It stops by itself after 10 seconds.
 3. Expected: the video is saved, and about 20–30 seconds later 4 extra photos named
-   `JCA-singletake-…` appear: the sharpest moments, at least 1.5 s apart.
+   `PXL_….singletake.jpg` appear: the sharpest moments, at least 1.5 s apart.
 
 ## Best Take
 
 1. Photo mode, Camera Tools, Group: Best Take.
 2. Photograph two or more people. Ask one to blink right as you press the shutter.
 3. Expected: the normal photo saves at once. About a second later a second photo named
-   `JCA-besttake-…` appears with the blinker's eyes open (their face taken from a frame just
+   `PXL_….besttake.jpg` appears with the blinker's eyes open (their face taken from a frame just
    after). If everyone looked fine, no extra photo is made.
 
 ## Add Me
@@ -78,7 +78,7 @@ the phone's log, so test while it's plugged in when you can.
 3. Expected: that photo shows small at the top left with "Swap places, line up, shoot".
 4. Hand the phone to someone in the first photo. You step into the space. They line the view up
    with the small photo and take the second shot.
-5. Expected: a few seconds later a photo named `JCA-addme-…` shows everyone together. Both
+5. Expected: a few seconds later a photo named `PXL_….addme.jpg` shows everyone together. Both
    originals are kept. ✕ on the small photo starts over.
 
 ## Panorama
@@ -87,7 +87,7 @@ the phone's log, so test while it's plugged in when you can.
 2. Tap the shutter. Turn slowly to the right on the spot, keeping the yellow dot on the line.
 3. If "Slow down" shows, turn more slowly.
 4. Tap Done (or stop moving for 2 seconds).
-5. Expected: "Stitching…" for a few seconds, then a wide photo named `JCA-photo-Panorama-…`
+5. Expected: "Stitching…" for a few seconds, then a wide photo named `PXL_….Panorama.jpg`
    with no breaks or doubled edges.
 6. Repeat turning to the left. Expected: also saved, reading left to right correctly.
 
@@ -146,7 +146,7 @@ the phone's log, so test while it's plugged in when you can.
 1. Video mode, Camera Tools, Horizon Lock: On (Style must be Normal).
 2. Record about 10 seconds while slowly tilting the phone left and right (up to about 10°).
 3. Expected: the original video saves at once. About as long as the video later, a second video
-   named `JCA-recording-HorizonLock-…` appears with the horizon staying level and the picture
+   named `PXL_….HorizonLock.mp4` appears with the horizon staying level and the picture
    slightly zoomed in.
 
 ## Portrait: Reflector light
@@ -164,7 +164,7 @@ the phone's log, so test while it's plugged in when you can.
 3. Expected: a small copy appears at the top left with "1 photo" and ✕.
 4. Point at something else and take a second photo. Expected: "2 photos" and Done; the small
    copy shows both pictures layered.
-5. Tap Done. Expected: "Multiple Exposure saved", and a photo named `JCA-multiexposure-…`
+5. Tap Done. Expected: "Multiple Exposure saved", and a photo named `PXL_….multiexposure.jpg`
    in Photos. The two single photos are kept too.
 6. Try Bright (light trails or a lamp over a dark scene) and Dark (a silhouette against the sky).
 7. ✕ starts over without saving. Switching away from Photo turns it Off.
@@ -177,7 +177,7 @@ the phone's log, so test while it's plugged in when you can.
 3. Tap the .5x tile: the main picture switches to the ultrawide. Tap 5x: telephoto. Tap 1x: back.
 4. Tap the red button to record. The timer at the top counts. Switch tiles while recording.
 5. Tap the button again to stop. Expected: "Saved to Photos", and a video named
-   `JCA-recording-DirectorsView-…` that changes lens where you tapped, with sound.
+   `PXL_….DirectorsView.mp4` that changes lens where you tapped, with sound.
 6. Tap ‹ Back: you're back in Video mode and its camera works normally.
 
 ## Lab: Multi-Lens Test (for Director's View)

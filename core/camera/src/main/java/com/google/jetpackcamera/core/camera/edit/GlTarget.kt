@@ -16,8 +16,8 @@
 package com.google.jetpackcamera.core.camera.edit
 
 import android.opengl.GLES30
-import com.google.jetpackcamera.core.camera.motion.glFramebuffer
-import com.google.jetpackcamera.core.camera.motion.glTexture
+import com.google.jetpackcamera.core.camera.portrait.framebuffer
+import com.google.jetpackcamera.core.camera.portrait.texture2d
 
 /** A picture to draw into, 16-bit when [half]. */
 internal class GlTarget(val width: Int, val height: Int, half: Boolean) {
@@ -29,11 +29,11 @@ internal class GlTarget(val width: Int, val height: Int, half: Boolean) {
         GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, before, 0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         texture = if (half) {
-            glTexture(GLES30.GL_RGBA16F, width, height, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT)
+            texture2d(GLES30.GL_RGBA16F, width, height, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT)
         } else {
-            glTexture(GLES30.GL_RGBA8, width, height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE)
+            texture2d(GLES30.GL_RGBA8, width, height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE)
         }
-        framebuffer = glFramebuffer(texture)
+        framebuffer = framebuffer(texture)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, before[0])
     }
 

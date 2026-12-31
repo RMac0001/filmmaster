@@ -68,15 +68,7 @@ fun TimeLapseBadge(modifier: Modifier = Modifier) {
         current.speed == TIME_LAPSE_AUTO -> "$name · Auto speed"
         else -> "$name · ${current.speed}x"
     }
-    Text(
-        text = text,
-        color = Color.White,
-        style = MaterialTheme.typography.labelMedium,
-        modifier = modifier
-            .clip(TimeLapseBadgeTokens.Shape)
-            .background(TimeLapseBadgeTokens.Background)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-    )
+    Badge(text, modifier)
 }
 
 /** FilmMaster: a short note about the current mode at the top of the viewfinder, or null. */
@@ -86,15 +78,7 @@ val LocalModeNote = androidx.compose.runtime.compositionLocalOf<String?> { null 
 @Composable
 fun ModeNoteBadge(modifier: Modifier = Modifier) {
     val note = LocalModeNote.current ?: return
-    Text(
-        text = note,
-        color = Color.White,
-        style = MaterialTheme.typography.labelMedium,
-        modifier = modifier
-            .clip(TimeLapseBadgeTokens.Shape)
-            .background(TimeLapseBadgeTokens.Background)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-    )
+    Badge(note, modifier)
 }
 
 /**
@@ -113,6 +97,11 @@ fun MotionBadge(modifier: Modifier = Modifier) {
         current.capturing -> "Hold still · ${current.secondsLeft}"
         else -> "$name · ${style.hint}"
     }
+    Badge(text, modifier)
+}
+
+@Composable
+private fun Badge(text: String, modifier: Modifier) {
     Text(
         text = text,
         color = Color.White,

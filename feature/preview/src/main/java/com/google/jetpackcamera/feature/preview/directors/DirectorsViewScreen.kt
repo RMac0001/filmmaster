@@ -17,7 +17,6 @@ package com.google.jetpackcamera.feature.preview.directors
 
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
-import android.view.OrientationEventListener
 import android.view.Surface
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
@@ -32,10 +31,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,7 +45,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +61,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.jetpackcamera.core.camera.directors.DirectorsCamera
+import com.google.jetpackcamera.feature.preview.rememberDeviceDegrees
 import kotlinx.coroutines.delay
 
 private object DirectorsTokens {
@@ -86,18 +85,9 @@ fun DirectorsViewScreen(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
     val camera = remember { DirectorsCamera(context.applicationContext) }
     val state by camera.state.collectAsState()
-    var deviceDegrees by remember { mutableIntStateOf(0) }
+    val deviceDegrees = rememberDeviceDegrees()
     DisposableEffect(Unit) {
-        val listener = object : OrientationEventListener(context) {
-            override fun onOrientationChanged(orientation: Int) {
-                if (orientation != ORIENTATION_UNKNOWN) deviceDegrees = ((orientation + 45) / 90 % 4) * 90
-            }
-        }
-        listener.enable()
-        onDispose {
-            listener.disable()
-            camera.close()
-        }
+        onDispose { camera.close() }
     }
     val recording = state.recordingSinceMillis != null
     // The main picture, copied small: the selected lens's tile shows it live, and a lens that

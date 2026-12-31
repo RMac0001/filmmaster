@@ -392,3 +392,9 @@ internal fun buildLut(params: FilterParams): ByteBuffer {
     buffer.rewind()
     return buffer
 }
+
+/** My Filters from their [saved] names and numbers, leaving out any that can't be read. */
+fun savedFilters(saved: List<Pair<String, String>>): List<PhotoFilter> =
+    saved.mapNotNull { (name, numbers) ->
+        FilterParams.decode(numbers)?.let { PhotoFilter(name, it, custom = true) }
+    }

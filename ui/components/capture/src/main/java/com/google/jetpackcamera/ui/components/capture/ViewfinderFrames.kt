@@ -28,7 +28,7 @@ import android.view.ViewGroup
  * FilmMaster: the camera viewfinder's TextureView, the largest ready one in this window. Photo,
  * Video and Scan draw the viewfinder with a TextureView (SDR only) so frames can be read back.
  */
-internal fun findViewfinder(root: View): TextureView? {
+fun findViewfinder(root: View): TextureView? {
     var best: TextureView? = null
     fun visit(v: View) {
         if (v is TextureView) {
@@ -49,7 +49,7 @@ internal fun findViewfinder(root: View): TextureView? {
  * FilmMaster: copies the current viewfinder picture as shown, shrunk so its long side is at
  * most [maxSide] px. Null if the surface has gone away (camera switching, app closing).
  */
-internal fun copyFrame(textureView: TextureView, maxSide: Int): Bitmap? {
+fun copyFrame(textureView: TextureView, maxSide: Int): Bitmap? {
     val scale = minOf(1f, maxSide.toFloat() / maxOf(textureView.width, textureView.height))
     return try {
         textureView.getBitmap(

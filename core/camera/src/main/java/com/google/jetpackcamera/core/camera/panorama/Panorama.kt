@@ -16,22 +16,20 @@
 package com.google.jetpackcamera.core.camera.panorama
 
 import android.content.ContentResolver
-import android.content.ContentValues
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.net.Uri
-import android.provider.MediaStore
 import android.util.Log
 import android.util.Size
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
-import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.core.resolutionselector.ResolutionStrategy
+import com.google.jetpackcamera.core.camera.frameStream
 import com.google.jetpackcamera.core.common.FilePathGenerator
+import com.google.jetpackcamera.core.common.saveNewFile
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
@@ -123,32 +121,12 @@ object Panorama {
         resolver: ContentResolver,
         filePathGenerator: FilePathGenerator,
         write: (java.io.OutputStream) -> Unit
-    ): Uri {
-        val values = ContentValues().apply {
-            put(
-                MediaStore.Images.Media.DISPLAY_NAME,
-                filePathGenerator.generateImageFilename(suffixText = "Panorama")
-            )
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, filePathGenerator.relativeImageOutputPath)
-            put(MediaStore.Images.Media.IS_PENDING, 1)
-        }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("MediaStore refused the panorama")
-        try {
-            resolver.openOutputStream(uri)?.use(write) ?: error("Could not open $uri")
-            resolver.update(
-                uri,
-                ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
-                null,
-                null
-            )
-            return uri
-        } catch (e: Exception) {
-            resolver.delete(uri, null, null)
-            throw e
-        }
-    }
+    ): Uri = resolver.saveNewFile(
+        filePathGenerator.generateImageFilename(suffixText = "Panorama"),
+        "image/jpeg",
+        filePathGenerator.relativeImageOutputPath,
+        write
+    )
 }
 
 internal object PanoramaTokens {
@@ -171,21 +149,8 @@ internal class Strip(val jpeg: ByteArray, val width: Int, val height: Int, val t
 
 /** Panorama's frame stream and gyroscope. */
 internal class PanoramaRecorder(context: Context) : SensorEventListener {
-    val analysis: ImageAnalysis = ImageAnalysis.Builder()
-        .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
-        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-        .setResolutionSelector(
-            ResolutionSelector.Builder()
-                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-                .setResolutionStrategy(
-                    ResolutionStrategy(
-                        PanoramaTokens.FRAME_SIZE,
-                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
-                    )
-                )
-                .build()
-        )
-        .build()
+    val analysis: ImageAnalysis =
+        frameStream(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY, PanoramaTokens.FRAME_SIZE)
 
     private val sensors = context.getSystemService(SensorManager::class.java)
     private val executor = Executors.newSingleThreadExecutor()

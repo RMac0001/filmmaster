@@ -15,9 +15,7 @@
  */
 package com.google.jetpackcamera.core.camera
 
-import com.google.jetpackcamera.core.camera.looks.PhotoStickers
 import android.content.ContentResolver
-import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -34,12 +32,16 @@ import androidx.heifwriter.HeifWriter
 import com.google.jetpackcamera.core.camera.looks.ActiveFilter
 import com.google.jetpackcamera.core.camera.looks.Framing
 import com.google.jetpackcamera.core.camera.looks.PhotoLook
+import com.google.jetpackcamera.core.camera.looks.PhotoStickers
 import com.google.jetpackcamera.core.camera.looks.SelfieFraming
 import com.google.jetpackcamera.core.camera.portrait.PortraitPhoto
 import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
 import com.google.jetpackcamera.core.camera.portrait.SharpOriginals
 import com.google.jetpackcamera.core.camera.widescreen.Widescreen
 import com.google.jetpackcamera.core.camera.widescreen.WidescreenFraming
+import com.google.jetpackcamera.core.common.DefaultFilePathGenerator
+import com.google.jetpackcamera.core.common.addPendingFile
+import com.google.jetpackcamera.core.common.finishPendingFile
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -283,7 +285,7 @@ object FilmMasterPhoto {
         exifBlock: ByteArray?
     ): Uri {
         var name = "IMG"
-        var relativePath: String? = null
+        var folder = DefaultFilePathGenerator.DEFAULT_RELATIVE_OUTPUT_PATH
         resolver.query(
             jpegUri,
             arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH),
@@ -293,17 +295,10 @@ object FilmMasterPhoto {
         )?.use { c ->
             if (c.moveToFirst()) {
                 name = c.getString(0)?.substringBeforeLast('.') ?: name
-                relativePath = c.getString(1)
+                folder = c.getString(1) ?: folder
             }
         }
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "$name.heic")
-            put(MediaStore.MediaColumns.MIME_TYPE, "image/heic")
-            relativePath?.let { put(MediaStore.MediaColumns.RELATIVE_PATH, it) }
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-        val heifUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("MediaStore refused the HEIF entry")
+        val heifUri = resolver.addPendingFile("$name.heic", "image/heic", folder)
         try {
             resolver.openFileDescriptor(heifUri, "rw")!!.use { pfd ->
                 HeifWriter.Builder(
@@ -322,12 +317,7 @@ object FilmMasterPhoto {
                         writer.stop(HEIF_TIMEOUT_MILLIS)
                     }
             }
-            resolver.update(
-                heifUri,
-                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
-                null,
-                null
-            )
+            resolver.finishPendingFile(heifUri)
             return heifUri
         } catch (e: Exception) {
             resolver.delete(heifUri, null, null)

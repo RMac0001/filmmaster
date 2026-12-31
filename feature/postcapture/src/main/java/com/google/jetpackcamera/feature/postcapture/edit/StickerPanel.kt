@@ -48,6 +48,7 @@ import com.google.jetpackcamera.core.camera.looks.FaceSticker
 import com.google.jetpackcamera.core.camera.looks.LiveSticker
 import com.google.jetpackcamera.core.camera.looks.MySticker
 import com.google.jetpackcamera.core.camera.looks.MyStickers
+import com.google.jetpackcamera.ui.components.capture.PanelChip
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlinx.coroutines.launch
@@ -168,16 +169,16 @@ internal fun StickerPanel(
     val context = LocalContext.current
     LaunchedEffect(Unit) { MyStickers.load(context) }
     ChipRow {
-        mine.forEach { EditorChip(it.label, false) { onAdd(it) } }
-        FaceSticker.entries.forEach { EditorChip(it.label, false) { onAdd(it) } }
+        mine.forEach { PanelChip(it.label, false) { onAdd(it) } }
+        FaceSticker.entries.forEach { PanelChip(it.label, false) { onAdd(it) } }
     }
     val scope = rememberCoroutineScope()
     if (chosen != null) {
         ChipRow {
-            EditorChip("Remove Sticker", false, onRemove)
+            PanelChip("Remove Sticker", false, onRemove)
             val own = chosen.art as? MySticker
             if (own != null && own in mine) {
-                EditorChip("Delete ${own.label}", false) {
+                PanelChip("Delete ${own.label}", false) {
                     scope.launch { MyStickers.delete(own) }
                 }
             }

@@ -17,11 +17,11 @@ package com.google.jetpackcamera.core.camera.motionphoto
 
 import android.content.ContentResolver
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
 import android.util.Log
-import androidx.exifinterface.media.ExifInterface
+import com.google.jetpackcamera.core.camera.group.decodeUpright
+import com.google.jetpackcamera.core.camera.group.exifDegrees
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceDetection
@@ -61,7 +61,7 @@ internal object TopShot {
         turn: MotionPhoto.Turn
     ) {
         val shot = resolver.openInputStream(photo)!!.use { it.readBytes() }
-        val shotFaces = faces(decodeUpright(shot, ANALYSIS_SIDE) ?: return)
+        val shotFaces = faces(decodeUpright(shot, exifDegrees(shot), ANALYSIS_SIDE) ?: return)
         if (shotFaces.isEmpty()) return
         val blinked = shotFaces.any { eyes(it) < CLOSED }
         if (!blinked) return
@@ -107,7 +107,7 @@ internal object TopShot {
 
     /** Decodes a viewfinder frame and stands it upright, like the photo. */
     private fun decodeFrame(jpeg: ByteArray, maxSide: Int, turn: MotionPhoto.Turn): Bitmap? {
-        val decoded = decodeUpright(jpeg, maxSide) ?: return null
+        val decoded = decodeUpright(jpeg, exifDegrees(jpeg), maxSide) ?: return null
         if (turn == MotionPhoto.Turn()) return decoded
         val matrix = Matrix().apply {
             if (turn.mirror) postScale(-1f, 1f)
@@ -117,26 +117,4 @@ internal object TopShot {
             .also { decoded.recycle() }
     }
 
-    /** Decodes a JPEG at most [maxSide] across, turned upright by its EXIF orientation. */
-    private fun decodeUpright(jpeg: ByteArray, maxSide: Int): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
-        val decoded = BitmapFactory.decodeByteArray(
-            jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = sample }
-        ) ?: return null
-        val degrees = try {
-            ExifInterface(jpeg.inputStream()).rotationDegrees
-        } catch (e: Exception) {
-            0
-        }
-        if (degrees == 0) return decoded
-        val turned = Bitmap.createBitmap(
-            decoded, 0, 0, decoded.width, decoded.height,
-            Matrix().apply { postRotate(degrees.toFloat()) }, true
-        )
-        decoded.recycle()
-        return turned
-    }
-}
+    /** Decodes a JPEG at most [maxSide] across, turned upright by its EXIF orientation. */}

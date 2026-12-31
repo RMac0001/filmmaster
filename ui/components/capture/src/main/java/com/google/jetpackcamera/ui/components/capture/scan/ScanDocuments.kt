@@ -17,12 +17,10 @@ package com.google.jetpackcamera.ui.components.capture.scan
 
 import android.app.Activity
 import android.content.ContentResolver
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
-import android.provider.MediaStore
 import android.util.Log
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -53,13 +51,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.google.jetpackcamera.core.common.saveNewFile
+import com.google.jetpackcamera.core.common.scanStamp
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.io.OutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -208,60 +206,25 @@ internal fun rememberDocumentScanner(status: ScanStatus): () -> Unit {
 
 /** Copies the scanner's pages and PDF out of its cache. Returns the page count and PDF uri. */
 private fun saveScan(resolver: ContentResolver, scan: GmsDocumentScanningResult): Pair<Int, Uri?> {
-    val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+    val stamp = scanStamp()
     val pages = scan.pages.orEmpty()
     pages.forEachIndexed { index, page ->
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "Scan-$stamp-${index + 1}.jpg")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(
-                MediaStore.Images.Media.RELATIVE_PATH,
-                "${Environment.DIRECTORY_DCIM}${File.separator}Camera"
-            )
+        resolver.saveNewFile("Scan-$stamp-${index + 1}.jpg", "image/jpeg") {
+            resolver.copyInto(it, page.imageUri)
         }
-        copyInto(resolver, page.imageUri, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
     }
     val pdf = scan.pdf?.let { result ->
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "Scan-$stamp.pdf")
-            put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
-            put(
-                MediaStore.MediaColumns.RELATIVE_PATH,
-                "${Environment.DIRECTORY_DOCUMENTS}${File.separator}FilmMaster"
-            )
-        }
-        copyInto(resolver, result.uri, MediaStore.Files.getContentUri("external"), values)
+        resolver.saveNewFile(
+            "Scan-$stamp.pdf",
+            "application/pdf",
+            "${Environment.DIRECTORY_DOCUMENTS}${File.separator}FilmMaster"
+        ) { resolver.copyInto(it, result.uri) }
     }
     return pages.size to pdf
 }
 
-private fun copyInto(
-    resolver: ContentResolver,
-    source: Uri,
-    collection: Uri,
-    values: ContentValues
-): Uri {
-    values.put(MediaStore.MediaColumns.IS_PENDING, 1)
-    val target = resolver.insert(collection, values) ?: error("MediaStore refused $source")
-    try {
-        resolver.openInputStream(source).use { input ->
-            requireNotNull(input) { "Can't read $source" }
-            resolver.openOutputStream(target).use { output ->
-                requireNotNull(output) { "Can't write $target" }
-                input.copyTo(output)
-            }
-        }
-        resolver.update(
-            target,
-            ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
-            null,
-            null
-        )
-        return target
-    } catch (e: Exception) {
-        resolver.delete(target, null, null)
-        throw e
-    }
+private fun ContentResolver.copyInto(target: OutputStream, source: Uri) {
+    (openInputStream(source) ?: error("Can't read $source")).use { it.copyTo(target) }
 }
 
 private fun openPdf(context: Context, uri: Uri) {

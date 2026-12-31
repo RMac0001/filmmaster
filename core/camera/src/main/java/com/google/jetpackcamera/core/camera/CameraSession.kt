@@ -266,8 +266,8 @@ internal suspend fun runSingleCameraSession(
                     // FilmMaster: Slow Motion records without sound, as on the Pixel.
                     sessionSettings.highSpeedFps != null -> "SlowMotion"
                     sessionSettings.cinematicPan -> "CinematicPan"
-                    sessionSettings.activeCameraEffect != null -> "SingleStream"
-                    else -> "MultiStream"
+                    // FilmMaster: other videos have no label in their names.
+                    else -> null
                 },
                 withAudio = sessionSettings.highSpeedFps == null && !sessionSettings.cinematicPan,
                 halfSpeed = sessionSettings.cinematicPan,
@@ -1317,7 +1317,7 @@ private fun getPendingRecording(
     videoCaptureUseCase: VideoCapture<Recorder>,
     maxDurationMillis: Long,
     filePathGenerator: FilePathGenerator,
-    captureTypeSuffix: String,
+    captureTypeSuffix: String?,
     saveLocation: SaveLocation,
     location: Location?,
     onVideoRecord: (OnVideoRecordEvent) -> Unit
@@ -1631,7 +1631,7 @@ private suspend fun startVideoRecordingInternal(
 context(CameraSessionContext)
 private suspend fun runVideoRecording(
     videoCapture: VideoCapture<Recorder>,
-    captureTypeSuffix: String,
+    captureTypeSuffix: String?,
     context: Context,
     maxDurationMillis: Long,
     transientSettings: StateFlow<TransientSessionSettings?>,
@@ -1704,7 +1704,7 @@ context(CameraSessionContext)
 @InternalCameraApi
 suspend fun processVideoControlEvents(
     videoCapture: VideoCapture<Recorder>?,
-    captureTypeSuffix: String,
+    captureTypeSuffix: String?,
     // FilmMaster: false for Slow Motion, which can't record sound.
     withAudio: Boolean = true,
     // FilmMaster: Cinematic Pan slows the saved file to half speed.

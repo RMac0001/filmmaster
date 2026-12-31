@@ -64,6 +64,7 @@ import com.google.jetpackcamera.core.camera.edit.EyeContact
 import com.google.jetpackcamera.core.camera.edit.SlowPart
 import com.google.jetpackcamera.core.camera.looks.Filters
 import com.google.jetpackcamera.feature.postcapture.R
+import com.google.jetpackcamera.ui.components.capture.PanelChip
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -186,7 +187,7 @@ internal fun VideoEditorScreen(
         tabs = {
             VideoEditTool.entries.forEach { tool ->
                 if (tool != VideoEditTool.SLOW || (facts?.slowedBy ?: 1) > 1) {
-                    EditorChip(tool.label, state.tool == tool) { viewModel.choose(tool) }
+                    PanelChip(tool.label, state.tool == tool) { viewModel.choose(tool) }
                 }
             }
         }
@@ -234,9 +235,9 @@ private enum class EyeSlider(val label: String) {
 private fun EyesPanel(eyes: EyeContact?, viewModel: VideoEditorViewModel) {
     var slider by remember { mutableStateOf(EyeSlider.STRENGTH) }
     ChipRow {
-        EditorChip("Off", eyes == null) { viewModel.aimEyes(null) }
-        EditorChip("Auto", eyes?.aim == EyeAim.USUAL) { viewModel.aimEyes(EyeAim.USUAL) }
-        EditorChip("Looking at Lens Here", eyes?.aim == EyeAim.LENS) {
+        PanelChip("Off", eyes == null) { viewModel.aimEyes(null) }
+        PanelChip("Auto", eyes?.aim == EyeAim.USUAL) { viewModel.aimEyes(EyeAim.USUAL) }
+        PanelChip("Looking at Lens Here", eyes?.aim == EyeAim.LENS) {
             viewModel.aimEyes(EyeAim.LENS)
         }
     }
@@ -249,7 +250,7 @@ private fun EyesPanel(eyes: EyeContact?, viewModel: VideoEditorViewModel) {
         return
     }
     ChipRow {
-        EyeSlider.entries.forEach { EditorChip(it.label, slider == it) { slider = it } }
+        EyeSlider.entries.forEach { PanelChip(it.label, slider == it) { slider = it } }
     }
     fun change(eyes: EyeContact) = viewModel.edit(finished = false) { it.copy(eyes = eyes) }
     val trim = eyes.trim
@@ -302,8 +303,8 @@ private fun SlowPanel(state: VideoEditorState, viewModel: VideoEditorViewModel) 
     val end = state.edit.endMillis ?: facts.millis
     val slow = state.edit.slow
     ChipRow {
-        EditorChip("All Slow", slow == null) { viewModel.edit { it.copy(slow = null) } }
-        EditorChip("Part Slow", slow != null) {
+        PanelChip("All Slow", slow == null) { viewModel.edit { it.copy(slow = null) } }
+        PanelChip("Part Slow", slow != null) {
             // The middle half, to be moved.
             val quarter = (end - start) / 4
             viewModel.edit {
@@ -396,7 +397,7 @@ private fun TrimPanel(state: VideoEditorState, viewModel: VideoEditorViewModel) 
         verticalAlignment = Alignment.CenterVertically
     ) {
         PlayButton(state, viewModel)
-        EditorChip("Mute", state.edit.muted) { viewModel.edit { it.copy(muted = !it.muted) } }
+        PanelChip("Mute", state.edit.muted) { viewModel.edit { it.copy(muted = !it.muted) } }
         Text(
             "${seconds(start)} – ${seconds(end)}  (${seconds(end - start)})",
             color = EditorTokens.Hint

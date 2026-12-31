@@ -15,7 +15,7 @@ After a test, tell Claude which ones you tried and what you saw.
 5. Tap Filters, choose Golden, and set Strength to about 50%.
 6. Hold a finger on the picture. Expected: the original shows until you let go.
 7. Tap Undo twice, then Redo once. Expected: one step comes back.
-8. Tap Save Copy. Expected: the viewer moves to a new photo named `JCA-edit-…`. The original is
+8. Tap Save Copy. Expected: the viewer moves to a new photo named `PXL_….edit.jpg`. The original is
    next to it, unchanged.
 
 ## Erase
@@ -34,7 +34,7 @@ After a test, tell Claude which ones you tried and what you saw.
 4. Tap Color, then Blue. Expected: a plain blue background, with clean edges around the subject.
 5. Tap Photo and pick another photo. Expected: the subject stands in front of that photo.
 6. If there are several subjects, tap one. Expected: it's left out. Tap it again to put it back.
-7. Tap Save Cutout. Expected: a photo named `JCA-cutout-…` with a see-through background.
+7. Tap Save Cutout. Expected: a photo named `PXL_….cutout.png` with a see-through background.
 8. Tap Add to My Stickers. Expected: "Added as My Sticker …".
 
 ## Stickers
@@ -50,7 +50,7 @@ After a test, tell Claude which ones you tried and what you saw.
 3. Tap Play. Expected: only the part you kept plays.
 4. Tap Crop and choose 1:1. Tap Filters and choose Golden. Tap Play. Expected: both show live.
 5. Tap Trim, then Mute if you want no sound. Tap Save Copy.
-6. Expected: "Saving a copy…" with a percentage, then a video named `JCA-recording-Edit-…`.
+6. Expected: "Saving a copy…" with a percentage, then a video named `PXL_….Edit.mp4`.
 7. Repeat with an HDR video. Expected: the copy is still HDR and as bright as the original.
 
 ## Eye Contact

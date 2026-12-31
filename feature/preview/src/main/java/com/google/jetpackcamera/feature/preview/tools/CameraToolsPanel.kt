@@ -15,27 +15,6 @@
  */
 package com.google.jetpackcamera.feature.preview.tools
 
-import com.google.jetpackcamera.core.camera.horizon.HorizonLock
-import com.google.jetpackcamera.feature.preview.smart.SkyGuide
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import com.google.jetpackcamera.core.camera.group.Group
-import com.google.jetpackcamera.core.camera.group.GroupShot
-import com.google.jetpackcamera.core.camera.group.ExposureBlend
-import com.google.jetpackcamera.core.camera.group.MultiExposure
-import com.google.jetpackcamera.core.camera.motion.MotionStyle
-import com.google.jetpackcamera.core.camera.portrait.BlurStyle
-import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_F_NUMBERS
-import com.google.jetpackcamera.core.camera.portrait.DEFAULT_F_NUMBER
-import com.google.jetpackcamera.core.camera.portrait.Portrait
-import com.google.jetpackcamera.core.camera.portrait.PortraitLight
-import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
-import com.google.jetpackcamera.core.camera.timelapse.NIGHT_SHUTTERS_MILLIS
-import com.google.jetpackcamera.model.TimeLapseStyle
-import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SPEEDS
-import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_AUTO
-import com.google.jetpackcamera.core.camera.slowmo.SLOW_MOTION_FPS_4X
-import com.google.jetpackcamera.core.camera.slowmo.SLOW_MOTION_FPS_8X
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -52,12 +31,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,10 +49,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.jetpackcamera.core.camera.group.ExposureBlend
+import com.google.jetpackcamera.core.camera.group.Group
+import com.google.jetpackcamera.core.camera.group.GroupShot
+import com.google.jetpackcamera.core.camera.group.MultiExposure
+import com.google.jetpackcamera.core.camera.horizon.HorizonLock
+import com.google.jetpackcamera.core.camera.motion.MotionStyle
+import com.google.jetpackcamera.core.camera.portrait.BlurStyle
+import com.google.jetpackcamera.core.camera.portrait.DEFAULT_F_NUMBER
+import com.google.jetpackcamera.core.camera.portrait.PORTRAIT_F_NUMBERS
+import com.google.jetpackcamera.core.camera.portrait.Portrait
+import com.google.jetpackcamera.core.camera.portrait.PortraitLight
+import com.google.jetpackcamera.core.camera.portrait.PortraitSettings
+import com.google.jetpackcamera.core.camera.slowmo.SLOW_MOTION_FPS_4X
+import com.google.jetpackcamera.core.camera.slowmo.SLOW_MOTION_FPS_8X
+import com.google.jetpackcamera.core.camera.timelapse.NIGHT_SHUTTERS_MILLIS
+import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_AUTO
+import com.google.jetpackcamera.core.camera.timelapse.TIME_LAPSE_SPEEDS
 import com.google.jetpackcamera.core.camera.widescreen.Widescreen
 import com.google.jetpackcamera.core.camera.widescreen.WidescreenFraming
 import com.google.jetpackcamera.feature.preview.pro.Scope
 import com.google.jetpackcamera.feature.preview.pro.Zebra
+import com.google.jetpackcamera.feature.preview.smart.SkyGuide
+import com.google.jetpackcamera.model.TimeLapseStyle
+import com.google.jetpackcamera.ui.components.capture.PanelChip
 
 // FilmMaster: one top-bar button opens this panel over the viewfinder. It holds what used to be
 // separate top-bar icons (Burst, Timer, Grid), the Pro dials, and the debug Lab.
@@ -235,61 +234,61 @@ internal fun CameraToolsPanel(
         }
         if (slowMotionFps != null) {
             OptionRow("Speed") {
-                ToolChip("4x", slowMotionFps == SLOW_MOTION_FPS_4X) {
+                PanelChip("4x", slowMotionFps == SLOW_MOTION_FPS_4X) {
                     onSlowMotionFpsChange(SLOW_MOTION_FPS_4X)
                 }
-                ToolChip("8x", slowMotionFps == SLOW_MOTION_FPS_8X) {
+                PanelChip("8x", slowMotionFps == SLOW_MOTION_FPS_8X) {
                     onSlowMotionFpsChange(SLOW_MOTION_FPS_8X)
                 }
             }
         }
         if (selfieFraming != null) {
             OptionRow("Selfie Framing") {
-                ToolChip("Off", !selfieFraming) { onSelfieFramingChange(false) }
-                ToolChip("On", selfieFraming) { onSelfieFramingChange(true) }
+                PanelChip("Off", !selfieFraming) { onSelfieFramingChange(false) }
+                PanelChip("On", selfieFraming) { onSelfieFramingChange(true) }
             }
         }
         if (widescreen != null) {
             OptionRow("Framing") {
                 WidescreenFraming.entries.forEach { framing ->
-                    ToolChip(framing.label, widescreen == framing) { Widescreen.setFraming(framing) }
+                    PanelChip(framing.label, widescreen == framing) { Widescreen.setFraming(framing) }
                 }
             }
         }
         if (portrait != null) {
             OptionRow("Light") {
                 PortraitLight.entries.forEach { light ->
-                    ToolChip(light.label, portrait.light == light) { Portrait.setLight(light) }
+                    PanelChip(light.label, portrait.light == light) { Portrait.setLight(light) }
                 }
             }
             OptionRow("Aperture") {
                 PORTRAIT_F_NUMBERS.forEach { f ->
                     val label = if (f % 1f == 0f) "f/${f.toInt()}" else "f/$f"
-                    ToolChip(label, portrait.fNumber == f) { Portrait.setFNumber(f) }
+                    PanelChip(label, portrait.fNumber == f) { Portrait.setFNumber(f) }
                 }
             }
             OptionRow("Blur Style") {
                 BlurStyle.entries.forEach { style ->
-                    ToolChip(style.label, portrait.style == style) { Portrait.setStyle(style) }
+                    PanelChip(style.label, portrait.style == style) { Portrait.setStyle(style) }
                 }
             }
             OptionRow("Retouch") {
-                ToolChip("Off", !portrait.retouch) { Portrait.setRetouch(false) }
-                ToolChip("On", portrait.retouch) { Portrait.setRetouch(true) }
+                PanelChip("Off", !portrait.retouch) { Portrait.setRetouch(false) }
+                PanelChip("On", portrait.retouch) { Portrait.setRetouch(true) }
             }
         }
         if (motionStyle != null) {
             OptionRow("Style") {
                 MotionStyle.entries.forEach { style ->
-                    ToolChip(style.label, motionStyle == style) { onMotionStyleChange(style) }
+                    PanelChip(style.label, motionStyle == style) { onMotionStyleChange(style) }
                 }
             }
             // FilmMaster: Sky Guide draws the constellations over the viewfinder for Astro.
             if (motionStyle == MotionStyle.ASTRO) {
                 val sky by SkyGuide.on.collectAsState()
                 OptionRow("Sky Guide") {
-                    ToolChip("Off", !sky) { SkyGuide.set(false) }
-                    ToolChip("On", sky) { SkyGuide.set(true) }
+                    PanelChip("Off", !sky) { SkyGuide.set(false) }
+                    PanelChip("On", sky) { SkyGuide.set(true) }
                 }
             }
         }
@@ -298,28 +297,28 @@ internal fun CameraToolsPanel(
             val blur = cinematicBlur == true
             val single = singleTake == true
             OptionRow("Style") {
-                ToolChip("Normal", !cinematicPan && !fan && !blur && !single) {
+                PanelChip("Normal", !cinematicPan && !fan && !blur && !single) {
                     onCinematicPanChange(false)
                     onFanCamChange(false)
                     onCinematicBlurChange(false)
                     onSingleTakeChange(false)
                 }
-                ToolChip("Single Take", single) { onSingleTakeChange(true) }
-                ToolChip("Cinematic Blur", blur) { onCinematicBlurChange(true) }
-                ToolChip("Cinematic Pan", cinematicPan) { onCinematicPanChange(true) }
-                ToolChip("FanCam", fan) { onFanCamChange(true) }
+                PanelChip("Single Take", single) { onSingleTakeChange(true) }
+                PanelChip("Cinematic Blur", blur) { onCinematicBlurChange(true) }
+                PanelChip("Cinematic Pan", cinematicPan) { onCinematicPanChange(true) }
+                PanelChip("FanCam", fan) { onFanCamChange(true) }
             }
             if (blur) {
                 OptionRow("Aperture") {
                     PORTRAIT_F_NUMBERS.forEach { f ->
                         val label = if (f % 1f == 0f) "f/${f.toInt()}" else "f/$f"
-                        ToolChip(label, blurFNumber == f) { Portrait.setFNumber(f) }
+                        PanelChip(label, blurFNumber == f) { Portrait.setFNumber(f) }
                     }
                 }
                 val blurSettings by Portrait.settings.collectAsState()
                 OptionRow("Blur Style") {
                     BlurStyle.entries.forEach { style ->
-                        ToolChip(style.label, blurSettings.style == style) {
+                        PanelChip(style.label, blurSettings.style == style) {
                             Portrait.setStyle(style)
                         }
                     }
@@ -329,7 +328,7 @@ internal fun CameraToolsPanel(
         if (timeLapse != null) {
             OptionRow("Style") {
                 TimeLapseStyle.entries.forEach { style ->
-                    ToolChip(style.label(), timeLapse.style == style) {
+                    PanelChip(style.label(), timeLapse.style == style) {
                         onTimeLapseStyleChange(style)
                     }
                 }
@@ -340,14 +339,14 @@ internal fun CameraToolsPanel(
                 OptionRow("Speed") {
                     TIME_LAPSE_SPEEDS.forEach { speed ->
                         val label = if (speed == TIME_LAPSE_AUTO) "Auto" else "${speed}x"
-                        ToolChip(label, timeLapse.speed == speed) { onTimeLapseSpeedChange(speed) }
+                        PanelChip(label, timeLapse.speed == speed) { onTimeLapseSpeedChange(speed) }
                     }
                 }
             } else {
                 OptionRow("Shutter") {
                     NIGHT_SHUTTERS_MILLIS.forEach { millis ->
                         val label = if (millis == TIME_LAPSE_AUTO) "Auto" else "${millis / 1000} s"
-                        ToolChip(label, timeLapse.shutterMillis == millis) {
+                        PanelChip(label, timeLapse.shutterMillis == millis) {
                             onNightShutterChange(millis)
                         }
                     }
@@ -356,30 +355,30 @@ internal fun CameraToolsPanel(
         }
         if (onOpenScan3d != null) {
             OptionRow("3D Scan") {
-                ToolChip("Open", false) { onOpenScan3d() }
+                PanelChip("Open", false) { onOpenScan3d() }
             }
         }
         if (onOpenDirectorsView != null) {
             OptionRow("Director's View") {
-                ToolChip("Open", false) { onOpenDirectorsView() }
+                PanelChip("Open", false) { onOpenDirectorsView() }
             }
         }
         if (horizonLock != null) {
             OptionRow("Horizon Lock") {
-                ToolChip("Off", !horizonLock) { HorizonLock.set(false) }
-                ToolChip("On", horizonLock) { HorizonLock.set(true) }
+                PanelChip("Off", !horizonLock) { HorizonLock.set(false) }
+                PanelChip("On", horizonLock) { HorizonLock.set(true) }
             }
         }
         if (groupShot != null) {
             OptionRow("Group") {
                 GroupShot.entries.forEach { shot ->
-                    ToolChip(shot.label, groupShot == shot) { Group.set(shot) }
+                    PanelChip(shot.label, groupShot == shot) { Group.set(shot) }
                 }
             }
             val blend by MultiExposure.blend.collectAsState()
             OptionRow("Multiple Exposure") {
                 ExposureBlend.entries.forEach { b ->
-                    ToolChip(b.label, blend == b) { MultiExposure.setBlend(b) }
+                    PanelChip(b.label, blend == b) { MultiExposure.setBlend(b) }
                 }
             }
         }
@@ -387,43 +386,43 @@ internal fun CameraToolsPanel(
         // FilmMaster: Motion mode takes one multi-frame photo per press, so no burst.
         if (motionStyle == null) {
             OptionRow("Burst") {
-                ToolChip("Off", !burstOn) { onBurstChange(false) }
-                ToolChip("On", burstOn) { onBurstChange(true) }
+                PanelChip("Off", !burstOn) { onBurstChange(false) }
+                PanelChip("On", burstOn) { onBurstChange(true) }
             }
         }
         OptionRow("Timer") {
             listOf(0 to "Off", 3 to "3 s", 10 to "10 s").forEach { (seconds, label) ->
-                ToolChip(label, !palmOn && timerSeconds == seconds) { onTimerChange(seconds) }
+                PanelChip(label, !palmOn && timerSeconds == seconds) { onTimerChange(seconds) }
             }
-            ToolChip("Palm", palmOn) { onPalmSelect() }
+            PanelChip("Palm", palmOn) { onPalmSelect() }
         }
         if (repeatShots != null) {
             OptionRow("Repeat") {
                 listOf(1 to "Off", 3 to "3 Photos", 5 to "5 Photos", 10 to "10 Photos")
                     .forEach { (photos, label) ->
-                        ToolChip(label, repeatShots == photos) { onRepeatChange(photos) }
+                        PanelChip(label, repeatShots == photos) { onRepeatChange(photos) }
                     }
             }
         }
         OptionRow("Grid") {
-            ToolChip("Off", !gridOn) { onGridChange(false) }
-            ToolChip("On", gridOn) { onGridChange(true) }
+            PanelChip("Off", !gridOn) { onGridChange(false) }
+            PanelChip("On", gridOn) { onGridChange(true) }
         }
         if (zebra != null) {
             OptionRow("Zebra") {
-                Zebra.entries.forEach { z -> ToolChip(z.label, zebra == z) { onZebraChange(z) } }
+                Zebra.entries.forEach { z -> PanelChip(z.label, zebra == z) { onZebraChange(z) } }
             }
             OptionRow("Scope") {
-                Scope.entries.forEach { s -> ToolChip(s.label, scope == s) { onScopeChange(s) } }
+                Scope.entries.forEach { s -> PanelChip(s.label, scope == s) { onScopeChange(s) } }
             }
         }
         if (underwater != null) {
             OptionRow("Underwater") {
-                ToolChip("Off", !underwater) { onUnderwaterChange(false) }
-                ToolChip("On", underwater) { onUnderwaterChange(true) }
+                PanelChip("Off", !underwater) { onUnderwaterChange(false) }
+                PanelChip("On", underwater) { onUnderwaterChange(true) }
             }
             OptionRow("Underwater Lock") {
-                ToolChip("Turn On", false) { onUnderwaterLock() }
+                PanelChip("Turn On", false) { onUnderwaterLock() }
             }
         }
         if (proContent != null) {
@@ -455,18 +454,4 @@ private fun OptionRow(label: String, chips: @Composable () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) { chips() }
     }
-}
-
-@Composable
-private fun ToolChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-        colors = FilterChipDefaults.filterChipColors(
-            labelColor = Color.White,
-            selectedLabelColor = Color.Black,
-            selectedContainerColor = Color.White
-        )
-    )
 }

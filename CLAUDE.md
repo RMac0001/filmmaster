@@ -7,6 +7,7 @@ Roger's personal Android camera app for his Pixel 10 Pro XL. It is built on Goog
 - **Nothing may cost money.** No paid APIs, subscriptions or cloud services. Use free, on-device tools only: CameraX/Camera2, ML Kit (bundled models), MediaPipe. Gemini API features (Camera Coach, Photo Assist) are out of scope.
 - Personal use only, on one phone. No Play Store concerns.
 - American English spelling in UI text, comments and docs.
+- No repeated code (Roger's rule, Dec 31, 2026). Before writing something, look for a shared function that already does it; when a second place needs the same code, move it into one shared function and use it in both. Code that comes from upstream JCA stays as it is, so merges don't conflict. Shared pieces to use: `mediaFilename` and `saveNewFile` (`core/common`), `exportVideo`, `RecordingSamples`, `LiveProcessor`, `EglCore` and `frameStream` (`core/camera`), `SingleCameraSubMode` for modes, `PanelChip` and `findViewfinder`/`copyFrame` (`ui/components/capture`), `NameField` (`feature/preview`), `EditorViewModel` (`feature/postcapture`).
 - At the start of each phase, show Roger the plan and get his OK before editing files.
 - Commit each working feature with a clear message, so any step can be rolled back.
 
@@ -57,7 +58,7 @@ Phase 0's capability check decides what later phases can use. If the phone doesn
 
 **Status (Dec 19, 2026):** Phase 5 is done (PRs #42–#54). Mode strip: Scan | Motion | Night | Portrait | Photo | Video | Slow Motion | Time Lapse | Dual | Panorama.
 - Deps: Media3 1.11.1 (was 1.9.0-alpha01). New: ML Kit selfie segmentation 16.0.0-beta6 (only version; 16 KB aligned). `android:largeHeap="true"` (512 MB instead of 256 MB) for 12 MP multi-frame work.
-- Photo: Night chip when it's dark, Macro chip, Underwater (Camera Tools); Camera Tools > Group (Off | Best Take | Add Me, `core/camera/.../group/`); Multiple Exposure (Off | Average | Bright | Dark, `MultiExposure.kt`, Done saves `JCA-multiexposure`); Motion Photos and Top Shot (Camera Extras switch); RAW Frames 1/4/8 when RAW is on (`RawStack.kt` merges into one DNG). Group and Multiple Exposure reset to Off outside Photo.
+- Photo: Night chip when it's dark, Macro chip, Underwater (Camera Tools); Camera Tools > Group (Off | Best Take | Add Me, `core/camera/.../group/`); Multiple Exposure (Off | Average | Bright | Dark, `MultiExposure.kt`, Done saves `PXL_….multiexposure.jpg`); Motion Photos and Top Shot (Camera Extras switch); RAW Frames 1/4/8 when RAW is on (`RawStack.kt` merges into one DNG). Group and Multiple Exposure reset to Off outside Photo.
 - Portrait mode (`portrait/`): live GPU blur from selfie segmentation, Light (Natural | Studio | Stage | High-Key Mono | Reflector), virtual aperture f/1.4–f/16, Retouch.
 - Video Camera Tools: Style (Normal | Cinematic Pan | FanCam | Cinematic Blur | Single Take), Horizon Lock (saves a leveled copy, `horizon/HorizonLock.kt`), Director's View (Open).
 - Motion styles: Long Exposure | ND Filter (8 s) | Action Pan | High Res (about 24 MP from 0.6 s of frames) | Astro (about 1 min of 4 s exposures, with Sky Guide overlay).
@@ -81,9 +82,9 @@ Phase 0's capability check decides what later phases can use. If the phone doesn
 **Status (Dec 24, 2026):** Phase 7 is done (PRs #63–#67). Edit is a button in the viewer for photos and videos; every edit saves a copy.
 - Update check: nothing upgraded. CameraX 1.7.0 and Media3 1.11.1 are still right; LiteRT stays at 2.1.4. MediaPipe tasks-vision pulls in a clashing LiteRT, so its models run directly through `CompiledModel` instead.
 - Code: `core/camera/.../edit/` (edit model, shaders, eraser, backdrops, My Stickers, video effect, eyes) and `feature/postcapture/.../edit/` (screens, view models, undo in `EditSteps.kt`).
-- Photo editor: Crop, Adjust, Filters, Erase, Background, Stickers. Saves `JCA-edit-…` and `JCA-cutout-…`.
+- Photo editor: Crop, Adjust, Filters, Erase, Background, Stickers. Saves `PXL_….edit.jpg` and `PXL_….cutout.png`.
 - Eraser: big-LaMa at 512x512 (`big_lama_512.tflite`, GPU with CPU fallback). Large fills look soft.
-- Video editor: Trim (with Mute), Crop, Adjust, Filters, Eye Contact. Saves `JCA-recording-Edit-…`; HLG videos stay HDR.
+- Video editor: Trim (with Mute), Crop, Adjust, Filters, Eye Contact. Saves `PXL_….Edit.mp4`; HLG videos stay HDR.
 - Eye Contact (`FaceFinder.kt`, `EyeGeometry.kt`, `EyeTurner.kt`): MediaPipe face detector, mesh and iris models find the gaze; Icontact's warp model moves full-resolution pixels. All on the CPU, about 60 ms a frame, so a save takes nearly twice the video's length. Icontact beat the 2019 gaze-correction-cam model, which blurred the eyes. Known limit: on a clip with a known 8° drop, 100% strength brought back 2 to 6° of it, because the models under-read up and down; the Up / Down slider makes up the rest.
 - Lessons: set a player's video effects once and let them read a live edit (swapping them stalls ExoPlayer); a paused frame redraws only after a seek to a different millisecond. `gh` defaults to the upstream repo, so pass `--repo RMac0001/filmmaster`.
 - Phone lesson: after a long day of installs and test runs, the graphics driver refused every new session (`eglCreateContext failed`, "Failed to create logical device"), and then Android restarted by itself. The cause isn't known. If the editor or Portrait suddenly can't start, look for that in logcat before changing code; restarting the phone should clear it.

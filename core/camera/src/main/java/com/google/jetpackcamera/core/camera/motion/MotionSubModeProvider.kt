@@ -15,27 +15,19 @@
  */
 package com.google.jetpackcamera.core.camera.motion
 
-import android.content.Context
-import androidx.camera.core.CameraInfo
-import androidx.camera.lifecycle.ProcessCameraProvider
 import com.google.jetpackcamera.core.camera.R
-import com.google.jetpackcamera.core.camera.submode.CameraSessionBinding
 import com.google.jetpackcamera.core.camera.submode.CaptureSubModeFeatureKey
-import com.google.jetpackcamera.core.camera.submode.CaptureSubModeProvider
+import com.google.jetpackcamera.core.camera.submode.SingleCameraSubMode
+import com.google.jetpackcamera.core.camera.submode.hidden
 import com.google.jetpackcamera.model.AspectRatio
 import com.google.jetpackcamera.model.CaptureMode
 import com.google.jetpackcamera.model.CaptureSubModeDescriptor
 import com.google.jetpackcamera.model.CaptureSubModeId
 import com.google.jetpackcamera.model.DynamicRange
-import com.google.jetpackcamera.model.ExternalCaptureMode
 import com.google.jetpackcamera.model.FlashMode
 import com.google.jetpackcamera.model.NONE_EFFECT_ID
 import com.google.jetpackcamera.model.StabilizationMode
-import com.google.jetpackcamera.settings.model.CameraAppSettings
 import com.google.jetpackcamera.settings.model.CameraFeaturePolicy
-import com.google.jetpackcamera.settings.model.CameraSystemConstraints
-import com.google.jetpackcamera.settings.model.OptionVisibility
-import com.google.jetpackcamera.settings.model.SettingConfig
 
 /** Identifier for FilmMaster's Motion mode. */
 val MOTION_SUB_MODE_ID: CaptureSubModeId = CaptureSubModeId("motion")
@@ -49,7 +41,7 @@ object MotionSubModeKey : CaptureSubModeFeatureKey {
  * Motion mode: a tap takes a few seconds of frames from an ImageAnalysis stream, lines them up
  * and blends them into one photo ([LongExposure]): still things stay sharp, moving things blur.
  */
-class MotionSubModeProvider : CaptureSubModeProvider {
+class MotionSubModeProvider : SingleCameraSubMode() {
     override val descriptor = CaptureSubModeDescriptor(
         id = MOTION_SUB_MODE_ID,
         parentCaptureMode = CaptureMode.IMAGE_ONLY,
@@ -68,26 +60,4 @@ class MotionSubModeProvider : CaptureSubModeProvider {
         stabilizationMode = hidden(StabilizationMode.OFF),
         cameraEffect = hidden(NONE_EFFECT_ID)
     )
-
-    override suspend fun isSupported(
-        context: Context,
-        cameraProvider: ProcessCameraProvider,
-        cameraInfo: CameraInfo
-    ): Boolean = true
-
-    override fun isCompatibleWith(
-        settings: CameraAppSettings,
-        systemConstraints: CameraSystemConstraints,
-        externalCaptureMode: ExternalCaptureMode
-    ): Boolean = super.isCompatibleWith(settings, systemConstraints, externalCaptureMode) &&
-        externalCaptureMode == ExternalCaptureMode.Standard
-
-    // The normal single-camera session; the session adds the frame stream.
-    override val sessionBinding =
-        CameraSessionBinding.SingleCamera { _, baseSelector -> baseSelector }
 }
-
-private fun <T : Any> hidden(value: T): SettingConfig<T> = SettingConfig(
-    defaultValue = value,
-    visibility = OptionVisibility.Hidden
-)

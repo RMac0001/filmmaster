@@ -15,15 +15,12 @@
  */
 package com.google.jetpackcamera.core.camera.edit
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.opengl.GLES30
-import android.opengl.GLUtils
-import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import com.google.jetpackcamera.core.camera.FilmMasterPhoto
 import com.google.jetpackcamera.core.camera.looks.FilterParams
@@ -34,12 +31,13 @@ import com.google.jetpackcamera.core.camera.portrait.PortraitPhoto
 import com.google.jetpackcamera.core.camera.portrait.SharpOriginals
 import com.google.jetpackcamera.core.camera.portrait.bindSampler
 import com.google.jetpackcamera.core.camera.portrait.framebuffer
+import com.google.jetpackcamera.core.camera.portrait.readPicture
 import com.google.jetpackcamera.core.camera.portrait.texture2d
-import com.google.jetpackcamera.core.camera.portrait.textureParameters
+import com.google.jetpackcamera.core.camera.portrait.uploadPicture
+import com.google.jetpackcamera.core.common.mediaFilename
+import com.google.jetpackcamera.core.common.saveNewFile
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -84,7 +82,7 @@ class PhotoEditSession private constructor(
         val program = egl.program(EditShaders.PHOTO)
         val lut = lutTexture()
         var lutFor: FilterParams? = null
-        var source = upload(preview)
+        var source = uploadPicture(preview)
         var sourceFor: Any = 0 to null
 
         // What is behind the subject, and what each was made for.
@@ -141,7 +139,7 @@ class PhotoEditSession private constructor(
         if (now.sourceFor != version to edit.blur) {
             val small = blurred(shrunk(picture(version), PREVIEW_SIDE), edit)
             GLES30.glDeleteTextures(1, intArrayOf(now.source), 0)
-            now.source = upload(small)
+            now.source = uploadPicture(small)
             now.sourceFor = version to edit.blur
         }
         return now
@@ -216,7 +214,7 @@ class PhotoEditSession private constructor(
                 kept, (this.width * scale).roundToInt(), (this.height * scale).roundToInt()
             )
             GLES30.glDeleteTextures(1, intArrayOf(now.subject), 0)
-            now.subject = upload(together)
+            now.subject = uploadPicture(together)
             now.subjectFor = key
         }
         val backKey: Any = if (backdrop is Backdrop.Blur) backdrop to key else backdrop
@@ -239,7 +237,7 @@ class PhotoEditSession private constructor(
             }
             if (behind != null) {
                 GLES30.glDeleteTextures(1, intArrayOf(now.back), 0)
-                now.back = upload(behind)
+                now.back = uploadPicture(behind)
                 now.backFor = backKey
             }
         }
@@ -270,7 +268,7 @@ class PhotoEditSession private constructor(
     /** [edit] at full size. On [thread]. */
     private fun drawFull(edit: PhotoEdit): Bitmap {
         val now = ready(edit)
-        val texture = upload(blurred(picture(edit.version), edit))
+        val texture = uploadPicture(blurred(picture(edit.version), edit))
         return try {
             draw(now, texture, edit, Int.MAX_VALUE)
         } finally {
@@ -337,7 +335,9 @@ class PhotoEditSession private constructor(
                 keepXmp = false
             )
             finished.recycle()
-            publish(context, "JCA-edit-${System.currentTimeMillis()}.jpg", "image/jpeg", withExif)
+            context.contentResolver.saveNewFile(mediaFilename("edit", ".jpg"), "image/jpeg") {
+                it.write(withExif)
+            }
         }
     }
 
@@ -366,16 +366,11 @@ class PhotoEditSession private constructor(
             setEditUniforms(now.program, edit.geometry, edit.look, width, height)
             setBackdrop(now, edit, w, h)
             now.egl.draw(now.program)
-            val pixels = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-            GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
+            val picture = readPicture(w, h)
             val error = GLES30.glGetError()
             check(error == GLES30.GL_NO_ERROR) { "GL error $error" }
-            pixels.rewind()
-            return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                .apply {
-                    copyPixelsFromBuffer(pixels)
-                    drawStickers(this, edit.stickers, edit.geometry, width, height)
-                }
+            drawStickers(picture, edit.stickers, edit.geometry, width, height)
+            return picture
         } finally {
             GLES30.glDeleteFramebuffers(1, intArrayOf(target), 0)
             GLES30.glDeleteTextures(1, intArrayOf(out), 0)
@@ -444,15 +439,6 @@ class PhotoEditSession private constructor(
         /** The longer side of [EraseMarks] and of the picture subjects are found in. */
         const val MARKS_SIDE = 1024
         private const val JPEG_QUALITY = 95
-
-        private fun upload(bitmap: Bitmap): Int {
-            val ids = IntArray(1)
-            GLES30.glGenTextures(1, ids, 0)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, ids[0])
-            textureParameters(GLES30.GL_TEXTURE_2D)
-            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
-            return ids[0]
-        }
     }
 }
 
@@ -469,34 +455,7 @@ private fun sharpPart(subjects: Bitmap, turned: Boolean): ByteArray {
 /** Saves [picture] as a new see-through PNG in the camera folder. */
 suspend fun savePng(context: Context, picture: Bitmap, kind: String): Uri =
     withContext(Dispatchers.IO) {
-        val png = ByteArrayOutputStream()
-            .also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            .toByteArray()
-        publish(context, "JCA-$kind-${System.currentTimeMillis()}.png", "image/png", png)
+        context.contentResolver.saveNewFile(mediaFilename(kind, ".png"), "image/png") {
+            picture.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
     }
-
-/** Saves [bytes] as a new picture in the camera folder. */
-internal fun publish(context: Context, name: String, mimeType: String, bytes: ByteArray): Uri {
-    val resolver = context.contentResolver
-    val values = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, name)
-        put(MediaStore.Images.Media.MIME_TYPE, mimeType)
-        put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/Camera")
-        put(MediaStore.Images.Media.IS_PENDING, 1)
-    }
-    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-        ?: error("MediaStore refused the picture")
-    try {
-        resolver.openOutputStream(uri)!!.use { it.write(bytes) }
-        resolver.update(
-            uri,
-            ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
-            null,
-            null
-        )
-        return uri
-    } catch (e: Exception) {
-        resolver.delete(uri, null, null)
-        throw e
-    }
-}

@@ -17,8 +17,8 @@ package com.google.jetpackcamera.core.camera.edit
 
 import android.content.Context
 import android.opengl.GLES30
-import com.google.jetpackcamera.core.camera.motion.glBindSampler
-import com.google.jetpackcamera.core.camera.motion.glTexture
+import com.google.jetpackcamera.core.camera.portrait.bindSampler
+import com.google.jetpackcamera.core.camera.portrait.texture2d
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
@@ -100,7 +100,7 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
             }
         target.draw {
             GLES30.glUseProgram(turnProgram)
-            glBindSampler(turnProgram, "src", 0, texture)
+            bindSampler(turnProgram, "src", 0, texture)
             GLES30.glUniform1f(at("hdr"), if (hdr) 1f else 0f)
             GLES30.glUniform2f(at("size"), width.toFloat(), height.toFloat())
             turns.forEach { it.setUniforms() }
@@ -133,7 +133,7 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
             val bytes = ByteBuffer.allocateDirect(columns * rows * 4).order(ByteOrder.nativeOrder())
             target.draw {
                 GLES30.glUseProgram(lookProgram)
-                glBindSampler(lookProgram, "src", 0, texture)
+                bindSampler(lookProgram, "src", 0, texture)
                 fun at(name: String) = GLES30.glGetUniformLocation(lookProgram, name)
                 GLES30.glUniform1f(at("hdr"), if (hdr) 1f else 0f)
                 GLES30.glUniform2f(at("size"), width.toFloat(), height.toFloat())
@@ -171,10 +171,10 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
         private var turn = Gaze(0f, 0f)
         private var lightBox = FloatArray(4)
         private var lightMove = FloatArray(2)
-        private val movesTexture = glTexture(
+        private val movesTexture = texture2d(
             GLES30.GL_RGBA16F, WARP_WIDTH, WARP_HEIGHT, GLES30.GL_RGBA, GLES30.GL_FLOAT
         )
-        private val lightTexture = glTexture(
+        private val lightTexture = texture2d(
             GLES30.GL_RGBA8, LIGHT_SIDE, LIGHT_SIDE, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE
         )
 
@@ -316,8 +316,8 @@ internal class EyeTurner(context: Context, private val hdr: Boolean) {
         fun setUniforms() {
             val now = box
             GLES30.glUniform1f(at("on$side"), if (now == null) 0f else 1f)
-            glBindSampler(turnProgram, "moves$side", 1 + 2 * side, movesTexture)
-            glBindSampler(turnProgram, "light$side", 2 + 2 * side, lightTexture)
+            bindSampler(turnProgram, "moves$side", 1 + 2 * side, movesTexture)
+            bindSampler(turnProgram, "light$side", 2 + 2 * side, lightTexture)
             if (now == null) return
             GLES30.glUniform2f(at("corner$side"), now.x, now.y)
             GLES30.glUniform2f(at("across$side"), now.acrossX, now.acrossY)

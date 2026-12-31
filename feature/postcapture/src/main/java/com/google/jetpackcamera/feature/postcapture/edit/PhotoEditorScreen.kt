@@ -42,8 +42,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,6 +74,7 @@ import com.google.jetpackcamera.core.camera.edit.EditGeometry
 import com.google.jetpackcamera.core.camera.edit.EditLook
 import com.google.jetpackcamera.core.camera.looks.Filters
 import com.google.jetpackcamera.core.camera.looks.PhotoFilter
+import com.google.jetpackcamera.ui.components.capture.PanelChip
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -281,7 +280,7 @@ internal fun PhotoEditorScreen(
         },
         tabs = {
             EditTool.entries.forEach { tool ->
-                EditorChip(tool.label, state.tool == tool) { viewModel.choose(tool) }
+                PanelChip(tool.label, state.tool == tool) { viewModel.choose(tool) }
             }
         }
     )
@@ -473,20 +472,6 @@ internal fun ChipRow(modifier: Modifier = Modifier, chips: @Composable () -> Uni
     ) { chips() }
 }
 
-@Composable
-internal fun EditorChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-        colors = FilterChipDefaults.filterChipColors(
-            labelColor = Color.White,
-            selectedLabelColor = Color.Black,
-            selectedContainerColor = Color.White
-        )
-    )
-}
-
 /** A named slider with its value. */
 @Composable
 internal fun EditorSlider(
@@ -525,13 +510,13 @@ internal fun CropPanel(
     onTurned: () -> Unit
 ) {
     ChipRow {
-        EditorChip("Rotate", false) {
+        PanelChip("Rotate", false) {
             onTurned()
             onChange(true) { it.turnedRight() }
         }
-        EditorChip("Flip", geometry.flipped) { onChange(true) { it.mirrored() } }
-        CropShape.entries.forEach { EditorChip(it.label, shape == it) { onShape(it) } }
-        EditorChip("Reset", false) {
+        PanelChip("Flip", geometry.flipped) { onChange(true) { it.mirrored() } }
+        CropShape.entries.forEach { PanelChip(it.label, shape == it) { onShape(it) } }
+        PanelChip("Reset", false) {
             onShape(CropShape.FREE)
             onChange(true) { EditGeometry() }
         }
@@ -553,7 +538,7 @@ internal fun AdjustPanel(look: EditLook, onChange: (EditLook) -> Unit, onFinishe
         Adjustment.entries.forEach {
             // A dot marks the ones in use.
             val mark = if (look[it] != 0f) " •" else ""
-            EditorChip(it.label + mark, chosen == it) { chosen = it }
+            PanelChip(it.label + mark, chosen == it) { chosen = it }
         }
     }
     EditorSlider(
@@ -578,9 +563,9 @@ internal fun FilterPanel(
     onFinished: () -> Unit
 ) {
     ChipRow {
-        EditorChip("Off", look.filter == null) { onChange(true, look.with(null as PhotoFilter?)) }
+        PanelChip("Off", look.filter == null) { onChange(true, look.with(null as PhotoFilter?)) }
         filters.forEach { filter ->
-            EditorChip(filter.name, look.filter == filter) {
+            PanelChip(filter.name, look.filter == filter) {
                 onChange(true, look.with(filter))
             }
         }
@@ -598,4 +583,3 @@ internal fun FilterPanel(
         Text("Hold the picture to see the original", color = EditorTokens.Hint)
     }
 }
-

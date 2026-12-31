@@ -15,12 +15,9 @@
  */
 package com.google.jetpackcamera.core.camera.fancam
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Matrix
-import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.provider.MediaStore
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
@@ -28,22 +25,16 @@ import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.Presentation
-import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
-import androidx.media3.transformer.ExportException
-import androidx.media3.transformer.ExportResult
-import androidx.media3.transformer.Transformer
+import com.google.jetpackcamera.core.camera.exportVideo
+import com.google.jetpackcamera.core.camera.videoMicros
 import com.google.jetpackcamera.core.common.FilePathGenerator
+import com.google.jetpackcamera.core.common.saveNewFile
 import java.io.File
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 
 private const val TAG = "FanCam"
 
@@ -74,18 +65,9 @@ internal suspend fun makeFanCam(
     path: FanCamPath
 ): Uri? {
     val scratch = File(context.cacheDir, "fancam.mp4")
-    var target: Uri? = null
     val resolver = context.contentResolver
     return try {
-        val durationUs = MediaMetadataRetriever().run {
-            try {
-                setDataSource(context, source)
-                (extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0L) *
-                    1_000L
-            } finally {
-                release()
-            }
-        }
+        val durationUs = videoMicros(context, source)
         val follow = FollowPlan(path, durationUs)
         Log.d(TAG, "Crop ${follow.crop} over ${path.points.size} points, ${durationUs / 1000} ms")
 
@@ -119,63 +101,21 @@ internal suspend fun makeFanCam(
             )
             .build()
         scratch.delete()
-        export(context, item, scratch)
+        exportVideo(context, item, scratch)
 
-        val values = ContentValues().apply {
-            put(
-                MediaStore.Video.Media.DISPLAY_NAME,
-                filePathGenerator.generateVideoFilename(suffixText = "FanCam")
-            )
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, filePathGenerator.relativeVideoOutputPath)
-            put(MediaStore.Video.Media.IS_PENDING, 1)
-        }
-        val newUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("MediaStore refused the FanCam video")
-        target = newUri
-        resolver.openOutputStream(newUri)?.use { out ->
-            scratch.inputStream().use { it.copyTo(out) }
-        } ?: error("Could not open $newUri")
-        resolver.update(
-            newUri,
-            ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) },
-            null,
-            null
+        resolver.saveNewFile(
+            filePathGenerator.generateVideoFilename(suffixText = "FanCam"),
+            "video/mp4",
+            scratch,
+            filePathGenerator.relativeVideoOutputPath
         )
-        newUri
     } catch (e: Exception) {
         Log.e(TAG, "Failed to make the FanCam video; the original is kept", e)
-        target?.let { runCatching { resolver.delete(it, null, null) } }
         null
     } finally {
         scratch.delete()
     }
 }
-
-/** Runs one Transformer export to [output]. Transformer works on a thread with a Looper. */
-@OptIn(UnstableApi::class)
-private suspend fun export(context: Context, item: EditedMediaItem, output: File) =
-    withContext(Dispatchers.Main) {
-        suspendCancellableCoroutine { continuation ->
-            val transformer = Transformer.Builder(context)
-                .addListener(object : Transformer.Listener {
-                    override fun onCompleted(composition: Composition, result: ExportResult) {
-                        continuation.resume(Unit)
-                    }
-
-                    override fun onError(
-                        composition: Composition,
-                        result: ExportResult,
-                        exception: ExportException
-                    ) {
-                        continuation.resumeWithException(exception)
-                    }
-                })
-                .build()
-            transformer.start(item, output.absolutePath)
-            continuation.invokeOnCancellation { transformer.cancel() }
-        }
-    }
 
 /**
  * Where the FanCam crop sits at each moment: one zoom for the whole video (so it doesn't

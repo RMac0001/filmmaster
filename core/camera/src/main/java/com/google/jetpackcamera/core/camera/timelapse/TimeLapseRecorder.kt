@@ -33,8 +33,7 @@ import androidx.camera.core.Camera
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
-import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.core.resolutionselector.ResolutionStrategy
+import com.google.jetpackcamera.core.camera.frameStream
 import com.google.jetpackcamera.model.TimeLapseStyle
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
@@ -68,24 +67,10 @@ internal class TimeLapseRecorder(val style: TimeLapseStyle, context: Context) {
     private val executor = Executors.newSingleThreadExecutor { Thread(it, "TimeLapse") }
     private val dispatcher = executor.asCoroutineDispatcher()
 
-    val analysis: ImageAnalysis = ImageAnalysis.Builder()
-        .setResolutionSelector(
-            ResolutionSelector.Builder()
-                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
-                .setResolutionStrategy(
-                    ResolutionStrategy(
-                        if (style.isNight) {
-                            Tokens.NIGHT_SIZE
-                        } else {
-                            Tokens.STANDARD_SIZE
-                        },
-                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
-                    )
-                )
-                .build()
-        )
-        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-        .build()
+    val analysis: ImageAnalysis = frameStream(
+        AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY,
+        if (style.isNight) Tokens.NIGHT_SIZE else Tokens.STANDARD_SIZE
+    )
         .also { it.setAnalyzer(executor, ::onFrame) }
 
     @Volatile

@@ -20,9 +20,10 @@ import android.content.ContentValues
 import android.graphics.ImageFormat
 import android.os.Build
 import android.provider.MediaStore
+import android.util.Log
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
-import android.util.Log
+import com.google.jetpackcamera.core.common.saveNewFile
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.coroutines.resume
@@ -125,7 +126,9 @@ internal object FilmMasterRaw {
             try {
                 val taken = dngs.take(complete).filter { it.length() > 0 }
                 val merged = RawStack.merge(taken) ?: taken.first().readBytes()
-                saveDng(contentResolver, relativePath, "$name.dng", merged)
+                contentResolver.saveNewFile("$name.dng", DNG_MIME, relativePath) {
+                    it.write(merged)
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Couldn't merge RAW frames", e)
             } finally {
@@ -133,27 +136,6 @@ internal object FilmMasterRaw {
             }
         }
         return photo!!
-    }
-
-    private fun saveDng(resolver: ContentResolver, relativePath: String, fileName: String, bytes: ByteArray) {
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-            put(MediaStore.MediaColumns.MIME_TYPE, DNG_MIME)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, relativePath)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-        }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return
-        resolver.writeNew(uri) { it.write(bytes) }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            resolver.update(
-                uri,
-                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
-                null,
-                null
-            )
-        }
     }
 
     private suspend fun capture(

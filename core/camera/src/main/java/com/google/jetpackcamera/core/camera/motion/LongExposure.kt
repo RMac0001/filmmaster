@@ -19,6 +19,9 @@ import android.graphics.Bitmap
 import android.opengl.GLES30
 import android.util.Log
 import androidx.camera.core.ImageProxy
+import com.google.jetpackcamera.core.camera.portrait.bindSampler
+import com.google.jetpackcamera.core.camera.portrait.framebuffer
+import com.google.jetpackcamera.core.camera.portrait.texture2d
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -112,22 +115,22 @@ internal class LongExposure(
 
     /** The averaged picture, sideways as the sensor sees it ([rotationDegrees] turns it up). */
     fun finish(): Bitmap {
-        val outTexture = glTexture(
+        val outTexture = texture2d(
             GLES30.GL_RGBA8, outWidth, outHeight, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE
         )
-        val outFramebuffer = glFramebuffer(outTexture)
+        val outFramebuffer = framebuffer(outTexture)
         GLES30.glViewport(0, 0, outWidth, outHeight)
         if (maskTexture != 0) {
             val program = gl.compositeProgram
             GLES30.glUseProgram(program)
-            glBindSampler(program, "src", 0, sumTexture)
-            glBindSampler(program, "yTex", 1, refYTexture)
-            glBindSampler(program, "uvTex", 2, refUvTexture)
-            glBindSampler(program, "mask", 3, maskTexture)
+            bindSampler(program, "src", 0, sumTexture)
+            bindSampler(program, "yTex", 1, refYTexture)
+            bindSampler(program, "uvTex", 2, refUvTexture)
+            bindSampler(program, "mask", 3, maskTexture)
             gl.draw(program)
         } else {
             GLES30.glUseProgram(gl.copyProgram)
-            glBindSampler(gl.copyProgram, "src", 0, sumTexture)
+            bindSampler(gl.copyProgram, "src", 0, sumTexture)
             gl.draw(gl.copyProgram)
         }
         val pixels = ByteBuffer.allocateDirect(outWidth * outHeight * RGBA)
@@ -169,8 +172,8 @@ internal class LongExposure(
      * marks the subject on the alignment grids. Leaves things as Long Exposure if there's none.
      */
     private fun findSubject(image: ImageProxy) {
-        refYTexture = glTexture(GLES30.GL_R8, width, height, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE)
-        refUvTexture = glTexture(
+        refYTexture = texture2d(GLES30.GL_R8, width, height, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE)
+        refUvTexture = texture2d(
             GLES30.GL_RG8, width / 2, height / 2, GLES30.GL_RG, GLES30.GL_UNSIGNED_BYTE
         )
         upload(image, refYTexture, refUvTexture)
@@ -178,14 +181,14 @@ internal class LongExposure(
         // A 1/4-size color copy for ML Kit.
         val qw = width / QUARTER
         val qh = height / QUARTER
-        val quarterTexture = glTexture(
+        val quarterTexture = texture2d(
             GLES30.GL_RGBA8, qw, qh, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE
         )
-        val quarterFramebuffer = glFramebuffer(quarterTexture)
+        val quarterFramebuffer = framebuffer(quarterTexture)
         GLES30.glViewport(0, 0, qw, qh)
         GLES30.glUseProgram(gl.frameProgram)
-        glBindSampler(gl.frameProgram, "yTex", 0, yTexture)
-        glBindSampler(gl.frameProgram, "uvTex", 1, uvTexture)
+        bindSampler(gl.frameProgram, "yTex", 0, yTexture)
+        bindSampler(gl.frameProgram, "uvTex", 1, uvTexture)
         GLES30.glUniform2f(GLES30.glGetUniformLocation(gl.frameProgram, "shift"), 0f, 0f)
         gl.draw(gl.frameProgram)
         val pixels = ByteBuffer.allocateDirect(qw * qh * RGBA).order(ByteOrder.nativeOrder())
@@ -214,7 +217,7 @@ internal class LongExposure(
         val bytes = ByteBuffer.allocateDirect(qw * qh)
         for (value in mask) bytes.put((value.coerceIn(0f, 1f) * BYTE).toInt().toByte())
         bytes.rewind()
-        maskTexture = glTexture(GLES30.GL_R8, qw, qh, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE)
+        maskTexture = texture2d(GLES30.GL_R8, qw, qh, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE)
         GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
         GLES30.glTexSubImage2D(
             GLES30.GL_TEXTURE_2D, 0, 0, 0, qw, qh, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, bytes
@@ -225,20 +228,20 @@ internal class LongExposure(
     private fun setUp(w: Int, h: Int) {
         width = w
         height = h
-        yTexture = glTexture(GLES30.GL_R8, w, h, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE)
-        uvTexture = glTexture(GLES30.GL_RG8, w / 2, h / 2, GLES30.GL_RG, GLES30.GL_UNSIGNED_BYTE)
+        yTexture = texture2d(GLES30.GL_R8, w, h, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE)
+        uvTexture = texture2d(GLES30.GL_RG8, w / 2, h / 2, GLES30.GL_RG, GLES30.GL_UNSIGNED_BYTE)
         outWidth = (w * scale).toInt() and 1.inv()
         outHeight = (h * scale).toInt() and 1.inv()
-        sumTexture = glTexture(
+        sumTexture = texture2d(
             GLES30.GL_RGBA16F, outWidth, outHeight, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT
         )
-        sumFramebuffer = glFramebuffer(sumTexture)
+        sumFramebuffer = framebuffer(sumTexture)
         w8 = w / SMALL
         h8 = h / SMALL
         w16 = w8 / 2
         h16 = h8 / 2
-        smallTexture = glTexture(GLES30.GL_RGBA8, w8, h8, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE)
-        smallFramebuffer = glFramebuffer(smallTexture)
+        smallTexture = texture2d(GLES30.GL_RGBA8, w8, h8, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE)
+        smallFramebuffer = framebuffer(smallTexture)
         smallPixels = ByteBuffer.allocateDirect(w8 * h8 * RGBA).order(ByteOrder.nativeOrder())
         ref8 = IntArray(w8 * h8)
         cur8 = IntArray(w8 * h8)
@@ -311,7 +314,7 @@ internal class LongExposure(
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, smallFramebuffer)
         GLES30.glViewport(0, 0, w8, h8)
         GLES30.glUseProgram(gl.shrinkProgram)
-        glBindSampler(gl.shrinkProgram, "yTex", 0, yTexture)
+        bindSampler(gl.shrinkProgram, "yTex", 0, yTexture)
         GLES30.glUniform2f(
             GLES30.glGetUniformLocation(gl.shrinkProgram, "texel"),
             1f / width,
@@ -416,8 +419,8 @@ internal class LongExposure(
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, sumFramebuffer)
         GLES30.glViewport(0, 0, outWidth, outHeight)
         GLES30.glUseProgram(gl.frameProgram)
-        glBindSampler(gl.frameProgram, "yTex", 0, yTexture)
-        glBindSampler(gl.frameProgram, "uvTex", 1, uvTexture)
+        bindSampler(gl.frameProgram, "yTex", 0, yTexture)
+        bindSampler(gl.frameProgram, "uvTex", 1, uvTexture)
         GLES30.glUniform2f(
             GLES30.glGetUniformLocation(gl.frameProgram, "shift"),
             lastDx / width,

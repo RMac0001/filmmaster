@@ -15,7 +15,6 @@
  */
 package com.google.jetpackcamera.feature.preview.ardoodle
 
-import android.view.OrientationEventListener
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.google.jetpackcamera.core.camera.ardoodle.ArDoodleEngine
 import com.google.jetpackcamera.feature.preview.directors.elapsed
+import com.google.jetpackcamera.feature.preview.rememberDeviceDegrees
 import com.google.jetpackcamera.feature.preview.tools.DoodleTokens
 import com.google.jetpackcamera.feature.preview.tools.PenBar
 import kotlinx.coroutines.delay
@@ -85,18 +85,9 @@ fun ArDoodleScreen(onNavigateBack: () -> Unit) {
     var color by remember { mutableIntStateOf(1) }
     var width by remember { mutableIntStateOf(1) }
     var onSurface by remember { mutableStateOf(false) }
-    var deviceDegrees by remember { mutableIntStateOf(0) }
+    val deviceDegrees = rememberDeviceDegrees()
     DisposableEffect(Unit) {
-        val listener = object : OrientationEventListener(context) {
-            override fun onOrientationChanged(orientation: Int) {
-                if (orientation != ORIENTATION_UNKNOWN) deviceDegrees = ((orientation + 45) / 90 % 4) * 90
-            }
-        }
-        listener.enable()
-        onDispose {
-            listener.disable()
-            engine.close()
-        }
+        onDispose { engine.close() }
     }
     LifecycleResumeEffect(Unit) {
         activity?.let { engine.resume(it) }
