@@ -134,6 +134,7 @@ Phase 0's capability check decides what later phases can use. If the phone doesn
 - LiteRT 2.5.0 is built with Kotlin 2.4, which a Kotlin 2.3 compiler can read. Don't go to Kotlin 2.4 or later until a Hilt release can read it: Hilt 2.59.2 to 2.61 stop at 2.3.
 - LiteRT now comes in three parts, `litert`, `litert-api` and `litert-gpu`, each with `isTransitive = false`. Without `litert-gpu` the models quietly run on the CPU, about 9 to 15 times slower.
 - The Eraser needs `GpuOptions(constantTensorSharing = true)`, or 2.5.0 takes 23 s to load big-LaMa instead of 2 s.
+- Eye Contact's models take about 0.2 s a frame on a 4K video, so the editor's preview runs them on their own thread (`EyeFollower`) and moves the newest answer along with the head. Before that the preview played about 4 frames a second and looked stuck. A paused frame waits for its own answer, and saving still works out every frame.
 - After changing LiteRT, run `AiModelsTest` and `EditModelsTest` (`core/camera/src/androidTest`) on the phone: they check that AI Zoom uses the GPU and how long the Eraser takes to load.
 - The Android plugin brings its own older Kotlin, so the root `build.gradle.kts` names ours. Context receivers are gone (JCA's `c84db108`, taken early).
 

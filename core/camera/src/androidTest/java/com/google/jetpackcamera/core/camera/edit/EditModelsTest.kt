@@ -25,6 +25,7 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
+import kotlin.math.abs
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -62,6 +63,36 @@ class EditModelsTest {
         check("face_landmarks_detector.tflite", picture(256, 256))
         check("iris_landmark.tflite", picture(64, 64))
         check("eye_warp.tflite", picture(WARP_WIDTH, WARP_HEIGHT), floatArrayOf(5f, 10f))
+    }
+
+    /** A model that keeps its first answer would correct only one frame of a video. */
+    @Test
+    fun faceModelsFollowANewPicture() {
+        for ((name, width, height) in listOf(
+            Triple("face_detector.tflite", DETECTOR_SIZE, DETECTOR_SIZE),
+            Triple("face_landmarks_detector.tflite", 256, 256),
+            Triple("iris_landmark.tflite", 64, 64),
+            Triple("eye_warp.tflite", WARP_WIDTH, WARP_HEIGHT)
+        )) {
+            val first = picture(width, height)
+            val second = FloatArray(first.size) { 1 - first[it] * first[it] }
+            fun inputs(picture: FloatArray, up: Float) =
+                if (name == "eye_warp.tflite") arrayOf(picture, floatArrayOf(up, 0f)) else arrayOf(picture)
+            val fresh = SmallModel(context, name).use { it.run(*inputs(second, 12f)) }
+            SmallModel(context, name).use { model ->
+                val before = model.run(*inputs(first, -12f))
+                val after = model.run(*inputs(second, 12f))
+                for (i in fresh.indices) {
+                    fun apart(a: FloatArray, b: FloatArray) = a.indices.maxOf { abs(a[it] - b[it]) }
+                    Log.i(
+                        "AiModels",
+                        "$name output $i (${fresh[i].size}): from a fresh model " +
+                            "${apart(after[i], fresh[i])}, from the first picture ${apart(after[i], before[i])}"
+                    )
+                    assertThat(apart(after[i], fresh[i])).isLessThan(0.01f)
+                }
+            }
+        }
     }
 
     /** The same smooth picture every time, so two LiteRT versions' answers can be compared. */

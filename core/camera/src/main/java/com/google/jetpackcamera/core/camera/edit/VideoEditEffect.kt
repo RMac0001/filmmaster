@@ -106,7 +106,7 @@ private class VideoEditProgram(
         try {
             val now = edit()
             val turned = now.eyes?.let { contact ->
-                val turner = eyes ?: EyeTurner(context, hdr).also { eyes = it }
+                val turner = eyes ?: EyeTurner(context, hdr, live = fitInto != null).also { eyes = it }
                 turner.turn(inputTexId, input.width, input.height, presentationTimeUs, contact)
             } ?: inputTexId
             val frame = now.blur?.let { settings ->
