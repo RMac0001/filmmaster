@@ -381,18 +381,16 @@ fun PreviewScreen(
                     flashModeUiState = flashState.value,
                     modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp)
                 )
+                CameraToolsButton(
+                    open = toolsOpen,
+                    active = burst.enabled || (photoMode && groupShot != GroupShot.OFF) ||
+                        (photoMode && exposureBlend != ExposureBlend.OFF) || captureTimer.seconds > 0 || underwater ||
+                        (proMode && (filter != null || sticker != null || strokes.isNotEmpty())) ||
+                        (proMode && !proUiState.controls.isAllAuto),
+                    onClick = { toolsOpen = !toolsOpen },
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                )
             }
-        },
-        topBarTrailingContent = { slotModifier ->
-            CameraToolsButton(
-                open = toolsOpen,
-                active = burst.enabled || (photoMode && groupShot != GroupShot.OFF) ||
-                    (photoMode && exposureBlend != ExposureBlend.OFF) || captureTimer.seconds > 0 || underwater ||
-                    (proMode && (filter != null || sticker != null || strokes.isNotEmpty())) ||
-                    (proMode && !proUiState.controls.isAllAuto),
-                onClick = { toolsOpen = !toolsOpen },
-                modifier = slotModifier
-            )
         },
         errorDialog = { error, onDismiss ->
             CaptureScaffoldDefaults.ErrorDialog(

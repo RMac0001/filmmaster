@@ -43,12 +43,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.jetpackcamera.ui.uistate.capture.CaptureButtonUiState
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.roundToInt
@@ -74,6 +77,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -160,12 +164,13 @@ class CaptureTimerState {
     /**
      * Runs [action] after the countdown, or at once when the timer is off. Calling it during a
      * countdown cancels the countdown instead. With [repeats], runs the countdown and [action]
-     * [repeat] times.
+     * [repeat] times. After a countdown, [awaitReady] holds [action] until it can run.
      */
     fun start(
         scope: CoroutineScope,
         onTick: () -> Unit,
         repeats: Boolean = false,
+        awaitReady: suspend () -> Unit = {},
         action: () -> Unit
     ) {
         if (job?.isActive == true) {
@@ -188,6 +193,7 @@ class CaptureTimerState {
                         delay(CaptureExtrasTokens.TICK_MILLIS)
                     }
                     remaining = 0
+                    awaitReady()
                     action()
                 }
             } finally {
@@ -410,13 +416,18 @@ class BurstState {
         enabled = on
     }
 
-    fun start(scope: CoroutineScope, shoot: () -> Unit) {
+    /**
+     * Calls [shoot] until [stop]. The camera ignores a photo asked for while it is full, so each
+     * one waits for [awaitReady] first, and only photos the camera can take are counted.
+     */
+    fun start(scope: CoroutineScope, awaitReady: suspend () -> Unit, shoot: () -> Unit) {
         if (job?.isActive == true) return
         count = 0
         running = true
         job = scope.launch {
             try {
                 while (count < BURST_MAX_PHOTOS) {
+                    awaitReady()
                     shoot()
                     count++
                     delay(BURST_INTERVAL_MILLIS)
@@ -440,6 +451,12 @@ class BurstState {
 }
 
 val LocalBurst = staticCompositionLocalOf { BurstState() }
+
+/** Waits until the shutter button can take a photo: the camera is running and has a free place. */
+internal suspend fun State<CaptureButtonUiState>.awaitFreePlace() {
+    snapshotFlow { value.let { it is CaptureButtonUiState.Enabled.Idle && it.isEnabled } }
+        .first { it }
+}
 
 /**
  * Presses (true) and releases (false) from the floating shutter, handled by the shutter button
