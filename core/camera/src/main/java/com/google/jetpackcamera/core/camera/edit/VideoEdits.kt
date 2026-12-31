@@ -31,6 +31,7 @@ import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import com.google.jetpackcamera.core.camera.cleanup.VideoCleanUp
+import com.google.jetpackcamera.core.camera.exportVideo
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -141,7 +142,7 @@ object VideoEdits {
                 }
                 .build()
             val composition = Composition.Builder(EditedMediaItemSequence.Builder(item).build()).build()
-            VideoCleanUp.export(
+            exportVideo(
                 context, composition, into, VideoCleanUp.bitrateOf(context, video), onProgress
             )
     }

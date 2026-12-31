@@ -22,7 +22,6 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.net.Uri
-import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import androidx.annotation.OptIn
@@ -31,28 +30,22 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.MatrixTransformation
-import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
-import androidx.media3.transformer.ExportException
-import androidx.media3.transformer.ExportResult
-import androidx.media3.transformer.Transformer
+import com.google.jetpackcamera.core.camera.RecordingSamples
+import com.google.jetpackcamera.core.camera.exportVideo
+import com.google.jetpackcamera.core.camera.videoMicros
 import com.google.jetpackcamera.core.common.FilePathGenerator
 import com.google.jetpackcamera.core.common.saveNewFile
 import java.io.File
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 
 private const val TAG = "HorizonLock"
 
@@ -63,7 +56,6 @@ private object HorizonTokens {
     /** Tilt is smoothed over about this long (Gaussian sigma), so the level doesn't twitch. */
     const val SMOOTHING_US = 150_000.0
     const val GRID_STEP_US = 33_333L
-    const val NANOS_PER_MICRO = 1_000L
 
     /** The zoom is set from this share of the video's tilts, so a rare jolt doesn't zoom it all. */
     const val ZOOM_PERCENTILE = 0.95
@@ -89,11 +81,7 @@ object HorizonLock {
     /** True while a leveled copy is being made. */
     val working: StateFlow<Boolean> = _working.asStateFlow()
 
-    private val lock = Any()
-    private var recording = false
-    private var rotationDegrees = 0
-    private val clock = ArrayList<Pair<Long, Long>>()
-    private val samples = ArrayList<Pair<Long, Double>>()
+    private val samples = RecordingSamples<Double>()
     private var sensors: SensorManager? = null
 
     private val listener = object : SensorEventListener {
@@ -101,11 +89,8 @@ object HorizonLock {
             // How far the phone is turned clockwise from upright, in degrees; then against the
             // video's own up (a landscape video's up is the phone's side).
             val tilt = Math.toDegrees(atan2(-event.values[0].toDouble(), event.values[1].toDouble()))
-            val relative = ((tilt + rotationDegrees + 540.0) % 360.0) - 180.0
-            val now = SystemClock.elapsedRealtimeNanos()
-            synchronized(lock) {
-                if (recording) samples.add(now to relative)
-            }
+            val relative = ((tilt + samples.rotationDegrees + 540.0) % 360.0) - 180.0
+            samples.add(relative)
         }
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -113,17 +98,7 @@ object HorizonLock {
 
     /** A recording starts with Horizon Lock on; [targetRotation] is the video's Surface rotation. */
     internal fun begin(context: Context, targetRotation: Int) {
-        synchronized(lock) {
-            recording = true
-            rotationDegrees = when (targetRotation) {
-                Surface.ROTATION_90 -> 90
-                Surface.ROTATION_180 -> 180
-                Surface.ROTATION_270 -> 270
-                else -> 0
-            }
-            clock.clear()
-            samples.clear()
-        }
+        samples.begin(targetRotation)
         val manager = context.getSystemService(SensorManager::class.java)
         val gravity = manager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
         if (gravity != null) {
@@ -132,28 +107,13 @@ object HorizonLock {
         }
     }
 
-    internal fun onRecordEvent(event: VideoRecordEvent) {
-        val now = SystemClock.elapsedRealtimeNanos()
-        synchronized(lock) {
-            if (!recording || event is VideoRecordEvent.Pause) return
-            clock.add(now to event.recordingStats.recordedDurationNanos)
-        }
-    }
+    internal fun onRecordEvent(event: VideoRecordEvent) = samples.onRecordEvent(event)
 
     /** Ends the recording's tilt readings: (video time in µs, tilt in degrees), or null. */
     internal fun finish(): List<Pair<Long, Double>>? {
         sensors?.unregisterListener(listener)
         sensors = null
-        val (pairs, tilts) = synchronized(lock) {
-            recording = false
-            clock.toList() to samples.toList()
-        }
-        if (pairs.isEmpty() || tilts.isEmpty()) return null
-        return tilts.mapNotNull { (wall, tilt) ->
-            val (clockWall, clockVideo) = pairs.lastOrNull { it.first <= wall } ?: pairs.first()
-            val videoNanos = clockVideo + (wall - clockWall)
-            if (videoNanos < 0) null else videoNanos / HorizonTokens.NANOS_PER_MICRO to tilt
-        }.takeIf { it.isNotEmpty() }
+        return samples.finish().ifEmpty { null }
     }
 
     internal fun setWorking(value: Boolean) {
@@ -210,15 +170,7 @@ internal suspend fun makeLeveled(
     val scratch = File(context.cacheDir, "horizonlock.mp4")
     val resolver = context.contentResolver
     return try {
-        val durationUs = android.media.MediaMetadataRetriever().run {
-            try {
-                setDataSource(context, source)
-                (extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
-                    ?.toLong() ?: 0L) * 1_000L
-            } finally {
-                release()
-            }
-        }
+        val durationUs = videoMicros(context, source)
         val plan = LevelPlan(tilts, durationUs)
         Log.d(TAG, "Leveling up to ${"%.1f".format(plan.maxDegrees)}° over ${tilts.size} readings")
         val level = object : MatrixTransformation {
@@ -250,7 +202,7 @@ internal suspend fun makeLeveled(
             .setEffects(Effects(emptyList(), listOf(level)))
             .build()
         scratch.delete()
-        export(context, item, scratch)
+        exportVideo(context, item, scratch)
         resolver.saveNewFile(
             filePathGenerator.generateVideoFilename(suffixText = "HorizonLock"),
             "video/mp4",
@@ -264,27 +216,3 @@ internal suspend fun makeLeveled(
         scratch.delete()
     }
 }
-
-@OptIn(UnstableApi::class)
-private suspend fun export(context: Context, item: EditedMediaItem, output: File) =
-    withContext(Dispatchers.Main) {
-        suspendCancellableCoroutine { continuation ->
-            val transformer = Transformer.Builder(context)
-                .addListener(object : Transformer.Listener {
-                    override fun onCompleted(composition: Composition, result: ExportResult) {
-                        continuation.resume(Unit)
-                    }
-
-                    override fun onError(
-                        composition: Composition,
-                        result: ExportResult,
-                        exception: ExportException
-                    ) {
-                        continuation.resumeWithException(exception)
-                    }
-                })
-                .build()
-            transformer.start(item, output.absolutePath)
-            continuation.invokeOnCancellation { transformer.cancel() }
-        }
-    }

@@ -16,9 +16,9 @@
 package com.google.jetpackcamera.core.camera.fancam
 
 import android.graphics.RectF
-import android.os.SystemClock
 import android.view.Surface
 import androidx.camera.video.VideoRecordEvent
+import com.google.jetpackcamera.core.camera.RecordingSamples
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,13 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * orientation, which [makeFanCam] follows to make the cropped copy.
  */
 object FanCam {
-    private val lock = Any()
-    private var recording = false
-    private var rotationDegrees = 0
-
-    /** Wall-clock time (elapsedRealtimeNanos) paired with the video's recorded time. */
-    private val clock = ArrayList<Pair<Long, Long>>()
-    private val samples = ArrayList<Pair<Long, RectF>>()
+    private val samples = RecordingSamples<RectF>()
 
     private val _working = MutableStateFlow(false)
 
@@ -48,35 +42,13 @@ object FanCam {
      * orientation. Ignored unless a FanCam video is recording.
      */
     fun track(box: RectF) {
-        val now = SystemClock.elapsedRealtimeNanos()
-        synchronized(lock) {
-            if (recording) samples.add(now to RectF(box))
-        }
+        samples.add(RectF(box))
     }
 
     /** A FanCam recording starts; [targetRotation] is the video's Surface rotation. */
-    internal fun begin(targetRotation: Int) {
-        synchronized(lock) {
-            recording = true
-            rotationDegrees = when (targetRotation) {
-                Surface.ROTATION_90 -> 90
-                Surface.ROTATION_180 -> 180
-                Surface.ROTATION_270 -> 270
-                else -> 0
-            }
-            clock.clear()
-            samples.clear()
-        }
-    }
+    internal fun begin(targetRotation: Int) = samples.begin(targetRotation)
 
-    internal fun onRecordEvent(event: VideoRecordEvent) {
-        val now = SystemClock.elapsedRealtimeNanos()
-        synchronized(lock) {
-            if (!recording) return
-            if (event is VideoRecordEvent.Pause) return
-            clock.add(now to event.recordingStats.recordedDurationNanos)
-        }
-    }
+    internal fun onRecordEvent(event: VideoRecordEvent) = samples.onRecordEvent(event)
 
     internal fun setWorking(on: Boolean) {
         _working.value = on
@@ -87,17 +59,8 @@ object FanCam {
      * orientation, or null if the subject was never tracked while recording.
      */
     internal fun finish(): FanCamPath? {
-        val (pairs, boxes, rotation) = synchronized(lock) {
-            recording = false
-            Triple(clock.toList(), samples.toList(), rotationDegrees)
-        }
-        if (pairs.isEmpty() || boxes.isEmpty()) return null
-        val points = boxes.mapNotNull { (wall, box) ->
-            // The latest clock reading before the sample maps wall time to video time.
-            val (clockWall, clockVideo) = pairs.lastOrNull { it.first <= wall } ?: pairs.first()
-            val videoNanos = clockVideo + (wall - clockWall)
-            if (videoNanos < 0) return@mapNotNull null
-            FanCamPath.Point(videoNanos / NANOS_PER_MICRO, box.toVideo(rotation))
+        val points = samples.finish().map { (timeUs, box) ->
+            FanCamPath.Point(timeUs, box.toVideo(samples.rotationDegrees))
         }
         return if (points.isEmpty()) null else FanCamPath(points)
     }
@@ -121,5 +84,3 @@ private fun RectF.toVideo(rotationDegrees: Int): RectF = when (rotationDegrees) 
 internal class FanCamPath(val points: List<Point>) {
     class Point(val timeUs: Long, val box: RectF)
 }
-
-private const val NANOS_PER_MICRO = 1_000L
