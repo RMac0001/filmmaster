@@ -21,6 +21,8 @@ plugins {
     alias(libs.plugins.android.test) apply false
     alias(libs.plugins.dagger.hilt.android) apply false
     alias(libs.plugins.android.legacy.kapt) apply false
+    // FilmMaster: the Android plugin brings an older Kotlin, so this names the one to use.
+    alias(libs.plugins.kotlin.android) apply false
         alias(libs.plugins.compose.compiler) apply false
 }
 

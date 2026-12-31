@@ -15,7 +15,7 @@ composeBom = "2025.10.01"
 accompanist = "0.37.3"
 # kotlinPlugin and composeCompiler are linked
 # See https://developer.android.com/jetpack/androidx/releases/compose-kotlin
-kotlinPlugin = "2.2.0"
+kotlinPlugin = "2.3.21"
 androidGradlePlugin = "9.3.1"
 composeScreenshot = "0.0.1-alpha14"
 protobufPlugin = "0.9.6"
